@@ -1,0 +1,5 @@
+/* The frame of Swagger UI on the Server REST API page. The title, which the page has
+   already, is left out. */
+.swagger-ui .information-container {
+  display: none;
+}

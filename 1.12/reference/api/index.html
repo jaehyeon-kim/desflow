@@ -1,0 +1,2860 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Realistic event streams from a SimPy simulation you can steer while it runs, written to Kafka, Redis, PostgreSQL, Parquet, JSONL, Iceberg, HTTP and OpenTelemetry.">
+      
+      
+      
+        <link rel="canonical" href="https://jaehyeon.me/desflow/latest/reference/api/">
+      
+      
+        <link rel="prev" href="../yaml-keys/">
+      
+      
+        <link rel="next" href="../python-rules/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Python API - desflow</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../css/tables.css">
+    
+      <link rel="stylesheet" href="../../css/report.css">
+    
+      <link rel="stylesheet" href="../../css/code-lines.css">
+    
+      <link rel="stylesheet" href="../../css/external-links.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-076N8WCGWZ"),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-076N8WCGWZ",{page_path:t.pathname})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-076N8WCGWZ",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="light-blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#python-api" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  This is the documentation of an older version.
+  <a href="../../.."><strong>Go to the latest.</strong></a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../..",location),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="desflow" class="md-header__button md-logo" aria-label="desflow" data-md-component="logo">
+      
+  <img src="../../assets/favicon.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            desflow
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Python API
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="light-blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="light-blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/jaehyeon-kim/desflow" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    desflow
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="desflow" class="md-nav__button md-logo" aria-label="desflow" data-md-component="logo">
+      
+  <img src="../../assets/favicon.png" alt="logo">
+
+    </a>
+    desflow
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/jaehyeon-kim/desflow" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    desflow
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../get-started/installation/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get Started
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../learn/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Learn
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../build-a-model/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build a Model
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../run-a-study/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run a Study
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../generate-and-send-data/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Generate and Send Data
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../run-live/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Live
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../test-your-systems/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test Your Systems
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../examples/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../server/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../integrations/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrations
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../ai/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AI Assistants
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../generators/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Generators
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../cli/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Line
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_15" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_15" id="__nav_15_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_15_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_15">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../yaml-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    YAML Keys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_15_2" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="./" class="md-nav__link md-nav__link--active">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link md-nav__link--active" for="__nav_15_2" id="__nav_15_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_15_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_15_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Python API
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setting Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="values/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Generated Values
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Study Functions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="explain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explain Functions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="resources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resource Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="connectors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connector Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../simpy/coming-from-simpy/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimPy
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../about/why-desflow/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#errors-to-catch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors to Catch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#all-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        All Names
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="python-api">Python API</h1>
+<p>Every class and function that you can import, with its arguments. Most models need one of them: <a href="model/#desflow.SimulationContext"><code>SimulationContext</code></a>. <a href="../../build-a-model/ways-to-write-it/builder-api/">Builder API</a> shows how to use it, and <a href="../../about/compatibility/">Compatibility Policy</a> says what stays the same in 1.x.</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="model/">Model Classes</a></td>
+<td>Build a model in Python, load one from a file, and control the flow of a task.</td>
+</tr>
+<tr>
+<td><a href="settings/">Setting Classes</a></td>
+<td>The settings of a task, a signal, a scenario and a run.</td>
+</tr>
+<tr>
+<td><a href="values/">Generated Values</a></td>
+<td>Payloads and generators for Python code.</td>
+</tr>
+<tr>
+<td><a href="studies/">Study Functions</a></td>
+<td>Run a model many times, compare designs, and fit measured times.</td>
+</tr>
+<tr>
+<td><a href="explain/">Explain Functions</a></td>
+<td>Work out how busy a model will be, without a run.</td>
+</tr>
+<tr>
+<td><a href="environment/">Environment</a></td>
+<td>The clock, the registry of parameters, and the records.</td>
+</tr>
+<tr>
+<td><a href="resources/">Resource Classes</a></td>
+<td>Resources, containers and stores, with their requests.</td>
+</tr>
+<tr>
+<td><a href="connectors/">Connector Classes</a></td>
+<td>Sinks, sources, message formats, and the Kafka helper.</td>
+</tr>
+<tr>
+<td><a href="server/">Server Classes</a></td>
+<td>The base of a secret store of your own.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="errors-to-catch">Errors to Catch</h2>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Is also a</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="model/#desflow.blueprint.BlueprintError"><code>BlueprintError</code></a></td>
+<td><code>ValueError</code></td>
+<td>a file cannot be loaded. The message has the file and the line</td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.ValueGenerationError"><code>ValueGenerationError</code></a></td>
+<td><code>ValueError</code></td>
+<td>a generator cannot give its value during a run</td>
+</tr>
+<tr>
+<td><a href="model/#desflow.TaskFailed"><code>TaskFailed</code></a></td>
+<td></td>
+<td>a task failed and no <code>on_fail</code> handled it</td>
+</tr>
+<tr>
+<td><a href="model/#desflow.SignalFailed"><code>SignalFailed</code></a></td>
+<td></td>
+<td>a signal failed: a process that waits for it gets the error, and a run raises it when nobody waits, or when the run was to end on that signal</td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.QueueFull"><code>QueueFull</code></a></td>
+<td><code>RuntimeError</code></td>
+<td>a request comes to a full queue, in the low-level API</td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.ParamRejected"><code>ParamRejected</code></a></td>
+<td><code>ValueError</code></td>
+<td><code>registry.change</code> refuses a value</td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.CheckFailed"><code>CheckFailed</code></a></td>
+<td></td>
+<td>a check of an experiment did not hold. Its <code>result</code> has all figures</td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.SchemaRegistryError"><code>SchemaRegistryError</code></a></td>
+<td><code>RuntimeError</code></td>
+<td>the schema registry cannot be reached or refuses</td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.SerializationError"><code>SerializationError</code></a></td>
+<td><code>ValueError</code></td>
+<td>a record does not fit its schema</td>
+</tr>
+</tbody>
+</table>
+<p>A wrong argument raises <code>ValueError</code> or <code>TypeError</code>, as in the rest of Python. <code>RuntimeError</code> comes from a sink that makes no progress for 30 seconds, and from a run in real time that <a href="../../run-live/speed-and-pacing/#strict-pacing">falls behind the clock</a>.</p>
+<p><strong>Lost records raise nothing at the end of a run.</strong> A sink that ends with an error raises <code>RuntimeError</code>, in <code>run()</code> when the next records go to it, and in <code>flush()</code>. After a run, look at <a href="environment/#desflow.DynamicRealtimeEnvironment"><code>app.env.lost_records</code></a>.</p>
+<h2 id="all-names">All Names</h2>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="settings/#desflow.After"><code>After</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.Aggregate"><code>Aggregate</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.analyze"><code>analyze</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.ArrivalResult"><code>ArrivalResult</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.decisions.base.BaseDecisions"><code>BaseDecisions</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.base.BaseEgress"><code>BaseEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.base.BaseIngress"><code>BaseIngress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.models.BaseStreamPayload"><code>BaseStreamPayload</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Batch"><code>Batch</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.BlueprintError"><code>BlueprintError</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.BoundPayload"><code>BoundPayload</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.BreakdownConfig"><code>BreakdownConfig</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.build.build"><code>build</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.build_graph"><code>build_graph</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Cancel"><code>Cancel</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.Candidate"><code>Candidate</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.CapacityConfig"><code>CapacityConfig</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.CapacityRow"><code>CapacityRow</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.ChangeValue"><code>ChangeValue</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Check"><code>Check</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.check_model"><code>check_model</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.CheckFailed"><code>CheckFailed</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Compare"><code>Compare</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Comparison"><code>Comparison</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.ConfluentAvroDeserializer"><code>ConfluentAvroDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.ConfluentAvroSerializer"><code>ConfluentAvroSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.ConfluentJsonSchemaDeserializer"><code>ConfluentJsonSchemaDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.ConfluentJsonSchemaSerializer"><code>ConfluentJsonSchemaSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.ConfluentProtobufDeserializer"><code>ConfluentProtobufDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.ConfluentProtobufSerializer"><code>ConfluentProtobufSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.local.ConsoleEgress"><code>ConsoleEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.ContainerBase"><code>ContainerBase</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.ContainerConfig"><code>ContainerConfig</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Control"><code>Control</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Decide"><code>Decide</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.DecisionLog"><code>DecisionLog</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.Delay"><code>Delay</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.Design"><code>Design</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.DistributionConfig"><code>DistributionConfig</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.Drain"><code>Drain</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Drain"><code>Drain</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.Drop"><code>Drop</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.DynamicContainer"><code>DynamicContainer</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.DynamicContainerGet"><code>DynamicContainerGet</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.DynamicContainerPut"><code>DynamicContainerPut</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.DynamicFilterStoreGet"><code>DynamicFilterStoreGet</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.DynamicRealtimeEnvironment"><code>DynamicRealtimeEnvironment</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.DynamicRelease"><code>DynamicRelease</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.DynamicResource"><code>DynamicResource</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.DynamicResourceRequest"><code>DynamicResourceRequest</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.DynamicStore"><code>DynamicStore</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.DynamicStoreGet"><code>DynamicStoreGet</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.DynamicStorePut"><code>DynamicStorePut</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.DynamicValue"><code>DynamicValue</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Edge"><code>Edge</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.Entity"><code>Entity</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.EventPayload"><code>EventPayload</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.ExperimentResult"><code>ExperimentResult</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.ExperimentSpec"><code>ExperimentSpec</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Explanation"><code>Explanation</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.Expression"><code>Expression</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.Fake"><code>Fake</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.Faults"><code>Faults</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.file.FileIngress"><code>FileIngress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.find_warmup"><code>find_warmup</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Fire"><code>Fire</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.fit_column"><code>fit_column</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.FitResult"><code>FitResult</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.generator"><code>generator</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.GlueAvroDeserializer"><code>GlueAvroDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.GlueAvroSerializer"><code>GlueAvroSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.GlueJsonSchemaDeserializer"><code>GlueJsonSchemaDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.GlueJsonSchemaSerializer"><code>GlueJsonSchemaSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.GlueProtobufDeserializer"><code>GlueProtobufDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.GlueProtobufSerializer"><code>GlueProtobufSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Graph"><code>Graph</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Group"><code>Group</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Hint"><code>Hint</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.HistogramBin"><code>HistogramBin</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.HolderResult"><code>HolderResult</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.http.HttpEgress"><code>HttpEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.iceberg.IcebergStorageEgress"><code>IcebergStorageEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.IncidentConfig"><code>IncidentConfig</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.memory.InMemoryEgress"><code>InMemoryEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Interrupt"><code>Interrupt</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Interval"><code>Interval</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.Interval"><code>Interval</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.interval"><code>interval</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.IntervalLoad"><code>IntervalLoad</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.JsonDeserializer"><code>JsonDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.storage.JsonlStorageEgress"><code>JsonlStorageEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.JsonSerializer"><code>JsonSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.admin.kafka.KafkaAdminConnector"><code>KafkaAdminConnector</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.decisions.kafka.KafkaDecisions"><code>KafkaDecisions</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.KafkaEgress"><code>KafkaEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.KafkaIngress"><code>KafkaIngress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.LabelPayload"><code>LabelPayload</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Listen"><code>Listen</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.load_context"><code>load_context</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.load_experiment"><code>load_experiment</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.local.LocalIngress"><code>LocalIngress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.Lookup"><code>Lookup</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.LowLevelModel"><code>LowLevelModel</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Member"><code>Member</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.kafka.MessageDeserializer"><code>MessageDeserializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.MessageSerializer"><code>MessageSerializer</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.ModelCheck"><code>ModelCheck</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Next"><code>Next</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.NO_RECORD"><code>NO_RECORD</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Node"><code>Node</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.NullField"><code>NullField</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Observed"><code>Observed</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.On"><code>On</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.otlp.OtlpEgress"><code>OtlpEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.ParamChange"><code>ParamChange</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.ParamRejected"><code>ParamRejected</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.storage.ParquetStorageEgress"><code>ParquetStorageEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.postgres.PostgresEgress"><code>PostgresEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.postgres.PostgresIngress"><code>PostgresIngress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Precision"><code>Precision</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.PreemptRule"><code>PreemptRule</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.PreemptRule"><code>PreemptRule</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.Preview"><code>Preview</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.preview_builder"><code>preview_builder</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.Previous"><code>Previous</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.decisions.python.PythonDecisions"><code>PythonDecisions</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.QueueFull"><code>QueueFull</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.QueueOrder"><code>QueueOrder</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Range"><code>Range</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.read_column"><code>read_column</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.read_trace"><code>read_trace</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.redis.RedisEgress"><code>RedisEgress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.ingress.redis.RedisIngress"><code>RedisIngress</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Release"><code>Release</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.render_terminal"><code>render_terminal</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.Repeat"><code>Repeat</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.replay_rows"><code>replay_rows</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.replicate"><code>replicate</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Replications"><code>Replications</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Request"><code>Request</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.ResourceBase"><code>ResourceBase</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.ResourceResult"><code>ResourceResult</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.resources.ResourceUnit"><code>ResourceUnit</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Resume"><code>Resume</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.Router"><code>Router</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.Row"><code>Row</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.Row"><code>Row</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Rule"><code>Rule</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.Run"><code>Run</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.run_breakdowns"><code>run_breakdowns</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.run_experiment"><code>run_experiment</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.run_incident"><code>run_incident</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.run_scenario"><code>run_scenario</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.RunLoad"><code>RunLoad</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Running"><code>Running</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.RunResult"><code>RunResult</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.RunSegment"><code>RunSegment</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.Sampler"><code>Sampler</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.SchemaRegistryError"><code>SchemaRegistryError</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.Scope"><code>Scope</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.Search"><code>Search</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.SearchResult"><code>SearchResult</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="server/#desflow.server.SecretInfo"><code>SecretInfo</code></a></td>
+<td><a href="server/">Server Classes</a></td>
+</tr>
+<tr>
+<td><a href="server/#desflow.server.SecretRequest"><code>SecretRequest</code></a></td>
+<td><a href="server/">Server Classes</a></td>
+</tr>
+<tr>
+<td><a href="server/#desflow.server.SecretStore"><code>SecretStore</code></a></td>
+<td><a href="server/">Server Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Segment"><code>Segment</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.blueprint.SegmentEvery"><code>SegmentEvery</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.connectors.egress.kafka.SerializationError"><code>SerializationError</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.ShiftTime"><code>ShiftTime</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.Signal"><code>Signal</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.SignalFailed"><code>SignalFailed</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.SimParameter"><code>SimParameter</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.SimulationContext"><code>SimulationContext</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.SimulationRegistry"><code>SimulationRegistry</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="connectors/#desflow.SinkFaults"><code>SinkFaults</code></a></td>
+<td><a href="connectors/">Connector Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.SourceMap"><code>SourceMap</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Spawn"><code>Spawn</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.StartEntity"><code>StartEntity</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.StartPlace"><code>StartPlace</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Step"><code>Step</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Stop"><code>Stop</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.StoreBase"><code>StoreBase</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.t_quantile"><code>t_quantile</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.TaskFailed"><code>TaskFailed</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.TaskResult"><code>TaskResult</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.TelemetryPayload"><code>TelemetryPayload</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.Template"><code>Template</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.time_to_seconds"><code>time_to_seconds</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.to_json"><code>to_json</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.Transfer"><code>Transfer</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="environment/#desflow.Unit"><code>Unit</code></a></td>
+<td><a href="environment/">Environment</a></td>
+</tr>
+<tr>
+<td><a href="resources/#desflow.UnitResource"><code>UnitResource</code></a></td>
+<td><a href="resources/">Resource Classes</a></td>
+</tr>
+<tr>
+<td><a href="model/#desflow.Upstream"><code>Upstream</code></a></td>
+<td><a href="model/">Model Classes</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.ValueGenerationError"><code>ValueGenerationError</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="values/#desflow.values.ValueRuntime"><code>ValueRuntime</code></a></td>
+<td><a href="values/">Generated Values</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.Verification"><code>Verification</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="explain/#desflow.explain.verify.verify"><code>verify</code></a></td>
+<td><a href="explain/">Explain Functions</a></td>
+</tr>
+<tr>
+<td><a href="settings/#desflow.Wait"><code>Wait</code></a></td>
+<td><a href="settings/">Setting Classes</a></td>
+</tr>
+<tr>
+<td><a href="studies/#desflow.analysis.Warmup"><code>Warmup</code></a></td>
+<td><a href="studies/">Study Functions</a></td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+  
+  
+
+
+
+  
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../yaml-keys/" class="md-footer__link md-footer__link--prev" aria-label="Previous: YAML Keys">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                YAML Keys
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../python-rules/" class="md-footer__link md-footer__link--next" aria-label="Next: Python Rules">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Python Rules
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.tabs.link", "content.code.copy", "content.code.select", "navigation.indexes", "navigation.footer", "navigation.prune", "search.suggest", "search.highlight", "search.share"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../js/code-lines.js"></script>
+      
+        <script src="../../js/moved-anchors.js"></script>
+      
+        <script src="../../js/external-links.js"></script>
+      
+    
+  </body>
+</html>

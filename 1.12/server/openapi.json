@@ -1,0 +1,5493 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "desflow server",
+    "version": "1.12.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "description": "Whether the server works. The status is 503 when a part of it does not. Without a login the answer holds only `status`.",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Health Api V1 Health Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sims": {
+      "get": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "List Simulations",
+        "description": "Every simulation, and the folders in the storage that are none.",
+        "operationId": "list_simulations_api_v1_sims_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "include_deleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Deleted"
+            },
+            "description": "whether to give the deleted ones too"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sims/{name}": {
+      "get": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Get Simulation",
+        "description": "A simulation with its current version, or the one asked for.",
+        "operationId": "get_simulation_api_v1_sims__name__get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": "the name of the simulation"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            },
+            "description": "the id of the version. Without it in a request, the current one"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Upload",
+        "description": "Replaces a simulation's files, or makes the simulation. Each file's name is its path in the folder, and one is `main.yaml` or `main.py`. A single YAML or Python file can have any name, and is stored under that one. The version is then read; ask for the simulation until its `parse_status` is no longer `pending`.",
+        "operationId": "upload_api_v1_sims__name__put",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": "the name of the simulation"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_api_v1_sims__name__put"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uploaded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Delete Simulation",
+        "description": "Deletes a simulation's files and disables its schedules. Its runs stay.",
+        "operationId": "delete_simulation_api_v1_sims__name__delete",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": "the name of the simulation"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sims/{name}/graph": {
+      "get": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Get Graph",
+        "description": "The graph of a version, with the fields of `desflow explain --json`, and a `summary` of its estimates in a sentence. Its reasons leave out the advice to run the command with `--verify`.",
+        "operationId": "get_graph_api_v1_sims__name__graph_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": "the name of the simulation"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            },
+            "description": "the id of the version. Without it in a request, the current one"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Graph Api V1 Sims  Name  Graph Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sims/{name}/files/{path}": {
+      "get": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Read File",
+        "description": "The text of one file of a version.",
+        "operationId": "read_file_api_v1_sims__name__files__path__get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": "the name of the simulation"
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            },
+            "description": "the path of the file in the simulation's folder"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            },
+            "description": "the id of the version. Without it in a request, the current one"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sims/examples/packers": {
+      "post": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Add Example",
+        "description": "Adds the example simulation `packers`, to try the server with. The status is 409 when there is a simulation with that name.",
+        "operationId": "add_example_api_v1_sims_examples_packers_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uploaded"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login": []
+          }
+        ]
+      }
+    },
+    "/api/v1/runs": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Start Run",
+        "description": "Starts a run. A `request_key` that was used before gives the run it started, with the status 200, so a caller can safely send its request again.",
+        "operationId": "start_run_api_v1_runs_post",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStarted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "List Runs",
+        "description": "Runs, newest first. `status` is one status or several, such as `failed,lost`, and `active` stands for every one of a run that has not ended. `ended_after` leaves out the runs that ended before it or have not ended, and `before` is the last run of the page before.",
+        "operationId": "list_runs_api_v1_runs_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "simulation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Simulation"
+            },
+            "description": "only those of this simulation"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            },
+            "description": "only runs with this status, or with one of several, such as `failed,lost`"
+          },
+          {
+            "name": "schedule_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Schedule Id"
+            },
+            "description": "the id of the schedule"
+          },
+          {
+            "name": "ended_after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ended After"
+            },
+            "description": "only runs that ended after this time; a run that has not ended is left out"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "how many to give at most"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            },
+            "description": "only runs before this one, to read the next page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  },
+                  "title": "Response List Runs Api V1 Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run",
+        "description": "Everything about a run, with its current values while it is active.",
+        "operationId": "get_run_api_v1_runs__run_id__get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/stop": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Stop Run",
+        "description": "Stops a run once its sinks have written their records, or cancels one that is still queued. The status is 202 while the run stops, and 200 for a cancelled one.",
+        "operationId": "stop_run_api_v1_runs__run_id__stop_post",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/params": {
+      "patch": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Change Params",
+        "description": "Changes parameters of a run while it runs. The status is 202 when the run has not answered for each value in time.",
+        "operationId": "change_params_api_v1_runs__run_id__params_patch",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParamsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParamsResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/changes": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Changes",
+        "description": "The parameter changes a run applied, oldest first.",
+        "operationId": "get_changes_api_v1_runs__run_id__changes_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ParamChange"
+                  },
+                  "title": "Response Get Changes Api V1 Runs  Run Id  Changes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/graph": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run Graph",
+        "description": "The model as a graph, each part with its present parameters, readings and state, during the run and after it.",
+        "operationId": "get_run_graph_api_v1_runs__run_id__graph_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunGraph"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/telemetry": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Telemetry",
+        "description": "The telemetry over the whole run, shortened, during the run and after it.",
+        "operationId": "get_telemetry_api_v1_runs__run_id__telemetry_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          },
+          {
+            "name": "path_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Path Id"
+            },
+            "description": "one telemetry name, in place of all"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "type": "string",
+              "default": "json",
+              "title": "Format"
+            },
+            "description": "how the answer is written"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryHistory"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/movements": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Movements",
+        "description": "The way of every entity through a run that has ended, with each wait and service, and each change of the resources, stores and containers. The record of a long run ends after 10,000 tasks or 50,000 changes.",
+        "operationId": "get_movements_api_v1_runs__run_id__movements_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movements"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/records": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Records",
+        "description": "The newest records the server holds of a run, which are a sample: the run's sinks have them all.",
+        "operationId": "get_records_api_v1_runs__run_id__records_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "event,telemetry,label",
+              "title": "Types"
+            },
+            "description": "the kinds of record to give, separated by commas"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 5000,
+              "title": "Limit"
+            },
+            "description": "how many to give at most"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "type": "string",
+              "default": "json",
+              "title": "Format"
+            },
+            "description": "how the answer is written"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LiveRecord"
+                  },
+                  "title": "Response Get Records Api V1 Runs  Run Id  Records Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/log": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Log",
+        "description": "The last lines of what the run printed and logged.",
+        "operationId": "get_log_api_v1_runs__run_id__log_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          },
+          {
+            "name": "tail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 200,
+              "title": "Tail"
+            },
+            "description": "how many lines to give"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/stream": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Stream",
+        "description": "A run's records, changes and statuses as server-sent events, from the oldest the server holds or from the one after `Last-Event-ID`. It ends with the run.",
+        "operationId": "stream_api_v1_runs__run_id__stream_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            },
+            "description": "the id of the run"
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "event,telemetry,label,change,status",
+              "title": "Types"
+            },
+            "description": "the kinds of record to give, separated by commas"
+          },
+          {
+            "name": "last-event-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            },
+            "description": "the number of the last record you have, to go on from there"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "List Schedules",
+        "description": "Every schedule by name, with its next due time and its last run.",
+        "operationId": "list_schedules_api_v1_schedules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduleDetail"
+                  },
+                  "type": "array",
+                  "title": "Response List Schedules Api V1 Schedules Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Create Schedule",
+        "description": "Adds a schedule, which starts runs at the times its cron expression names.",
+        "operationId": "create_schedule_api_v1_schedules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login": []
+          }
+        ]
+      }
+    },
+    "/api/v1/schedules/{schedule_id}": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Get Schedule",
+        "description": "One schedule.",
+        "operationId": "get_schedule_api_v1_schedules__schedule_id__get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Schedule Id"
+            },
+            "description": "the id of the schedule"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Change Schedule",
+        "description": "Changes the given fields of a schedule. When it is enabled, or its `cron` or `timezone` changes, its next due time is found from now, so enabling a schedule starts no run it missed while it was disabled.",
+        "operationId": "change_schedule_api_v1_schedules__schedule_id__patch",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Schedule Id"
+            },
+            "description": "the id of the schedule"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Delete Schedule",
+        "description": "Deletes a schedule and cancels its queued runs. Its active runs go on.",
+        "operationId": "delete_schedule_api_v1_schedules__schedule_id__delete",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Schedule Id"
+            },
+            "description": "the id of the schedule"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets": {
+      "get": {
+        "tags": [
+          "secrets"
+        ],
+        "summary": "List Secrets",
+        "description": "Every secret by name, without its value, and whether secrets can be changed here.",
+        "operationId": "list_secrets_api_v1_secrets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Login": []
+          }
+        ]
+      }
+    },
+    "/api/v1/secrets/{name}": {
+      "put": {
+        "tags": [
+          "secrets"
+        ],
+        "summary": "Save Secret",
+        "description": "Adds or replaces a secret. The runs that start from now on get it as the environment variable `name`, when their simulation is one of `simulations`. A simulation that could not be read is read again.",
+        "operationId": "save_secret_api_v1_secrets__name__put",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": "the name of the secret"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretSaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "secrets"
+        ],
+        "summary": "Delete Secret",
+        "description": "Deletes a secret. A run that is active keeps the value it started with.",
+        "operationId": "delete_secret_api_v1_secrets__name__delete",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": "the name of the secret"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/evaluations": {
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Start Evaluation",
+        "description": "Starts a run in which a fault is planted, or none, as the `evaluation` block of the simulation says. The run waits for an agent that calls the tools at `path` with the `token`.",
+        "operationId": "start_evaluation_api_v1_evaluations_post",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationStarted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "List Evaluations",
+        "description": "Evaluations, newest first, with their scores.",
+        "operationId": "list_evaluations_api_v1_evaluations_get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "simulation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Simulation"
+            },
+            "description": "only those of this simulation"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "how many to give at most"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluationSummary"
+                  },
+                  "title": "Response List Evaluations Api V1 Evaluations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/evaluations/{evaluation_id}": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Get Evaluation",
+        "description": "An evaluation: the planted fault, the answer, the score with its parts, and every call the agent made.",
+        "operationId": "get_evaluation_api_v1_evaluations__evaluation_id__get",
+        "security": [
+          {
+            "Login": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "evaluation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Evaluation Id"
+            },
+            "description": "the id of the evaluation"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AppliedValue": {
+        "properties": {
+          "old": {
+            "title": "Old",
+            "description": "the value before"
+          },
+          "requested": {
+            "title": "Requested",
+            "description": "the value you asked for"
+          },
+          "new": {
+            "title": "New",
+            "description": "the value it has now, which a limit can make different"
+          },
+          "sim_ts": {
+            "type": "number",
+            "title": "Sim Ts",
+            "description": "the simulation time, in seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "old",
+          "requested",
+          "new",
+          "sim_ts"
+        ],
+        "title": "AppliedValue",
+        "description": "A value the run has stored, which can differ from the one asked for."
+      },
+      "Body_upload_api_v1_sims__name__put": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_upload_api_v1_sims__name__put"
+      },
+      "Busiest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "the name of the resource"
+          },
+          "utilization": {
+            "type": "number",
+            "title": "Utilization",
+            "description": "how busy it was on average, in percent"
+          },
+          "queue_length": {
+            "type": "number",
+            "title": "Queue Length",
+            "description": "how many wait for it now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "utilization",
+          "queue_length"
+        ],
+        "title": "Busiest",
+        "description": "The resource of a run with the highest mean utilisation, in percent, and how many wait for it now."
+      },
+      "EntityPath": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "the key of the entity"
+          },
+          "arrival": {
+            "type": "string",
+            "title": "Arrival",
+            "description": "the arrival that made it"
+          },
+          "start": {
+            "type": "number",
+            "title": "Start",
+            "description": "when it came, in simulation seconds"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "when it left, or null when it had not left yet"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "how its way ended"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array",
+            "title": "Steps",
+            "description": "the tasks it went through, in order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "arrival",
+          "start",
+          "end",
+          "status",
+          "steps"
+        ],
+        "title": "EntityPath",
+        "description": "An entity's way through the model. `end` is null when it had not left yet."
+      },
+      "EvaluationAnswer": {
+        "properties": {
+          "fault": {
+            "type": "string",
+            "title": "Fault",
+            "description": "the fault that the agent named"
+          },
+          "began_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Began At",
+            "description": "when it began, by the agent's answer"
+          },
+          "sim_ts": {
+            "type": "number",
+            "title": "Sim Ts",
+            "description": "the simulation time of the answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fault",
+          "began_at",
+          "sim_ts"
+        ],
+        "title": "EvaluationAnswer",
+        "description": "What the agent said: the fault, when it began, and the simulation time of the answer."
+      },
+      "EvaluationCall": {
+        "properties": {
+          "called_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Called At",
+            "description": "when the agent made it"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool",
+            "description": "the tool it used"
+          },
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Arguments",
+            "description": "what it sent"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "the answer as JSON, or why it was refused"
+          },
+          "refused": {
+            "type": "boolean",
+            "title": "Refused",
+            "description": "whether it was refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "called_at",
+          "tool",
+          "arguments",
+          "answer",
+          "refused"
+        ],
+        "title": "EvaluationCall",
+        "description": "A call of the agent. `answer` is the answer as JSON, or why it was refused."
+      },
+      "EvaluationDetail": {
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "title": "Evaluation Id",
+            "description": "the id of the evaluation, and of its run"
+          },
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "the id of the version"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "`waiting to start`, `open`, `answered`, `expired` or `void`"
+          },
+          "fault": {
+            "type": "string",
+            "title": "Fault",
+            "description": "the fault that was planted"
+          },
+          "fault_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fault At",
+            "description": "when it began, in simulated seconds"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the agent answered"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured",
+            "description": "what the goal's statistic was after the answer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score",
+            "description": "from 0 to 1, or `null` while there is none"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts",
+            "description": "the parts of the score, each 0 or 1"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "how many calls the agent made"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "when it was made"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "when it ended"
+          },
+          "task": {
+            "type": "string",
+            "title": "Task",
+            "description": "what the agent was asked to do"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationCall"
+            },
+            "type": "array",
+            "title": "History",
+            "description": "every call, oldest first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_id",
+          "simulation",
+          "version",
+          "seed",
+          "status",
+          "fault",
+          "fault_at",
+          "answer",
+          "measured",
+          "score",
+          "parts",
+          "calls",
+          "created_at",
+          "ended_at",
+          "task",
+          "history"
+        ],
+        "title": "EvaluationDetail",
+        "description": "An evaluation with its task and every call of the agent, oldest first."
+      },
+      "EvaluationRequest": {
+        "properties": {
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "the id of the version. Without it in a request, the current one"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMaximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "the seed. The same one plants the same fault"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asks, in your own words"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "why, in your own words"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "simulation"
+        ],
+        "title": "EvaluationRequest",
+        "description": "An evaluation of an AI agent to start. The same seed plants the same fault."
+      },
+      "EvaluationStarted": {
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "title": "Evaluation Id",
+            "description": "the id of the evaluation, and of its run"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "the address of the agent's tools on this server"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "the password for these tools. It is not shown again"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "something to know before you start, or `null`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_id",
+          "seed",
+          "path",
+          "token",
+          "warning"
+        ],
+        "title": "EvaluationStarted",
+        "description": "An evaluation that was started. `path` is the address of the agent's tools on this server, and `token` opens only them and is not shown again. The id is also that of its run."
+      },
+      "EvaluationSummary": {
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "title": "Evaluation Id",
+            "description": "the id of the evaluation, and of its run"
+          },
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "the id of the version"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "`waiting to start`, `open`, `answered`, `expired` or `void`"
+          },
+          "fault": {
+            "type": "string",
+            "title": "Fault",
+            "description": "the fault that was planted"
+          },
+          "fault_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fault At",
+            "description": "when it began, in simulated seconds"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the agent answered"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured",
+            "description": "what the goal's statistic was after the answer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score",
+            "description": "from 0 to 1, or `null` while there is none"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts",
+            "description": "the parts of the score, each 0 or 1"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "description": "how many calls the agent made"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "when it was made"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "when it ended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_id",
+          "simulation",
+          "version",
+          "seed",
+          "status",
+          "fault",
+          "fault_at",
+          "answer",
+          "measured",
+          "score",
+          "parts",
+          "calls",
+          "created_at",
+          "ended_at"
+        ],
+        "title": "EvaluationSummary",
+        "description": "An evaluation. `status` is `waiting to start`, `open`, `answered`, `expired` or `void`. `score` is from 0 to 1, and null while there is none; `parts` are its parts, each 0 or 1. `fault_at` is in seconds from the start of the run."
+      },
+      "GraphEdge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "the id of the node it starts at"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target",
+            "description": "the id of the node it leads to"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "what it stands for, such as `spawn`"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability",
+            "description": "the share of the work that goes this way, when it is known"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "kind",
+          "probability"
+        ],
+        "title": "GraphEdge",
+        "description": "A link between two nodes."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LastRun": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "the id of the run"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "the state of the run, such as `running` or `finished`"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "when it started"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "started_at"
+        ],
+        "title": "LastRun",
+        "description": "The newest run of a schedule."
+      },
+      "Limits": {
+        "properties": {
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min",
+            "description": "the lowest value"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max",
+            "description": "the highest value"
+          },
+          "max_step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Step",
+            "description": "the most that one change may move it"
+          },
+          "pace": {
+            "type": "number",
+            "title": "Pace",
+            "description": "the seconds between two changes"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "its unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min",
+          "max",
+          "max_step",
+          "pace",
+          "unit"
+        ],
+        "title": "Limits",
+        "description": "What the MCP tools may do with a parameter: its lowest and highest value, the most that one change moves it, the seconds between two changes, and its unit."
+      },
+      "LiveRecord": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq",
+            "description": "its number in the stream, to go on from"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "`event`, `telemetry`, `label`, `change` or `status`"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "the record itself"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "type",
+          "data"
+        ],
+        "title": "LiveRecord",
+        "description": "A record of the run's stream."
+      },
+      "LiveState": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "the present value of each parameter, by registry path"
+          },
+          "telemetry": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Telemetry",
+            "description": "the latest value of each telemetry name"
+          },
+          "records": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Records",
+            "description": "how many events and telemetry records it has published"
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped",
+            "description": "how many records did not reach the server. The sinks still got them"
+          }
+        },
+        "type": "object",
+        "required": [
+          "values",
+          "telemetry",
+          "records",
+          "dropped"
+        ],
+        "title": "LiveState",
+        "description": "What an active run holds now."
+      },
+      "Member": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "its name, such as `desk[3]`"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": "array",
+            "title": "Readings",
+            "description": "its latest readings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "readings"
+        ],
+        "title": "Member",
+        "description": "One of a family of resources, stores or containers, such as `desk[3]`, or a named unit of a resource, such as `packers.ana`."
+      },
+      "Movements": {
+        "properties": {
+          "start": {
+            "type": "number",
+            "title": "Start",
+            "default": 0.0,
+            "description": "when the record starts, in simulation seconds"
+          },
+          "end": {
+            "type": "number",
+            "title": "End",
+            "default": 0.0,
+            "description": "when the record ends"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "default": true,
+            "description": "`false` when the record of a long run ends before the run does"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/EntityPath"
+            },
+            "type": "array",
+            "title": "Entities",
+            "default": [],
+            "description": "the way of each entity"
+          },
+          "resources": {
+            "additionalProperties": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 4,
+                "minItems": 4
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Resources",
+            "default": {},
+            "description": "for each resource, a row for every change: the time, the busy units, the units or null for no limit, and how many wait"
+          },
+          "stores": {
+            "additionalProperties": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                ],
+                "type": "array",
+                "maxItems": 3,
+                "minItems": 3
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Stores",
+            "default": {},
+            "description": "for each store, a row for every change: the time, the level and the room"
+          },
+          "containers": {
+            "additionalProperties": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                ],
+                "type": "array",
+                "maxItems": 3,
+                "minItems": 3
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Containers",
+            "default": {},
+            "description": "for each container, the same as for a store"
+          }
+        },
+        "type": "object",
+        "title": "Movements",
+        "description": "The way of every entity through a run that has ended, in simulation seconds. The record of a long run ends before the run does, and `complete` is then false. `resources` has a row for each change of a resource: the time, the busy units, the units or null for no limit, and how many wait. `stores` and `containers` have the time, the level and the room."
+      },
+      "ParamChange": {
+        "properties": {
+          "change_id": {
+            "type": "integer",
+            "title": "Change Id",
+            "description": "the id of the change"
+          },
+          "applied_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Applied At",
+            "description": "when it was made"
+          },
+          "sim_ts": {
+            "type": "number",
+            "title": "Sim Ts",
+            "description": "the simulation time, in seconds"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "the registry path"
+          },
+          "old_value": {
+            "title": "Old Value",
+            "description": "the value before"
+          },
+          "new_value": {
+            "title": "New Value",
+            "description": "the value after"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "who changed it: `user`, `schedule`, `scenario`, `ingress` or `model`"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asked, in their own words"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "why, in their own words"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key",
+            "description": "the key that changed, for a variable that is a mapping"
+          },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed",
+            "default": false,
+            "description": "whether the key was removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change_id",
+          "applied_at",
+          "sim_ts",
+          "path",
+          "old_value",
+          "new_value",
+          "source",
+          "actor",
+          "reason"
+        ],
+        "title": "ParamChange",
+        "description": "A change of a parameter that a run applied. With a `key`, one key of a mapping variable changed, and the two values are those of the key; `removed` is true when the change removed it."
+      },
+      "ParamsRequest": {
+        "properties": {
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "minProperties": 1,
+            "title": "Params",
+            "description": "values to change, by registry path"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asks, in your own words"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "why, in your own words"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "params"
+        ],
+        "title": "ParamsRequest",
+        "description": "A change of parameters of an active run."
+      },
+      "ParamsResult": {
+        "properties": {
+          "applied": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AppliedValue"
+            },
+            "type": "object",
+            "title": "Applied",
+            "description": "the changes that were made, by registry path"
+          },
+          "rejected": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Rejected",
+            "description": "the changes that were refused, each with the reason"
+          },
+          "pending": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pending",
+            "description": "the changes that the run has not answered yet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "applied",
+          "rejected",
+          "pending"
+        ],
+        "title": "ParamsResult",
+        "description": "What became of each value of a change."
+      },
+      "Pattern": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "what the model shows"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "words to find it by"
+          },
+          "adjustable": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Limits"
+            },
+            "type": "object",
+            "title": "Adjustable",
+            "description": "the parameters that an agent may change, with their limits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "tags",
+          "adjustable"
+        ],
+        "title": "Pattern",
+        "description": "What the `pattern` block of a version says about it, and the parameters that the MCP tools may change."
+      },
+      "Reading": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path",
+            "description": "the telemetry name, or `null` when several make up the value"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "its name in words"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "",
+            "description": "its unit"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": "",
+            "description": "what it says"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value",
+            "description": "the value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "label",
+          "value"
+        ],
+        "title": "Reading",
+        "description": "The latest value of a telemetry name. `path` is null when the value is made of several."
+      },
+      "RecentRun": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "the id of the run"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "the run's number among those of its simulation"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "the state of the run, such as `running` or `finished`"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "when it ended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "number",
+          "status",
+          "ended_at"
+        ],
+        "title": "RecentRun",
+        "description": "One of the newest runs of a simulation."
+      },
+      "RegistryPath": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "the registry path"
+          },
+          "value": {
+            "title": "Value",
+            "description": "its value. `null` is no limit"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "the kind of value it takes"
+          },
+          "nullable": {
+            "type": "boolean",
+            "title": "Nullable",
+            "description": "whether it can be `null`"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "its name in words"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "description": "its unit"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "what it says"
+          },
+          "nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nodes",
+            "description": "the parts of the graph that it belongs to"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "value",
+          "type",
+          "nullable",
+          "label",
+          "unit",
+          "description",
+          "nodes"
+        ],
+        "title": "RegistryPath",
+        "description": "A parameter of a version. A `null` value is no limit. `label`, `unit` and `description` name it in words, and `nodes` are the graph's nodes it belongs to."
+      },
+      "RejectedFolder": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "the folder"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error",
+            "description": "why it is not a simulation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "error"
+        ],
+        "title": "RejectedFolder",
+        "description": "A folder in the storage that is not a simulation, and why."
+      },
+      "Result": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "its name in words"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "description": "its unit"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "what it says"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate",
+            "description": "what the formulas gave before the run, or `null`"
+          },
+          "measured": {
+            "type": "number",
+            "title": "Measured",
+            "description": "what the run gave"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "unit",
+          "description",
+          "estimate",
+          "measured"
+        ],
+        "title": "Result",
+        "description": "What a run measured beside what the queueing formulas estimated. The estimate is null when there is none, or when the run did not keep the values of its version."
+      },
+      "RunDetail": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "the id of the run"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "the state of the run, such as `running` or `finished`"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "the run's number among those of its simulation"
+          },
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "the id of the version"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number",
+            "description": "the version's number, counted from 1"
+          },
+          "schedule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Name",
+            "description": "the name of the schedule that started it"
+          },
+          "error_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Line",
+            "description": "the last line of its error"
+          },
+          "busiest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Busiest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the busiest resource, while the run is active"
+          },
+          "not_responding_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Responding Since",
+            "description": "since when the run has not moved, or `null`"
+          },
+          "sim_ts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sim Ts",
+            "description": "the simulation time, in seconds"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "the end, in simulated seconds"
+          },
+          "started_by": {
+            "type": "string",
+            "title": "Started By",
+            "description": "`ui`, `api`, `mcp`, `evaluation` or `schedule:<id>`"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asked, in their own words"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "why, in their own words"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Id",
+            "description": "the id of the schedule"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For",
+            "description": "the time at which the schedule was due"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "when it was asked for"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "when it started"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "when it ended"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params",
+            "description": "the values that were set, by registry path"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor",
+            "description": "real seconds for one simulated second. `0` is as fast as possible"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "logical_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Start Time",
+            "description": "the date and time that simulation time 0 stands for"
+          },
+          "go_live_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Go Live At",
+            "description": "when the run goes over to real time"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code",
+            "description": "the exit code of its process"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "the error, in full"
+          },
+          "stop_requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Requested At",
+            "description": "when somebody asked it to stop"
+          },
+          "batches_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batches Left",
+            "description": "how many batches the sinks must still write at the end"
+          },
+          "changes_not_stored": {
+            "type": "integer",
+            "title": "Changes Not Stored",
+            "description": "how many changes the history leaves out, because there were too many"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the run holds now, while it is active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "number",
+          "simulation",
+          "version",
+          "version_number",
+          "schedule_name",
+          "error_line",
+          "busiest",
+          "not_responding_since",
+          "sim_ts",
+          "until",
+          "started_by",
+          "actor",
+          "reason",
+          "schedule_id",
+          "scheduled_for",
+          "created_at",
+          "started_at",
+          "ended_at",
+          "params",
+          "factor",
+          "seed",
+          "logical_start_time",
+          "go_live_at",
+          "exit_code",
+          "error",
+          "stop_requested_at",
+          "batches_left",
+          "changes_not_stored",
+          "live"
+        ],
+        "title": "RunDetail",
+        "description": "Everything about a run; `live` only while it is active."
+      },
+      "RunGraph": {
+        "properties": {
+          "sim_ts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sim Ts",
+            "description": "the simulation time, in seconds"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "whether the run still goes on"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/RunNode"
+            },
+            "type": "array",
+            "title": "Nodes",
+            "description": "the parts of the model"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            },
+            "type": "array",
+            "title": "Edges",
+            "description": "the links between them"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryPath"
+            },
+            "type": "array",
+            "title": "Parameters",
+            "description": "the parameters that belong to no part"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": "array",
+            "title": "Readings",
+            "description": "the readings that belong to no part"
+          },
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/RunNumber"
+            },
+            "type": "array",
+            "title": "Numbers",
+            "description": "the numbers that say how the run is going"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sim_ts",
+          "active",
+          "nodes",
+          "edges",
+          "parameters",
+          "readings",
+          "numbers"
+        ],
+        "title": "RunGraph",
+        "description": "The graph of a run with the present values, or the last ones of a run that has ended. `parameters` and `readings` are those that belong to no node, and `sim_ts` is the simulation time of the values."
+      },
+      "RunNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "the id of the node"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "what it is, such as `task` or `resource`"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "its name in words"
+          },
+          "opaque": {
+            "type": "boolean",
+            "title": "Opaque",
+            "description": "`true` for Python code, which the graph cannot look into"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryPath"
+            },
+            "type": "array",
+            "title": "Parameters",
+            "description": "its parameters"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": "array",
+            "title": "Readings",
+            "description": "its latest readings"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "the members of a family, or the named units of a resource"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "busy",
+                  "overloaded",
+                  "queue growing",
+                  "down"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State",
+            "description": "how a resource is doing"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Result"
+            },
+            "type": "array",
+            "title": "Results",
+            "description": "what was measured, beside what was estimated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "opaque",
+          "parameters",
+          "readings",
+          "members",
+          "state",
+          "results"
+        ],
+        "title": "RunNode",
+        "description": "A part of the model in a run. A family is one node, whose readings are those of its members together. The named units of a resource are its members too. Only a resource has a state."
+      },
+      "RunNumber": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "its name in words"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value",
+            "description": "the value"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "description": "its unit"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "description": "what the number is about"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node",
+            "description": "the part of the graph that it belongs to"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value",
+          "unit",
+          "note"
+        ],
+        "title": "RunNumber",
+        "description": "One of the numbers that say how a run is going, with the part it is about."
+      },
+      "RunRequest": {
+        "properties": {
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "the id of the version. Without it in a request, the current one"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params",
+            "default": {},
+            "description": "values to change, by registry path"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "the end, in simulated seconds"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor",
+            "description": "real seconds for one simulated second. `0` is as fast as possible"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMaximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "logical_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Start Time",
+            "description": "the date and time that simulation time 0 stands for"
+          },
+          "go_live_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Go Live At",
+            "description": "when the run goes over to real time"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asks, in your own words"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "why, in your own words"
+          },
+          "request_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Key",
+            "description": "a text of your own. Sent twice, it starts one run and not two"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "simulation"
+        ],
+        "title": "RunRequest",
+        "description": "A run to start."
+      },
+      "RunStarted": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "the id of the run"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "the state of the run, such as `running` or `finished`"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "the run's number among those of its simulation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "number"
+        ],
+        "title": "RunStarted",
+        "description": "A run that was started, with its number among the runs of its simulation."
+      },
+      "RunStatus": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "the id of the run"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "the state of the run, such as `running` or `finished`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "RunStatus",
+        "description": "A run's id and its status."
+      },
+      "RunSummary": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "the id of the run"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "the state of the run, such as `running` or `finished`"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "the run's number among those of its simulation"
+          },
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "the id of the version"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number",
+            "description": "the version's number, counted from 1"
+          },
+          "schedule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Name",
+            "description": "the name of the schedule that started it"
+          },
+          "error_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Line",
+            "description": "the last line of its error"
+          },
+          "busiest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Busiest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the busiest resource, while the run is active"
+          },
+          "not_responding_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Responding Since",
+            "description": "since when the run has not moved, or `null`"
+          },
+          "sim_ts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sim Ts",
+            "description": "the simulation time, in seconds"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "the end, in simulated seconds"
+          },
+          "started_by": {
+            "type": "string",
+            "title": "Started By",
+            "description": "`ui`, `api`, `mcp`, `evaluation` or `schedule:<id>`"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asked, in their own words"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "why, in their own words"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Id",
+            "description": "the id of the schedule"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For",
+            "description": "the time at which the schedule was due"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "when it was asked for"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "when it started"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "when it ended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "number",
+          "simulation",
+          "version",
+          "version_number",
+          "schedule_name",
+          "error_line",
+          "busiest",
+          "not_responding_since",
+          "sim_ts",
+          "until",
+          "started_by",
+          "actor",
+          "reason",
+          "schedule_id",
+          "scheduled_for",
+          "created_at",
+          "started_at",
+          "ended_at"
+        ],
+        "title": "RunSummary",
+        "description": "A run as the list shows it. `error_line` is the last line of its error, and `busiest` is there only while the run is active."
+      },
+      "ScheduleChange": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "its name, up to 100 characters"
+          },
+          "simulation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "the id of the version. Without it in a request, the current one"
+          },
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron",
+            "description": "when it is due, such as `0 6 * * *` for every day at 6:00"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone",
+            "description": "the time zone of `cron`"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params",
+            "description": "values to change, by registry path"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "the end, in simulated seconds"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor",
+            "description": "real seconds for one simulated second. `0` is as fast as possible"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMaximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "logical_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Start Time",
+            "description": "the date and time that simulation time 0 stands for"
+          },
+          "go_live_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Go Live At",
+            "description": "when the run goes over to real time"
+          },
+          "overlap": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "skip",
+                  "allow",
+                  "replace"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlap",
+            "description": "when an earlier run still goes on: `skip` this one, `allow` both or `replace` the earlier one"
+          },
+          "catchup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "latest",
+                  "all"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catchup",
+            "description": "after the server was stopped: start `none` of the missed runs, the `latest` or `all`"
+          },
+          "max_catchup": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Catchup",
+            "description": "the most runs that `all` starts"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "whether it is on"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ScheduleChange",
+        "description": "The fields of a schedule to change. One that is left out stays as it is."
+      },
+      "ScheduleDetail": {
+        "properties": {
+          "schedule_id": {
+            "type": "integer",
+            "title": "Schedule Id",
+            "description": "the id of the schedule"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "its name, up to 100 characters"
+          },
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "the id of the version, or `null` for the current one"
+          },
+          "cron": {
+            "type": "string",
+            "title": "Cron",
+            "description": "when it is due, such as `0 6 * * *` for every day at 6:00"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "description": "the time zone of `cron`"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params",
+            "description": "the values that were set, by registry path"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "the end, in simulated seconds"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor",
+            "description": "real seconds for one simulated second. `0` is as fast as possible"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "logical_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Start Time",
+            "description": "the date and time that simulation time 0 stands for"
+          },
+          "go_live_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Go Live At",
+            "description": "when the run goes over to real time"
+          },
+          "overlap": {
+            "type": "string",
+            "title": "Overlap",
+            "description": "when an earlier run still goes on: `skip` this one, `allow` both or `replace` the earlier one"
+          },
+          "catchup": {
+            "type": "string",
+            "title": "Catchup",
+            "description": "after the server was stopped: start `none` of the missed runs, the `latest` or `all`"
+          },
+          "max_catchup": {
+            "type": "integer",
+            "title": "Max Catchup",
+            "description": "the most runs that `all` starts"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "whether it is on"
+          },
+          "last_due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Due At",
+            "description": "when it was last due"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At",
+            "description": "when it is due next"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error",
+            "description": "why the last run could not start"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "its newest run"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By",
+            "description": "who made it"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "when it was made"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "when it last changed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schedule_id",
+          "name",
+          "simulation",
+          "version",
+          "cron",
+          "timezone",
+          "params",
+          "until",
+          "factor",
+          "seed",
+          "logical_start_time",
+          "go_live_at",
+          "overlap",
+          "catchup",
+          "max_catchup",
+          "enabled",
+          "last_due_at",
+          "next_run_at",
+          "last_error",
+          "last_run",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ScheduleDetail",
+        "description": "A schedule."
+      },
+      "ScheduleRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "description": "its name, up to 100 characters"
+          },
+          "simulation": {
+            "type": "string",
+            "title": "Simulation",
+            "description": "the name of the simulation"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "the id of the version. Without it in a request, the current one"
+          },
+          "cron": {
+            "type": "string",
+            "title": "Cron",
+            "description": "when it is due, such as `0 6 * * *` for every day at 6:00"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "default": "UTC",
+            "description": "the time zone of `cron`"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params",
+            "default": {},
+            "description": "values to change, by registry path"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "the end, in simulated seconds"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor",
+            "description": "real seconds for one simulated second. `0` is as fast as possible"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMaximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "the seed of the random draws"
+          },
+          "logical_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Start Time",
+            "description": "the date and time that simulation time 0 stands for"
+          },
+          "go_live_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Go Live At",
+            "description": "when the run goes over to real time"
+          },
+          "overlap": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "allow",
+              "replace"
+            ],
+            "title": "Overlap",
+            "default": "skip",
+            "description": "when an earlier run still goes on: `skip` this one, `allow` both or `replace` the earlier one"
+          },
+          "catchup": {
+            "type": "string",
+            "enum": [
+              "none",
+              "latest",
+              "all"
+            ],
+            "title": "Catchup",
+            "default": "latest",
+            "description": "after the server was stopped: start `none` of the missed runs, the `latest` or `all`"
+          },
+          "max_catchup": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Max Catchup",
+            "default": 10,
+            "description": "the most runs that `all` starts"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true,
+            "description": "whether it is on"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asks, in your own words"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "simulation",
+          "cron"
+        ],
+        "title": "ScheduleRequest",
+        "description": "A schedule to add."
+      },
+      "Secret": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "its name"
+          },
+          "simulations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Simulations",
+            "description": "the simulations whose runs get it"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At",
+            "description": "when it was made"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "when it last changed"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By",
+            "description": "who changed it last"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "simulations",
+          "created_at",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "Secret",
+        "description": "A secret without its value, which the server never gives back."
+      },
+      "SecretChange": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "its value. Without it, the value stays as it is"
+          },
+          "simulations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Simulations",
+            "description": "the simulations whose runs get it. They can be uploaded later"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "who asks, in your own words"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "simulations"
+        ],
+        "title": "SecretChange",
+        "description": "A secret to add or to change."
+      },
+      "SecretList": {
+        "properties": {
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/Secret"
+            },
+            "type": "array",
+            "title": "Secrets",
+            "description": "the secrets, without their values"
+          },
+          "can_change": {
+            "type": "boolean",
+            "title": "Can Change",
+            "description": "whether secrets can be added here"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "why they cannot, or `null`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "secrets",
+          "can_change",
+          "reason"
+        ],
+        "title": "SecretList",
+        "description": "The secrets by name."
+      },
+      "SecretSaved": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "its name"
+          },
+          "simulations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Simulations",
+            "description": "the simulations whose runs get it"
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "description": "whether logs show `***` in its place. One with fewer than 5 characters is not hidden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "simulations",
+          "hidden"
+        ],
+        "title": "SecretSaved",
+        "description": "What was saved."
+      },
+      "SeriesPoints": {
+        "properties": {
+          "interval": {
+            "type": "number",
+            "title": "Interval",
+            "description": "the simulated seconds between two points"
+          },
+          "points": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Points",
+            "description": "the points, each a time and a value"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "its name in words"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "",
+            "description": "its unit"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": "",
+            "description": "what it says"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node",
+            "description": "the part of the graph that it belongs to"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interval",
+          "points"
+        ],
+        "title": "SeriesPoints",
+        "description": "A telemetry value over the run: its last reading in each interval. A built-in statistic has its name in words and the graph's node it belongs to; telemetry the model publishes itself has only its path."
+      },
+      "SimulationDetail": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "its name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "how the model is written"
+          },
+          "current_version": {
+            "type": "string",
+            "title": "Current Version",
+            "description": "the id of the version whose files are in the storage"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number",
+            "description": "how many versions there are up to the current one"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/RecentRun"
+            },
+            "type": "array",
+            "title": "Recent Runs",
+            "description": "the newest ten runs, newest first"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At",
+            "description": "when the next schedule is due"
+          },
+          "parse_status": {
+            "type": "string",
+            "title": "Parse Status",
+            "description": "`pending` while the server reads the files, then `ok` or `error`"
+          },
+          "parse_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parse Error",
+            "description": "why the files cannot be used"
+          },
+          "sim_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sim Id",
+            "description": "the `sim_id` of the model"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "when it last changed"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At",
+            "description": "when it was deleted"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "the id of the version shown here"
+          },
+          "entry_file": {
+            "type": "string",
+            "title": "Entry File",
+            "description": "the file that holds the model"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "every file of the version"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor",
+            "description": "real seconds for one simulated second. `0` is as fast as possible"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "the end, in simulated seconds"
+          },
+          "registry_paths": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryPath"
+            },
+            "type": "array",
+            "title": "Registry Paths",
+            "description": "the parameters that a run can change"
+          },
+          "has_graph": {
+            "type": "boolean",
+            "title": "Has Graph",
+            "description": "whether the graph of the model can be shown"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Pattern"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the `pattern` block of the model says"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "type": "array",
+            "title": "Versions",
+            "description": "every version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "current_version",
+          "version_number",
+          "recent_runs",
+          "next_run_at",
+          "parse_status",
+          "parse_error",
+          "sim_id",
+          "updated_at",
+          "deleted_at",
+          "version",
+          "entry_file",
+          "files",
+          "factor",
+          "until",
+          "registry_paths",
+          "has_graph",
+          "versions"
+        ],
+        "title": "SimulationDetail",
+        "description": "A simulation with one of its versions, the current one by default. `pattern` is null when the version has no such block."
+      },
+      "SimulationList": {
+        "properties": {
+          "sims": {
+            "items": {
+              "$ref": "#/components/schemas/SimulationSummary"
+            },
+            "type": "array",
+            "title": "Sims",
+            "description": "the simulations"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedFolder"
+            },
+            "type": "array",
+            "title": "Rejected",
+            "description": "the folders that are not one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sims",
+          "rejected"
+        ],
+        "title": "SimulationList",
+        "description": "Every simulation, and the folders that are none."
+      },
+      "SimulationSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "its name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "how the model is written"
+          },
+          "current_version": {
+            "type": "string",
+            "title": "Current Version",
+            "description": "the id of the version whose files are in the storage"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number",
+            "description": "how many versions there are up to the current one"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/RecentRun"
+            },
+            "type": "array",
+            "title": "Recent Runs",
+            "description": "the newest ten runs, newest first"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At",
+            "description": "when the next schedule is due"
+          },
+          "parse_status": {
+            "type": "string",
+            "title": "Parse Status",
+            "description": "`pending` while the server reads the files, then `ok` or `error`"
+          },
+          "parse_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parse Error",
+            "description": "why the files cannot be used"
+          },
+          "sim_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sim Id",
+            "description": "the `sim_id` of the model"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "when it last changed"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At",
+            "description": "when it was deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "current_version",
+          "version_number",
+          "recent_runs",
+          "next_run_at",
+          "parse_status",
+          "parse_error",
+          "sim_id",
+          "updated_at",
+          "deleted_at"
+        ],
+        "title": "SimulationSummary",
+        "description": "A simulation as the list shows it. `version_number` counts its versions from 1, `recent_runs` are the newest ten, newest first, and `next_run_at` is when its next schedule is due."
+      },
+      "Step": {
+        "properties": {
+          "task": {
+            "type": "string",
+            "title": "Task",
+            "description": "the task"
+          },
+          "start": {
+            "type": "number",
+            "title": "Start",
+            "description": "when the entity came to the task, in simulation seconds"
+          },
+          "end": {
+            "type": "number",
+            "title": "End",
+            "description": "when it left the task"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "how it ended, or `unfinished` for one that went on at the end of the record"
+          },
+          "phases": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "type": "array",
+            "title": "Phases",
+            "description": "each `wait` and `service`, with its start and end"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task",
+          "start",
+          "end",
+          "status",
+          "phases"
+        ],
+        "title": "Step",
+        "description": "A task that an entity went through. Each phase has its name, `wait` or `service`, with its start and end. The status of one that went on at the end is `unfinished`."
+      },
+      "TelemetryHistory": {
+        "properties": {
+          "omitted_paths": {
+            "type": "integer",
+            "title": "Omitted Paths",
+            "default": 0,
+            "description": "how many names are left out, because there were too many"
+          },
+          "series": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SeriesPoints"
+            },
+            "type": "object",
+            "title": "Series",
+            "default": {},
+            "description": "the points of each telemetry name"
+          }
+        },
+        "type": "object",
+        "title": "TelemetryHistory",
+        "description": "The shortened telemetry of a run."
+      },
+      "Uploaded": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "its name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "the id of the version"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number",
+            "description": "the version's number, counted from 1"
+          },
+          "known": {
+            "type": "boolean",
+            "title": "Known",
+            "description": "whether the server had these files before"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "version_number",
+          "known"
+        ],
+        "title": "Uploaded",
+        "description": "The version an upload made. `known` is true when the server had these files before, so the upload made that earlier version the current one again."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VersionSummary": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "the id of the version"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "its number, counted from 1"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current",
+            "description": "whether it is the current one"
+          },
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At",
+            "description": "when the server first saw it"
+          },
+          "parse_status": {
+            "type": "string",
+            "title": "Parse Status",
+            "description": "`pending` while the server reads the files, then `ok` or `error`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "number",
+          "is_current",
+          "detected_at",
+          "parse_status"
+        ],
+        "title": "VersionSummary",
+        "description": "A version of a simulation. `number` counts them from 1 in the order the server first saw them, and the current one is the one whose files are in the storage."
+      }
+    },
+    "securitySchemes": {
+      "Login": {
+        "type": "http",
+        "scheme": "basic"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "{protocol}://{host}",
+      "description": "your own server",
+      "variables": {
+        "protocol": {
+          "enum": [
+            "http",
+            "https"
+          ],
+          "default": "http"
+        },
+        "host": {
+          "default": "127.0.0.1:8090"
+        }
+      }
+    }
+  ]
+}
