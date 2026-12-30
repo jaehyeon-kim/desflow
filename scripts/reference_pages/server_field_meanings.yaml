@@ -1,0 +1,264 @@
+# What each parameter and field of the server's REST API is, for the Server REST API page.
+# `shared` holds a field that means the same everywhere, and each other entry the fields of
+# one object. A field with no meaning here stops the docs build.
+shared:
+  name: its name
+  simulation: the name of the simulation
+  version: the id of the version. Without it in a request, the current one
+  version_number: the version's number, counted from 1
+  run_id: the id of the run
+  number: the run's number among those of its simulation
+  status: "the state of the run, such as `running` or `finished`"
+  seed: the seed of the random draws
+  actor: who asks, in your own words
+  reason: why, in your own words
+  params: "values to change, by registry path"
+  until: "the end, in simulated seconds"
+  factor: "real seconds for one simulated second. `0` is as fast as possible"
+  logical_start_time: the date and time that simulation time 0 stands for
+  go_live_at: when the run goes over to real time
+  created_at: when it was made
+  updated_at: when it last changed
+  started_at: when it started
+  ended_at: when it ended
+  sim_ts: "the simulation time, in seconds"
+  label: its name in words
+  unit: its unit
+  description: what it says
+  value: the value
+  path: the registry path
+  readings: its latest readings
+  parameters: its parameters
+  sim_id: the `sim_id` of the model
+  schedule_id: the id of the schedule
+parameters:
+  name: "the name of the {object}"
+  include_deleted: whether to give the deleted ones too
+  path: the path of the file in the simulation's folder
+  simulation: only those of this simulation
+  status: "only runs with this status, or with one of several, such as `failed,lost`"
+  schedule_id: the id of the schedule
+  ended_after: only runs that ended after this time; a run that has not ended is left out
+  limit: how many to give at most
+  before: "only runs before this one, to read the next page"
+  path_id: "one telemetry name, in place of all"
+  format: how the answer is written
+  types: "the kinds of record to give, separated by commas"
+  tail: how many lines to give
+  last-event-id: "the number of the last record you have, to go on from there"
+  evaluation_id: the id of the evaluation
+RegistryPath:
+  value: its value. `null` is no limit
+  type: the kind of value it takes
+  nullable: whether it can be `null`
+  nodes: the parts of the graph that it belongs to
+RejectedFolder:
+  folder: the folder
+  error: why it is not a simulation
+SimulationSummary: &simulation
+  kind: how the model is written
+  current_version: the id of the version whose files are in the storage
+  version_number: how many versions there are up to the current one
+  recent_runs: "the newest ten runs, newest first"
+  next_run_at: when the next schedule is due
+  parse_status: "`pending` while the server reads the files, then `ok` or `error`"
+  parse_error: why the files cannot be used
+  deleted_at: when it was deleted
+SimulationDetail:
+  <<: *simulation
+  version: the id of the version shown here
+  entry_file: the file that holds the model
+  files: every file of the version
+  registry_paths: the parameters that a run can change
+  has_graph: whether the graph of the model can be shown
+  pattern: what the `pattern` block of the model says
+  versions: every version
+SimulationList:
+  sims: the simulations
+  rejected: the folders that are not one
+VersionSummary:
+  number: "its number, counted from 1"
+  is_current: whether it is the current one
+  detected_at: when the server first saw it
+  parse_status: "`pending` while the server reads the files, then `ok` or `error`"
+Limits:
+  min: the lowest value
+  max: the highest value
+  max_step: the most that one change may move it
+  pace: the seconds between two changes
+Pattern:
+  description: what the model shows
+  tags: words to find it by
+  adjustable: "the parameters that an agent may change, with their limits"
+Uploaded:
+  known: whether the server had these files before
+RunRequest:
+  request_key: "a text of your own. Sent twice, it starts one run and not two"
+Busiest:
+  name: the name of the resource
+  utilization: "how busy it was on average, in percent"
+  queue_length: how many wait for it now
+RunSummary: &run
+  schedule_name: the name of the schedule that started it
+  error_line: the last line of its error
+  busiest: "the busiest resource, while the run is active"
+  not_responding_since: since when the run has not moved, or `null`
+  started_by: "`ui`, `api`, `mcp`, `evaluation` or `schedule:<id>`"
+  scheduled_for: the time at which the schedule was due
+  created_at: when it was asked for
+RunDetail:
+  <<: *run
+  exit_code: the exit code of its process
+  error: "the error, in full"
+  stop_requested_at: when somebody asked it to stop
+  batches_left: how many batches the sinks must still write at the end
+  changes_not_stored: "how many changes the history leaves out, because there were too many"
+  live: "what the run holds now, while it is active"
+LiveState:
+  values: "the present value of each parameter, by registry path"
+  telemetry: "the latest value of each telemetry name"
+  records: how many events and telemetry records it has published
+  dropped: how many records did not reach the server. The sinks still got them
+AppliedValue:
+  old: the value before
+  requested: the value you asked for
+  new: "the value it has now, which a limit can make different"
+ParamsResult:
+  applied: "the changes that were made, by registry path"
+  rejected: "the changes that were refused, each with the reason"
+  pending: the changes that the run has not answered yet
+ParamChange:
+  change_id: the id of the change
+  applied_at: when it was made
+  old_value: the value before
+  new_value: the value after
+  source: "who changed it: `user`, `schedule`, `scenario`, `ingress` or `model`"
+  key: "the key that changed, for a variable that is a mapping"
+  removed: whether the key was removed
+SeriesPoints:
+  interval: "the simulated seconds between two points"
+  points: "the points, each a time and a value"
+  node: the part of the graph that it belongs to
+TelemetryHistory:
+  omitted_paths: "how many names are left out, because there were too many"
+  series: "the points of each telemetry name"
+Reading:
+  path: "the telemetry name, or `null` when several make up the value"
+Result:
+  estimate: "what the formulas gave before the run, or `null`"
+  measured: what the run gave
+Member:
+  name: "its name, such as `desk[3]`"
+RunNode:
+  id: the id of the node
+  kind: "what it is, such as `task` or `resource`"
+  opaque: "`true` for Python code, which the graph cannot look into"
+  members: "the members of a family, or the named units of a resource"
+  state: how a resource is doing
+  results: "what was measured, beside what was estimated"
+GraphEdge:
+  source: the id of the node it starts at
+  target: the id of the node it leads to
+  kind: "what it stands for, such as `spawn`"
+  probability: "the share of the work that goes this way, when it is known"
+RunNumber:
+  note: what the number is about
+  node: the part of the graph that it belongs to
+RunGraph:
+  active: whether the run still goes on
+  nodes: the parts of the model
+  edges: the links between them
+  parameters: the parameters that belong to no part
+  readings: the readings that belong to no part
+  numbers: the numbers that say how the run is going
+Step:
+  task: the task
+  start: "when the entity came to the task, in simulation seconds"
+  end: when it left the task
+  status: "how it ended, or `unfinished` for one that went on at the end of the record"
+  phases: "each `wait` and `service`, with its start and end"
+EntityPath:
+  key: the key of the entity
+  arrival: the arrival that made it
+  start: "when it came, in simulation seconds"
+  end: "when it left, or null when it had not left yet"
+  status: how its way ended
+  steps: "the tasks it went through, in order"
+Movements:
+  start: "when the record starts, in simulation seconds"
+  end: when the record ends
+  complete: "`false` when the record of a long run ends before the run does"
+  entities: the way of each entity
+  resources: "for each resource, a row for every change: the time, the busy units, the units or null for no limit, and how many wait"
+  stores: "for each store, a row for every change: the time, the level and the room"
+  containers: "for each container, the same as for a store"
+EvaluationRequest:
+  seed: the seed. The same one plants the same fault
+EvaluationStarted:
+  evaluation_id: "the id of the evaluation, and of its run"
+  path: the address of the agent's tools on this server
+  token: "the password for these tools. It is not shown again"
+  warning: "something to know before you start, or `null`"
+EvaluationAnswer:
+  fault: the fault that the agent named
+  began_at: when it began, by the agent's answer
+  sim_ts: the simulation time of the answer
+EvaluationSummary: &evaluation
+  evaluation_id: "the id of the evaluation, and of its run"
+  status: "`waiting to start`, `open`, `answered`, `expired` or `void`"
+  fault: the fault that was planted
+  fault_at: "when it began, in simulated seconds"
+  answer: what the agent answered
+  measured: what the goal's statistic was after the answer
+  score: "from 0 to 1, or `null` while there is none"
+  parts: "the parts of the score, each 0 or 1"
+  calls: how many calls the agent made
+EvaluationDetail:
+  <<: *evaluation
+  task: what the agent was asked to do
+  history: "every call, oldest first"
+EvaluationCall:
+  called_at: when the agent made it
+  tool: the tool it used
+  arguments: what it sent
+  answer: "the answer as JSON, or why it was refused"
+  refused: whether it was refused
+LiveRecord:
+  seq: "its number in the stream, to go on from"
+  type: "`event`, `telemetry`, `label`, `change` or `status`"
+  data: the record itself
+ScheduleRequest: &schedule
+  name: "its name, up to 100 characters"
+  cron: "when it is due, such as `0 6 * * *` for every day at 6:00"
+  timezone: "the time zone of `cron`"
+  overlap: "when an earlier run still goes on: `skip` this one, `allow` both or `replace` the earlier one"
+  catchup: "after the server was stopped: start `none` of the missed runs, the `latest` or `all`"
+  max_catchup: "the most runs that `all` starts"
+  enabled: whether it is on
+ScheduleChange: *schedule
+ScheduleDetail:
+  <<: *schedule
+  version: "the id of the version, or `null` for the current one"
+  last_due_at: when it was last due
+  next_run_at: when it is due next
+  last_error: why the last run could not start
+  last_run: its newest run
+  created_by: who made it
+LastRun: {}
+RecentRun: {}
+RunStatus: {}
+RunStarted: {}
+ParamsRequest: {}
+SecretChange:
+  value: "its value. Without it, the value stays as it is"
+  simulations: "the simulations whose runs get it. They can be uploaded later"
+Secret:
+  simulations: the simulations whose runs get it
+  updated_by: who changed it last
+SecretSaved:
+  simulations: the simulations whose runs get it
+  hidden: "whether logs show `***` in its place. One with fewer than 5 characters is not hidden"
+SecretList:
+  secrets: "the secrets, without their values"
+  can_change: whether secrets can be added here
+  reason: "why they cannot, or `null`"

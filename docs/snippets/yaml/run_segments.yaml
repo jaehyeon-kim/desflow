@@ -5,7 +5,7 @@
 # segment, `{}`, runs on to the end of the run.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/yaml/run_segments.yaml
+# Run it with: desflow run run_segments.yaml
 
 simulation:
   sim_id: Shop

@@ -1,4 +1,4 @@
-"""The "Write a File for Each Day" step of the Write to Cloud Storage page, low-level API.
+"""The "Write a File for Each Day" step of the cloud storage page, low-level API.
 
 The shop packs an order every hour for two days, and each order goes to the file of its
 day. The path is built from the start time of the environment plus the simulation time,

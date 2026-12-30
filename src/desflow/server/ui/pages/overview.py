@@ -96,7 +96,9 @@ class _Overview:
                 else ""
             )
         )
-        self._show_due(schedules)
+        # One of a folder that was removed starts nothing until it is back
+        names = {one.name for one in found.sims}
+        self._show_due([one for one in schedules if one.simulation in names])
         self._table.show(found.sims)
         new = not found.sims
         self._first_steps.box.visible = new

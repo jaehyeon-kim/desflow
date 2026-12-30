@@ -22,17 +22,17 @@ DOCS = ROOT / "docs"
 MAX_SECTIONS = 10
 MAX_HEADINGS = 15
 
-# Pages that list every item of one subject: the API reference lists every export,
-# and the Changelog every release, two headings each.
-LISTS_ONE_SUBJECT = {"docs/reference/api.md", "docs/about/changelog.md"}
+# A page that lists every item of one subject: the Changelog has every release, two
+# headings each.
+LISTS_ONE_SUBJECT = {"docs/about/changelog.md"}
 
 # Pages over the limit that this plan does not split. Empty: every page passes.
 KNOWN_BREAKING: dict[str, str] = {}
 
 FENCE = re.compile(r"^```.*?^```", re.S | re.M)
 HEADING = re.compile(r"^(#{2,6}) (.+?)\s*$", re.M)
-# The sections test_docs_page_shapes.py requires of a tutorial, concept or How-To
-# page
+# The sections test_docs_page_shapes.py requires of a tutorial page, a concept
+# page or a page with steps
 SHAPE_SECTIONS = {
     "What You Will Learn",
     "What You Add",
@@ -60,11 +60,10 @@ _spec.loader.exec_module(gen_pages)
 
 # The Reference pages scripts/gen_pages.py writes into the build
 GENERATED = {
-    "reference/distributions": gen_pages.distributions_page,
-    "reference/statistics": gen_pages.statistics_page,
     "reference/yaml-keys": gen_pages.yaml_keys_page,
-    "simpy/compatibility": gen_pages.compatibility_page,
+    "reference/simpy/simpy-compatibility": gen_pages.compatibility_page,
     "server/api": gen_pages.server_api_page,
+    "generators": lambda: gen_pages.generator_pages()["generators/index.md"],
 }
 
 

@@ -38,7 +38,14 @@ if TYPE_CHECKING:
 
 
 # The keys of a shared batch that are compared by `_same_form`
-_COMPARED_BY_FORM = ("size", "timeout", "close_when", "resource", "service_time")
+_COMPARED_BY_FORM = (
+    "size",
+    "timeout",
+    "close_when",
+    "resource",
+    "skill",
+    "service_time",
+)
 
 
 def _same_form(value: Any) -> Any:
@@ -128,6 +135,7 @@ def batch_mismatch(
             ),
             ("started", opener.batch.started, spec.batch.started),  # type: ignore[union-attr]
             ("resource", opener.resources, spec.resources),
+            ("skill", opener.skill, spec.skill),
             ("service", opener.service_id, spec.service_id),
             ("service_time", opener.service_time, spec.service_time),
         ):
@@ -154,7 +162,7 @@ def batch_mismatch_text(key: str, first: str, other: str, label: str) -> str:
         f"tasks '{first}' and '{other}' share the batch '{key}' but differ in "
         f"{label}; the members of one batch are served by one run of the resource and "
         f"service, so give both tasks the same size, timeout, close_when, started, "
-        f"resource and service, or different batch names"
+        f"resource, skill and service, or different batch names"
     )
 
 
@@ -315,6 +323,12 @@ def bare_name_problem(
             continue
         if bare in early_vars and key == "service_time":
             continue
+        if key == "skill" and bare not in var_names:
+            return (
+                f"skill '{expression.text}' reads the name '{bare}', which nothing "
+                f"gives; write a skill that is always the same in quotes of its own, "
+                f"\"'{expression.text}'\", and one that the entity has as attr.<name>"
+            )
         if bare not in var_names:
             reason = "which is not one of the task's vars" + (
                 suggestion(bare, var_names) or ""
@@ -528,42 +542,36 @@ def _note_each_task(notes: _OrderNotes, resources: Dict[str, List[str]]) -> None
 def _note_seized_flows(notes: _OrderNotes, resources: Dict[str, List[str]]) -> None:
     """Notes what each task acquires after the resources its flow holds when it
     reaches the task, from the `seize` of an earlier task and until its `release`.
-    A walk counts each (task, held) once, so a task that loops on itself and seizes
-    again ends it."""
+    Each seized resource is followed alone, so many that are never released together
+    take no more steps than each of them does, and a loop ends the walk."""
     holds = notes.holds
     for start in [name for name, held in holds.items() if held.seize is not None]:
-        walked: set = set()
-        stack: List[Tuple[str, frozenset]] = [(start, frozenset())]
+        first = holds[start].seize
+        if not isinstance(first, str) or holds[start].release == first:
+            continue
+        walked: Set[str] = set()
+        stack: List[str] = list(holds[start].following)
         while stack:
-            task, held = stack.pop()
-            if (task, held) in walked:
-                continue
-            walked.add((task, held))
+            task = stack.pop()
             holding = holds.get(task)
-            if holding is None:
+            if holding is None or task in walked:
                 continue
-            for first in sorted(held):
-                for second in [
-                    *notes.seized(task),
-                    *notes.requested(task),
-                    *resources.get(task, []),
-                ]:
-                    if second != first:
-                        notes.note(
-                            first,
-                            second,
-                            f"task '{task}' holding '{first}' from a seize",
-                        )
-                    else:
-                        notes.warn_held_again(task, first)
-            now = set(held)
-            if holding.seize is not None and not isinstance(holding.seize, Reference):
-                now.add(holding.seize)
-            if holding.release is not None and not isinstance(
-                holding.release, Reference
-            ):
-                now.discard(holding.release)
-            stack.extend((target, frozenset(now)) for target in holding.following)
+            walked.add(task)
+            for second in [
+                *notes.seized(task),
+                *notes.requested(task),
+                *resources.get(task, []),
+            ]:
+                if second != first:
+                    notes.note(
+                        first,
+                        second,
+                        f"task '{task}' holding '{first}' from a seize",
+                    )
+                else:
+                    notes.warn_held_again(task, first)
+            if holding.release != first:
+                stack.extend(holding.following)
 
 
 def _note_handoffs(

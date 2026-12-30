@@ -21,6 +21,7 @@ arrivals:
   rides: {dist: exponential, rate: 0.1, spawn: ride}
 
 tasks:
+  # --8<-- [start:key]
   ride:
     vars:
       distance: {gen: uniform, low: 0.5, high: 20, decimals: 2}
@@ -39,9 +40,10 @@ tasks:
       pickup_latitude: {gen: uniform, low: 40.7, high: 40.8, decimals: 5}
       pickup_longitude: {gen: uniform, low: -74.02, high: -73.93, decimals: 5}
       distance_km: {gen: var, name: distance}
-      fare: {gen: expr, expr: "round(3 + 2.2 * distance + 0.4 * minutes, 2)"}
+      fare: {gen: expr, expr: "3 + 2.2 * distance + 0.4 * minutes", decimals: 2}
       payment:
         gen: weighted
         options: {card: 65, cash: 33, dispute: 2}
+  # --8<-- [end:key]
 
 run: {until: 10 min}

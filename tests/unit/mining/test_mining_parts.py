@@ -4,6 +4,7 @@ import random
 from dataclasses import replace
 
 import pytest
+from mining_objects import WRITERS, as_objects, named_units, shop
 
 from desflow.mining import read_log
 from desflow.mining.compare import compare_logs
@@ -20,7 +21,6 @@ from desflow.mining.parts import (
 )
 from desflow.mining.report import report
 from desflow.mining.tune import tune
-from mining_objects import WRITERS, as_objects, named_units, shop
 
 KINDS = {"Pick": "item", "Wrap": "item"}
 
@@ -236,7 +236,9 @@ def test_the_name_of_an_item_can_be_that_of_an_activity():
 
 def test_a_log_with_items_compared_with_itself_has_no_distance(orders):
     rows = distances(compare_logs(orders, orders))
-    assert {"order item", "cycle_time item", "field item.fragile"} <= rows.keys()
+    for title in ("order item", "cycle_time item", "field item.fragile"):
+        assert rows[title] == 0, title
+    # A measure that the log does not have is None
     assert all(value in (0, None) for value in rows.values())
 
 

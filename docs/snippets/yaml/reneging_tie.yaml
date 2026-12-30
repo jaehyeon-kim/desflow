@@ -1,8 +1,6 @@
-# The Add Reneging and Balking guide: a holder takes the one packer at 0 for 6
-# seconds, and an order arrives while it is held. Both are replayed from CSV files
-# beside this blueprint, which tie_yaml() in reneging_and_balking.py writes:
-# holders.csv with the holder's time, and orders.csv with the order's time and
-# patience.
+# The Leave or Skip a Queue guide: a holder takes the one packer at 0 for 6
+# seconds, and an order arrives while it is held. ARRIVES and PATIENCE set the order's
+# time and patience: desflow run reneging_tie.yaml --sample 9 --var PATIENCE=4
 # --8<-- [start:tie]
 simulation: {sim_id: Shop, factor: 0}
 
@@ -14,11 +12,13 @@ services:
   packing: {dist: constant, value: 1}
 
 arrivals:
-  holders:
-    replay: {path: holders.csv}
-    spawn: holder
+  holders: {initial: 1, spawn: holder}
   orders:
-    replay: {path: orders.csv}
+    dist: constant
+    value: 1
+    first_at: ${ARRIVES:-3}
+    max_events: 1
+    attributes: {patience: "${PATIENCE:-3}"}
     spawn: pack
 
 tasks:
@@ -29,7 +29,7 @@ tasks:
   pack:
     service: packing
     resource: packers
-    patience: attr.patience  # from the patience column of orders.csv
+    patience: attr.patience
     payload: {event_type: order_packed}
 
 run: {until: 8}

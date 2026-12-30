@@ -18,7 +18,8 @@ that the lines hold, every model of that version in skill-lessons.md, Evaluation
 every task (each folder of `--cases-dir`, by default `cases/`; a line's `task` is that folder's name, such as `ds-a3`) for each of its run numbers:
 Sonnet runs 1 to 3 of `before`, `after` and `none` (the baseline, the arm without the skill of
 the `before` suite), Haiku and Opus run 1 of `before` and `after`, for the release check of
-`rc3`, Haiku runs 1 to 3 and Sonnet and Opus run 1, and for that of `1.1.0`, Haiku runs 1 to 3.
+`rc3`, Haiku runs 1 to 3 and Sonnet and Opus run 1, and for those of `rc4`, `1.1.0` and
+`1.3.0`, Haiku runs 1 to 3.
 Each run has exactly one
 line of each kind `grade.py` writes, and exactly one `{"kind": "REVIEWED", "count": 0}` line
 of the reviewer, which may write any number of lines of its own kinds. The script lists each
@@ -48,10 +49,22 @@ OWN_GRADER_ONLY = (
     "f19-log",
     "f20-records",
     "f21-tune",
-    "f22-faults",
     "f22-open",
-    "f23-agent",
     "f23-items",
+    "f22-faults",
+    "f23-agent",
+    "d1-orders",
+    "d2-bench",
+    "d3-dispatch",
+    "d4-carwash",
+    "d5-cable",
+    "d6-cinema",
+    "d7-basket",
+    "d8-signup",
+    "d9-card",
+    "d10-films",
+    "d11-traces",
+    "d12-auction",
 )
 
 KINDS = [

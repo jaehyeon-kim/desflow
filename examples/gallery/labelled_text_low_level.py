@@ -101,6 +101,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             "text": message_text(label),
         }
 
+    # --8<-- [start:key]
     def review():
         counts["review"] += 1
         label = list(SENTIMENTS)[position(sentiment, list(SENTIMENTS.values()))]
@@ -110,6 +111,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             "sentiment": label,
             "text": review_text(label, name),
         }
+
+    # --8<-- [end:key]
 
     def arrival(name, task, make, rate):
         gap = DistributionConfig(dist="exponential", rate=rate)

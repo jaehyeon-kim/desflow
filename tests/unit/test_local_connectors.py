@@ -1,14 +1,25 @@
 import asyncio
+import json
 import logging
 import queue
 import subprocess
 import sys
+import threading
+import time
 
 import pytest
 
 from desflow.connectors.egress.local import ConsoleEgress
 from desflow.connectors.ingress.file import FileIngress
 from desflow.connectors.ingress.local import LocalIngress
+
+
+async def _until(done, seconds=20.0):
+    """Waits until `done()` is true, and fails when it is not in `seconds`."""
+    deadline = asyncio.get_running_loop().time() + seconds
+    while not done():
+        assert asyncio.get_running_loop().time() < deadline, "the wait took too long"
+        await asyncio.sleep(0.005)
 
 
 @pytest.mark.asyncio
@@ -39,13 +50,9 @@ async def test_console_egress(caplog):
     egress_queue.put(batch)
 
     task = asyncio.create_task(egress.run(egress_queue))
-    await asyncio.sleep(0.05)
+    await _until(lambda: "[EVT]" in caplog.text)
     task.cancel()
-
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    await asyncio.gather(task, return_exceptions=True)
 
     # One log call for the batch, one line per record
     messages = [
@@ -70,12 +77,10 @@ async def test_console_egress_drops_reserved_keys(caplog):
     record = {"stream_type": "event", "key": "orders-1", "value": {"__x__": 1, "n": 2}}
     egress_queue.put([record, record])
     task = asyncio.create_task(ConsoleEgress().run(egress_queue))
-    await asyncio.sleep(0.05)
+    await _until(lambda: "drops the payload key '__x__'" in caplog.text)
+    await _until(egress_queue.empty)
     task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    await asyncio.gather(task, return_exceptions=True)
     assert "[EVT] {'key': 'orders-1', 'value': {'n': 2}}" in caplog.text
     assert caplog.text.count("drops the payload key '__x__'") == 1
 
@@ -95,14 +100,13 @@ async def test_console_json_writes_one_line_per_record_at_any_log_level(capsys):
     ]
     egress_queue.put(batch)
     task = asyncio.create_task(ConsoleEgress(format="json").run(egress_queue))
-    await asyncio.sleep(0.05)
+    lines: list = []
+    await _until(
+        lambda: lines.extend(capsys.readouterr().out.splitlines()) or len(lines) >= 2
+    )
     task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    await asyncio.gather(task, return_exceptions=True)
     logging.getLogger("desflow.connectors.egress.local").setLevel(logging.NOTSET)
-    lines = capsys.readouterr().out.splitlines()
     assert [orjson.loads(line) for line in lines] == [
         {"stream_type": "telemetry", "path_id": "test", "value": 1},
         {"stream_type": "event", "key": "orders-1", "value": {"n": 2}},
@@ -126,12 +130,75 @@ async def test_a_closed_stdout_pipe_does_not_stop_the_sink(monkeypatch, caplog):
     for number in range(3):
         egress_queue.put([{"stream_type": "event", "key": "k", "value": number}])
     task = asyncio.create_task(ConsoleEgress(format="json").run(egress_queue))
-    await asyncio.sleep(0.5)
-    assert egress_queue.empty()
+    await _until(egress_queue.empty)
+    await asyncio.sleep(0.05)
     assert not task.done()
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert "Broken pipe" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_stopped_console_leaves_the_batches_that_wait(monkeypatch):
+    """A reader that pauses holds the first batch when the sink is stopped. The thread
+    writes that one to its end and takes no other, so the end of the run can count what
+    is left in the queue as lost."""
+    entered, goes_on = threading.Event(), threading.Event()
+    written = []
+
+    class PausedReader:
+        def write(self, text):
+            entered.set()
+            goes_on.wait(5)
+            written.append(text)
+
+        def flush(self):
+            pass
+
+    monkeypatch.setattr(sys, "stdout", PausedReader())
+    sink, egress_queue = ConsoleEgress(format="json"), queue.Queue()
+    for number in range(3):
+        egress_queue.put([{"stream_type": "event", "key": "k", "value": number}])
+    task = asyncio.create_task(sink.run(egress_queue))
+    await _until(entered.is_set)
+    assert sink.active_tasks == 1
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    goes_on.set()
+    await _until(lambda: len(written) == 1)
+    await asyncio.sleep(0.05)
+    assert (len(written), egress_queue.qsize()) == (1, 2)
+
+
+@pytest.mark.asyncio
+async def test_two_consoles_write_in_the_order_of_the_sinks(capsys, monkeypatch):
+    """Each writes in a thread. The first sink stays the first when its write is slow,
+    so a run with one seed prints the same lines each time."""
+    first, second = ConsoleEgress(format="json"), ConsoleEgress(format="json")
+    encode = first._json
+
+    def slowly(batch):
+        time.sleep(0.2)
+        return encode(batch)
+
+    monkeypatch.setattr(first, "_json", slowly)
+    queues = [queue.Queue(), queue.Queue()]
+    for name, waiting in zip(("event", "label"), queues, strict=True):
+        waiting.put([{"stream_type": name}])
+    tasks = [
+        asyncio.create_task(sink.run(waiting))
+        for sink, waiting in zip((first, second), queues, strict=True)
+    ]
+    printed = []
+
+    def both():
+        printed.extend(capsys.readouterr().out.splitlines())
+        return len(printed) == 2
+
+    await _until(both)
+    for task in tasks:
+        task.cancel()
+    assert [json.loads(line)["stream_type"] for line in printed] == ["event", "label"]
 
 
 @pytest.mark.asyncio
@@ -143,12 +210,11 @@ async def test_console_json_logs_a_batch_it_cannot_encode_and_goes_on(capsys, ca
     egress_queue.put([{"stream_type": "event", "key": "b", "value": {"x": 1}}])
     with caplog.at_level(logging.ERROR, logger="desflow.connectors.egress.local"):
         task = asyncio.create_task(ConsoleEgress(format="json").run(egress_queue))
-        await asyncio.sleep(0.2)
+        printed: list = []
+        await _until(lambda: printed.append(capsys.readouterr().out) or any(printed))
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-    assert capsys.readouterr().out == (
-        '{"stream_type":"event","key":"b","value":{"x":1}}\n'
-    )
+    assert "".join(printed) == '{"stream_type":"event","key":"b","value":{"x":1}}\n'
     assert "Console: batch not printed" in caplog.text
 
 
@@ -248,11 +314,16 @@ async def _watch(ingress, steps):
     """Runs `ingress` on a plain queue while `steps` edits the file, then stops it."""
     ingress_queue = queue.Queue()
     task = asyncio.create_task(ingress.run(ingress_queue))
-    await asyncio.sleep(0.05)
     await steps(ingress_queue)
     task.cancel()
     await task
     return ingress_queue
+
+
+async def _next(ingress_queue, count=1):
+    """The changes in the queue, once at least `count` have come."""
+    await _until(lambda: ingress_queue.qsize() >= count)
+    return _drain(ingress_queue)
 
 
 def _drain(ingress_queue):
@@ -278,10 +349,9 @@ async def test_file_ingress_applies_the_first_read_and_each_edit(tmp_path):
     ingress = FileIngress(path, poll=0.01)
 
     async def steps(ingress_queue):
-        assert _drain(ingress_queue) == [("Shop.a", 1), ("Shop.b", 2)]
+        assert await _next(ingress_queue, 2) == [("Shop.a", 1), ("Shop.b", 2)]
         _write(path, "Shop.a: 5\nShop.b: 2\n", 2_000_000_000)
-        await asyncio.sleep(0.05)
-        assert _drain(ingress_queue) == [("Shop.a", 5)]
+        assert await _next(ingress_queue) == [("Shop.a", 5)]
 
     await _watch(ingress, steps)
 
@@ -292,10 +362,12 @@ async def test_file_ingress_puts_nothing_for_a_save_with_no_change(tmp_path):
     _write(path, "Shop.a: 1\n", 1_000_000_000)
 
     async def steps(ingress_queue):
-        _drain(ingress_queue)
+        await _next(ingress_queue, 1)
         _write(path, "Shop.a: 1\n", 2_000_000_000)
         await asyncio.sleep(0.05)
-        assert _drain(ingress_queue) == []
+        # The next change is the only one that comes
+        _write(path, "Shop.a: 9\n", 3_000_000_000)
+        assert await _next(ingress_queue) == [("Shop.a", 9)]
 
     await _watch(FileIngress(path, poll=0.01), steps)
 
@@ -306,10 +378,12 @@ async def test_file_ingress_puts_nothing_for_a_removed_entry(tmp_path):
     _write(path, "Shop.a: 1\nShop.b: 2\n", 1_000_000_000)
 
     async def steps(ingress_queue):
-        _drain(ingress_queue)
+        await _next(ingress_queue, 2)
         _write(path, "Shop.a: 1\n", 2_000_000_000)
         await asyncio.sleep(0.05)
-        assert _drain(ingress_queue) == []
+        # The next change is the only one that comes
+        _write(path, "Shop.a: 9\n", 3_000_000_000)
+        assert await _next(ingress_queue) == [("Shop.a", 9)]
 
     await _watch(FileIngress(path, poll=0.01), steps)
 
@@ -323,8 +397,7 @@ async def test_file_ingress_waits_for_a_file_created_after_it_starts(tmp_path, c
         await asyncio.sleep(0.05)
         assert _drain(ingress_queue) == []
         _write(path, "Shop.a: 3\n", 1_000_000_000)
-        await asyncio.sleep(0.05)
-        assert _drain(ingress_queue) == [("Shop.a", 3)]
+        assert await _next(ingress_queue) == [("Shop.a", 3)]
 
     await _watch(FileIngress(path, poll=0.01), steps)
     assert not [r for r in caplog.records if r.name.endswith("ingress.file")]
@@ -341,12 +414,13 @@ async def test_file_ingress_waits_through_an_empty_save_without_a_warning(
     _write(path, "Shop.a: 1\n", 1_000_000_000)
 
     async def steps(ingress_queue):
-        _drain(ingress_queue)
+        await _next(ingress_queue)
         _write(path, "", 2_000_000_000)
         await asyncio.sleep(0.05)
         _write(path, "Shop.a: 1\n", 3_000_000_000)
         await asyncio.sleep(0.05)
-        assert _drain(ingress_queue) == []
+        _write(path, "Shop.a: 9\n", 4_000_000_000)
+        assert await _next(ingress_queue) == [("Shop.a", 9)]
 
     await _watch(FileIngress(path, poll=0.01), steps)
     assert not [r for r in caplog.records if r.name.endswith("ingress.file")]
@@ -361,16 +435,15 @@ async def test_file_ingress_skips_an_invalid_file_and_compares_with_the_last_val
     _write(path, "Shop.a: 1\n", 1_000_000_000)
 
     async def steps(ingress_queue):
-        _drain(ingress_queue)
+        await _next(ingress_queue)
         _write(path, "Shop.a: [1\n", 2_000_000_000)
-        await asyncio.sleep(0.05)
+        await _until(lambda: len(caplog.records) == 1)
         _write(path, "- 1\n- 2\n", 3_000_000_000)
-        await asyncio.sleep(0.05)
+        await _until(lambda: len(caplog.records) == 2)
         assert _drain(ingress_queue) == []
         # The same value as the last valid read is not applied again
         _write(path, "Shop.a: 1\nShop.b: 4\n", 4_000_000_000)
-        await asyncio.sleep(0.05)
-        assert _drain(ingress_queue) == [("Shop.b", 4)]
+        assert await _next(ingress_queue) == [("Shop.b", 4)]
 
     await _watch(FileIngress(path, poll=0.01), steps)
     lines = [r.getMessage() for r in caplog.records]
@@ -386,7 +459,7 @@ async def test_file_ingress_skips_a_null_value_with_a_warning(tmp_path, caplog):
     _write(path, "Shop.a:\nShop.b: 2\n", 1_000_000_000)
 
     async def steps(ingress_queue):
-        assert _drain(ingress_queue) == [("Shop.b", 2)]
+        assert await _next(ingress_queue) == [("Shop.b", 2)]
 
     await _watch(FileIngress(path, poll=0.01), steps)
     assert caplog.text.count("Skipped an entry of the ingress file") == 1
@@ -410,15 +483,64 @@ async def test_console_envelope_false_prints_the_value_alone(capsys):
         ]
     )
     task = asyncio.create_task(provider.run(egress_queue))
-    await asyncio.sleep(0.05)
+    lines: list = []
+    await _until(
+        lambda: lines.extend(capsys.readouterr().out.splitlines()) or len(lines) >= 3
+    )
     task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
-    lines = capsys.readouterr().out.splitlines()
+    await asyncio.gather(task, return_exceptions=True)
     assert [orjson.loads(line) for line in lines] == [
         {"n": 2},
         None,
         {"stream_type": "label", "path_id": "x", "value": 1},
     ]
+
+
+@pytest.mark.parametrize(
+    "record, line",
+    [
+        ({"stream_type": "event", "key": "a", "value": {"s": "it's"}}, None),
+        ({"stream_type": "telemetry", "path_id": "p", "value": 1.5}, None),
+        ({"stream_type": "label", "path_id": "p", "value": None}, None),
+        ({"key": "a", "stream_type": "event", "value": 1}, None),
+        ({"stream_type": "event"}, "[EVT] {}"),
+        ({"stream_type": "visit", "key": "a"}, "[EVT] {'key': 'a'}"),
+        ({"key": "a"}, "[EVT] {'key': 'a'}"),
+    ],
+)
+def test_a_log_line_is_the_record_without_its_stream_type(record, line):
+    """The line is the text of a copy without the key, wherever the key stands."""
+    if line is None:
+        prefix = {"event": "[EVT]", "telemetry": "[TEL]", "label": "[LBL]"}
+        rest = {k: v for k, v in record.items() if k != "stream_type"}
+        line = f"{prefix[record['stream_type']]} {rest}"
+    before = dict(record)
+    assert ConsoleEgress()._line(record) == line
+    assert record == before
+
+
+def test_a_log_line_with_envelope_off_is_the_value():
+    egress = ConsoleEgress()
+    egress.envelope = False
+    event = {"stream_type": "event", "key": "a", "value": {"n": 1}}
+    label = {"stream_type": "label", "path_id": "p", "value": 1}
+    assert egress._line(event) == "[EVT] {'n': 1}"
+    assert egress._line(label) == "[LBL] {'path_id': 'p', 'value': 1}"
+
+
+def test_the_json_console_prints_no_reserved_key(capsys):
+    """Neither a plain one nor one whose value JSON cannot hold, and the text of a value
+    that looks like such a key stays."""
+    records = [
+        {"stream_type": "event", "key": "a", "value": {"n": 1, "__topic__": "x"}},
+        {"stream_type": "event", "key": "b", "value": {"n": 2, "__table__": object()}},
+        {"stream_type": "event", "key": "c", "value": {"n": "__topic__", "__n": 3}},
+    ]
+    kept = [{"n": 1}, {"n": 2}, {"n": "__topic__", "__n": 3}]
+    for batch, values in ((records, kept), (records[2:], kept[2:])):
+        sink = ConsoleEgress(format="json")
+        sink._stdout_closed = False
+        sink._write(batch)
+        lines = capsys.readouterr().out.splitlines()
+        assert [json.loads(line)["value"] for line in lines] == values
+    assert "__topic__" in records[0]["value"]

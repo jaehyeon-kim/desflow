@@ -8,7 +8,7 @@ amount is text, as the blueprint's `omit_when` and `when` on `t` do. The value i
 `Sampler`, from the random sequence the blueprint's generator at that place uses.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/change_the_schema_during_a_run_low_level.py
+Run it with: python change_the_schema_during_a_run_low_level.py
 """
 
 import itertools

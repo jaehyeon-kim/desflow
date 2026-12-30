@@ -7,6 +7,7 @@ fraction, and the quantile is found by bisection on it, which converges to the
 closest float in a fixed number of steps.
 """
 
+import functools
 import math
 from dataclasses import dataclass
 from statistics import fmean, stdev
@@ -74,6 +75,8 @@ def _t_cdf(t: float, df: float) -> float:
     return 1.0 - tail if t > 0 else tail
 
 
+# One table asks for the same few quantiles again for each design and measure
+@functools.lru_cache(maxsize=1024)
 def t_quantile(p: float, df: float) -> float:
     """
     Returns the value a Student t variable is at most with probability `p`.
@@ -108,6 +111,27 @@ def t_quantile(p: float, df: float) -> float:
             low = middle
         else:
             high = middle
+
+
+def widened(half_width: float, n: int, level: float, count: int) -> float:
+    """
+    Returns the half-width an interval needs so that `count` of them hold together.
+
+    By the inequality of Bonferroni, intervals at `1 - (1 - level) / count` each hold their
+    true values all at once with at least the probability `level`.
+
+    Args:
+        half_width: The half-width of the interval on its own.
+        n: How many values the interval is of.
+        level: The confidence level of the interval on its own, between 0 and 1.
+        count: How many intervals are claimed together, 1 or more.
+
+    Returns:
+        float: The half-width at the corrected level.
+    """
+    alone = t_quantile((1.0 + level) / 2.0, n - 1)
+    together = t_quantile(1.0 - (1.0 - level) / (2.0 * count), n - 1)
+    return half_width * together / alone
 
 
 @dataclass(frozen=True)

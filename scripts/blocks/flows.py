@@ -3,7 +3,6 @@
 from typing import Callable, Dict, List
 
 from .capture import capture, event_lines, fields, load_script, yaml_records
-from .commands import resources_and_reasons
 
 
 def stock_out() -> List[str]:
@@ -52,15 +51,9 @@ def one_order_flow() -> List[str]:
     return [line for line in lines if fields(line)["key"] == "orders-851"]
 
 
-def priorities_explain() -> List[str]:
-    """Priorities: `desflow explain` on the hour at its default rates."""
-    return resources_and_reasons("docs/snippets/yaml/priorities.yaml")
-
-
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "one-order-flow": one_order_flow,
     "priorities-table": priorities_table,
-    "priorities-explain": priorities_explain,
     "stock-table": stock_table,
     "stock-out": stock_out,
 }

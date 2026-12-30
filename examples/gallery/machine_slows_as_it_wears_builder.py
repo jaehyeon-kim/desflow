@@ -27,14 +27,12 @@ def build() -> SimulationContext:
     app.add_resource("station", current_cap=1)
     app.add_service("stamp", dist="normal", mean=10, std=1)
     app.add_arrival("blanks", "exponential", rate=0.05, spawn="blank")
-    app.add_scenario(
-        [
-            {"at": "1 hour", "path": "Press.service.stamp.mean", "value": 12},
-            {"at": "2 hours", "path": "Press.service.stamp.mean", "value": 14},
-            {"at": "3 hours", "path": "Press.service.stamp.mean", "value": 16},
-            {"at": "4 hours", "path": "Press.service.stamp.mean", "value": 10},
-        ]
-    )
+    # --8<-- [start:key]
+    app.add_step(at="1 hour", path="Press.service.stamp.mean", value=12)
+    app.add_step(at="2 hours", path="Press.service.stamp.mean", value=14)
+    app.add_step(at="3 hours", path="Press.service.stamp.mean", value=16)
+    app.add_step(at="4 hours", path="Press.service.stamp.mean", value=10)
+    # --8<-- [end:key]
 
     @app.task(name="blank", resource_id="station", service_id="stamp")
     def blank(task_id):

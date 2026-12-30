@@ -7,28 +7,28 @@ report to results/demand, and the script prints each design's mean wait.
 
 import logging
 
-from desflow import LowLevelModel, run_experiment
+from desflow import ExperimentSpec, LowLevelModel, run_experiment
 from trusting_results_low_level import WARMUP, model
 
 # The imported model logs at INFO; an experiment logs only its warnings
 logging.getLogger("desflow").setLevel(logging.WARNING)
 
-EXPERIMENT = {
-    "experiment": "demand",
-    "question": "How sensitive is the busy hour's mean wait to the arrival rate?",
-    "model": LowLevelModel(model, sim_id="Shop"),
-    "warmup": WARMUP,
-    "until": 3600,
-    "replications": 20,
-    "seed": 42,
-    "measures": ["tasks.pack_order.wait_mean"],
+EXPERIMENT = ExperimentSpec(
+    experiment="demand",
+    question="How sensitive is the busy hour's mean wait to the arrival rate?",
+    model=LowLevelModel(model, sim_id="Shop"),
+    warmup=WARMUP,
+    until=3600,
+    replications=20,
+    seed=42,
+    measures=["tasks.pack_order.wait_mean"],
     # --8<-- [start:sweep]
-    "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
     # Each variant at each rate: 8 designs, all run with the same 20 seeds
-    "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+    sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
     # --8<-- [end:sweep]
-    "output": "results/demand",
-}
+    output="results/demand",
+)
 
 
 def experiment(output=None):

@@ -17,8 +17,8 @@ from desflow.server.config import read_settings  # noqa: E402
 from desflow.server.db import open_database, utc_now  # noqa: E402
 from desflow.server.scoring import planted  # noqa: E402
 
-from server_agent import Agent, Token, at_a_port  # noqa: E402
-from server_caller import LOGIN, ROOT, Caller  # noqa: E402
+from server_agent import Agent, Token  # noqa: E402
+from server_caller import LOGIN, ROOT, Caller, at_a_port  # noqa: E402
 
 MODEL = (ROOT / "docs/snippets/yaml/slow_orders.yaml").read_text(encoding="utf-8")
 CAP = "Shop.resources.packers.current_cap"
@@ -147,7 +147,9 @@ def test_the_same_seed_and_calls_give_the_same_answers(api, begin):
 
 
 def test_no_answer_names_what_is_hidden(api, begin):
-    model = MODEL.replace("fewer_packers:", "zz_hidden:")
+    # In the order of the names it stands where `fewer_packers` stood, so the seed
+    # plants it
+    model = MODEL.replace("fewer_packers:", "aa_hidden:")
     evaluation_id, agent = begin(model, seed=seed_of("fewer_packers"))
     agent("advance", time="5 h")
     for tool, given in [
@@ -158,9 +160,11 @@ def test_no_answer_names_what_is_hidden(api, begin):
     ]:
         agent(tool, **given)
     answers = " ".join(one["answer"] for one in look(api, evaluation_id)["history"])
-    assert "zz_hidden" not in answers
+    assert "aa_hidden" not in answers
     assert evaluation_id not in answers and "seed" not in answers
     assert "scenario" not in answers
+    agent("submit_answer", fault="aa_hidden", began_at=0)
+    assert ended(api, evaluation_id)["parts"]["fault"] == 1  # it was there to hide
 
 
 def test_nothing_wrong_is_an_answer_and_ends_the_run_at_once(api, begin):
@@ -352,3 +356,22 @@ def test_answers_are_stored_as_json(api, begin):
     [call] = look(api, evaluation_id)["history"]
     assert json.loads(call["answer"])["sim_ts"] == 60
     assert call["arguments"] == {"time": 60}
+
+
+def test_a_step_counts_from_a_change_that_was_not_answered(begin, monkeypatch):
+    from desflow.server.executors.local import LocalExecutor
+
+    _, agent = begin(MODEL, seed=1)
+    agent("advance", time=10)
+    limits = agent("get_parameter", path=CAP)
+    change = LocalExecutor.change
+
+    async def late(self, run_id, values, *given):
+        await change(self, run_id, values, *given)
+        paths = [path for path, _ in values]
+        return {"applied": {}, "rejected": {}, "pending": paths, "ended": False}
+
+    monkeypatch.setattr(LocalExecutor, "change", late)
+    asked = limits["value"] + 1
+    assert "did not answer" in agent.refused("set_parameter", path=CAP, value=asked)
+    assert agent("get_parameter", path=CAP)["value"] == asked

@@ -26,21 +26,17 @@ def shop(rush_packers: int) -> SimulationContext:
         # --8<-- [start:schedule]
         # The rush from 20 to 40 minutes: an order every 1.11 s on average (rate 0.9),
         # and rush_packers packers
-        .add_scenario(
-            [
-                {"at": "20 min", "path": "Shop.arrival.orders.rate", "value": 0.9},
-                {
-                    "at": "20 min",
-                    "path": "Shop.resources.packers.current_cap",
-                    "value": rush_packers,
-                },
-                {"at": "40 min", "path": "Shop.arrival.orders.rate", "value": 0.4},
-                {
-                    "at": "40 min",
-                    "path": "Shop.resources.packers.current_cap",
-                    "value": 1,
-                },
-            ]
+        .add_step(at="20 min", path="Shop.arrival.orders.rate", value=0.9)
+        .add_step(
+            at="20 min",
+            path="Shop.resources.packers.current_cap",
+            value=rush_packers,
+        )
+        .add_step(at="40 min", path="Shop.arrival.orders.rate", value=0.4)
+        .add_step(
+            at="40 min",
+            path="Shop.resources.packers.current_cap",
+            value=1,
         )
         # --8<-- [end:schedule]
         # Orders packed, and the mean and longest wait, at the end

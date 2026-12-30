@@ -2,9 +2,10 @@
 is given."""
 
 import asyncio
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Callable, Optional, Set
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tuple
 
 from desflow.server.config import Settings
 from desflow.server.db import Database, utc_now
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     from desflow.server.executors.base import Executor
     from desflow.server.kept_secrets import Secrets
     from desflow.server.loops.file_sync import FileSync
+    from desflow.server.schemas import ParamChange
 
 
 @dataclass
@@ -34,6 +36,10 @@ class Server:
             before the first.
         evaluation_turns: Lets the calls of one evaluation take turns.
         evaluation_calls: The calls that are being carried out.
+        evaluation_steps: The step that each busy evaluation works on, and since when.
+        changes: The parameter changes of the runs that were looked at last, by the
+            id of the run.
+        storage_look: The last look at the storage for the health check.
     """
 
     settings: Settings
@@ -47,3 +53,6 @@ class Server:
     scheduler_pass_at: Optional[datetime] = None
     evaluation_turns: Turns = field(default_factory=Turns)
     evaluation_calls: "Set[asyncio.Task[Any]]" = field(default_factory=set)
+    evaluation_steps: Dict[str, Tuple[int, float]] = field(default_factory=dict)
+    changes: "OrderedDict[str, List[ParamChange]]" = field(default_factory=OrderedDict)
+    storage_look: "Optional[asyncio.Task[Any]]" = None

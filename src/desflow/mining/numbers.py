@@ -2,7 +2,7 @@
 
 import math
 import statistics
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left, bisect_right, insort
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from itertools import combinations, pairwise
@@ -30,6 +30,8 @@ from desflow.mining.week import (
 # measured that chance alone gives a larger distance (1.36 / sqrt(n), the 5% level)
 _FAR = 0.1
 _BINS = 20
+# How many times a family is fitted to. More take longer and change little
+_FITTED = 20_000
 # Two rates differ when chi-squared is this many standard deviations above its mean
 _DIFFERENT = 3.0
 _ASSUMED_TIME = 60.0
@@ -57,6 +59,16 @@ class Times:
     note: str = ""
 
 
+def _sample(values: Sequence[float]) -> Sequence[float]:
+    """The values, or of a long list as many as are fitted: evenly spaced in order of
+    size, the shortest and the longest included, so they have the same distribution."""
+    if len(values) <= _FITTED:
+        return values
+    ranks = np.linspace(0, len(values) - 1, _FITTED).round().astype(int)
+    chosen: List[float] = np.sort(np.asarray(values, dtype=float))[ranks].tolist()
+    return chosen
+
+
 def fit_times(values: Sequence[float]) -> Times:
     """
     Fits a distribution to times in seconds.
@@ -67,11 +79,11 @@ def fit_times(values: Sequence[float]) -> Times:
     Returns:
         Times: The best family, or the histogram of the times when no family is close.
     """
-    result = fit_column(values, lower=0, bins=_BINS)
-    mean = statistics.fmean(result.values)
+    result = fit_column(_sample(values), lower=0, bins=_BINS)
+    mean = statistics.fmean(values if len(values) > _FITTED else result.values)
     best = next(each for each in result.candidates if each.family == result.best)
     kind, note = best.family, ""
-    limit = max(_FAR, 1.36 / math.sqrt(len(values)))
+    limit = max(_FAR, 1.36 / math.sqrt(len(result.values)))
     if best.ks_statistic is not None and best.ks_statistic > limit:
         kind, note = "empirical", "no family is close, so the histogram is used"
     if len(values) < 20 and kind == "empirical":
@@ -174,10 +186,10 @@ def worked_times(
             found.append(None)
             continue
         worked = each.end - each.start - sum(end - start for start, end in each.pauses)
-        start = clocks.local(each.start)
-        end = start + each.end - each.start
-        shift = start - each.start
-        pauses = [(first + shift, last + shift) for first, last in each.pauses]
+        start, end = clocks.local(each.start), clocks.local(each.end)
+        pauses = [
+            (clocks.local(first), clocks.local(last)) for first, last in each.pauses
+        ]
         closed = [
             (first, last)
             for first, last in closed_pieces(_hours_for(each, pools), start, end)
@@ -189,6 +201,9 @@ def worked_times(
             for first, last in closed
             if last < end
         )
+        if off:
+            # The hours of the clocks: they can change in the time that is taken off
+            worked = end - start - sum(last - first for first, last in pauses)
         found.append(max(worked - off, 0.0))
     return found, {name: count for name, count in crossed.items() if count}
 
@@ -462,19 +477,19 @@ def enabled_times(
             first of a case has none.
     """
     found: List[Optional[float]] = []
-    ended: Dict[str, List[Activity]] = defaultdict(list)
+    # The ends in each case by name, sorted, because a case can be very long
+    ended: Dict[str, Dict[str, List[float]]] = defaultdict(dict)
     for each in log.activities:
-        before = [
-            other.end
-            for other in ended[each.case]
-            if frozenset((other.name, each.name)) not in parallel
-            and other.end <= each.end
-        ]
+        before = []
+        for name, ends in ended[each.case].items():
+            place = bisect_right(ends, each.end)
+            if place and frozenset((name, each.name)) not in parallel:
+                before.append(ends[place - 1])
         latest = max(before) if before else None
         if latest is not None and each.start is not None:
             latest = min(latest, each.start)
         found.append(latest)
-        ended[each.case].append(each)
+        insort(ended[each.case].setdefault(each.name, []), each.end)
     return found
 
 

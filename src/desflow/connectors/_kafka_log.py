@@ -10,6 +10,7 @@ import heapq
 import inspect
 import json
 import logging
+import threading
 from typing import Any, AsyncIterator, Dict, Iterator, List, Mapping, NamedTuple
 
 from aiokafka import AIOKafkaConsumer, ConsumerRecord, TopicPartition
@@ -84,9 +85,9 @@ def build_deserializer(spec: Any) -> Any:
     allowed = {"type", place, *({"boto3"} if glue else _REGISTRY_ARGUMENTS)}
     if protobuf:
         allowed |= {"descriptor_file", "message"}
-    if unknown := sorted(set(spec) - allowed):
+    if unknown := sorted(map(str, set(spec) - allowed)):
         raise ValueError(
-            f"deserializer {kind} has unknown key(s) {', '.join(map(str, unknown))}; "
+            f"deserializer {kind} has unknown key(s) {', '.join(unknown)}; "
             f"the keys are {', '.join(sorted(allowed))}"
         )
     if not spec.get(place):
@@ -151,7 +152,7 @@ def read_topic(
         "bootstrap_servers",
         *_FIXED,
     }
-    if unknown := sorted(set(settings) - taken):
+    if unknown := sorted(map(str, set(settings) - taken)):
         raise ValueError(
             f"config takes no {', '.join(unknown)}; it holds settings of aiokafka's "
             "consumer, such as security_protocol, and the read sets the group, the "
@@ -199,17 +200,30 @@ class _Refused(ValueError):
     """A read that was given up, with a message for the user."""
 
 
+# How many reads keep aiokafka's messages back, and the level to give back
+_lock = threading.Lock()
+_readers = 0
+_level = logging.NOTSET
+
+
 @contextlib.contextmanager
 def _quiet() -> Iterator[None]:
     """Keeps aiokafka's own messages back, which repeat the error with the address of the
     broker."""
+    global _readers, _level
     logger = logging.getLogger("aiokafka")
-    level = logger.level
-    logger.setLevel(logging.CRITICAL + 1)
+    with _lock:
+        if not _readers:
+            _level = logger.level
+            logger.setLevel(logging.CRITICAL + 1)
+        _readers += 1
     try:
         yield
     finally:
-        logger.setLevel(level)
+        with _lock:
+            _readers -= 1
+            if not _readers:
+                logger.setLevel(_level)
 
 
 @contextlib.asynccontextmanager

@@ -1,4 +1,4 @@
-"""The shop of the Use Schema Serializers page, built with the builder API.
+"""The shop of the JSON Schema and Protobuf page, built with the builder API.
 
 The shop publishes each packed order as JSON Schema or Protobuf and every other record as
 JSON. It needs a Kafka broker and a schema registry: start both with `odctl up kafka-lite`,

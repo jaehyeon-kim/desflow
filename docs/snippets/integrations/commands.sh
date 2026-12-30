@@ -5,11 +5,11 @@
 # tests/docs/test_plugin.py and the CI job plugin check the files the plugin installs.
 
 # --8<-- [start:install-uv]
-uv tool install "desflow[mcp]>=1.1"
+uv tool install "desflow[mcp]"
 # --8<-- [end:install-uv]
 
 # --8<-- [start:install-pip]
-pip install "desflow[mcp]>=1.1"
+pip install "desflow[mcp]"
 # --8<-- [end:install-pip]
 
 # --8<-- [start:claude-code]
@@ -53,15 +53,3 @@ claude mcp add --scope project desflow -- desflow mcp
 # --8<-- [start:mcp-codex]
 codex mcp add desflow -- desflow mcp
 # --8<-- [end:mcp-codex]
-
-# --8<-- [start:list-tools]
-python mcp_client.py desflow mcp
-# --8<-- [end:list-tools]
-
-# --8<-- [start:list-tools-changes]
-python mcp_client.py desflow mcp --allow-changes
-# --8<-- [end:list-tools-changes]
-
-# --8<-- [start:run-example]
-python mcp_example.py
-# --8<-- [end:run-example]

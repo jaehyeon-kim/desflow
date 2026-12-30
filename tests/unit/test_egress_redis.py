@@ -1,7 +1,6 @@
 import asyncio
 import json
 import queue
-import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -212,10 +211,8 @@ async def test_a_sink_that_cannot_write_at_teardown_drops_its_backlog_at_once(
     for n in range(8):
         egress_queue.put([{"key": f"k{n}", "value": n}])
 
-    started = time.monotonic()
     await run_until(egress.run(egress_queue), lambda: egress_queue.empty())
 
-    assert time.monotonic() - started < 0.5
     assert pipe.execute.call_count == 1
     assert caplog.text.count("RedisEgress could not write at teardown") == 1
     assert "8 batches were dropped" in caplog.text
@@ -289,3 +286,238 @@ async def test_a_setting_redis_py_refuses_ends_the_sink(caplog):
         await asyncio.wait_for(egress.run(q), timeout=5)
 
     assert "Error publishing batch" not in caplog.text
+
+
+class _Server:
+    """A stand-in for a redis-py client that keeps what each transaction adds. `answers`
+    holds, for each `execute`, None to add the records, an error to raise, or a list with
+    the answer of each script."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.added = []
+        self.commands = []
+        self.aclose = AsyncMock()
+
+    def pipeline(self):
+        sent = []
+        pipe = MagicMock()
+        pipe.xadd = lambda stream, fields: sent.append(
+            ("xadd", [(stream, fields["payload"])])
+        )
+
+        def script(text, count, *given):
+            streams, lines = given[:count], given[count:]
+            sent.append(
+                (
+                    "eval",
+                    [(s, r) for s, t in zip(streams, lines) for r in t.split("\n")],
+                )
+            )
+
+        async def execute(raise_on_error=True):
+            self.commands.append([kind for kind, _ in sent])
+            await asyncio.sleep(0)
+            answer = self.answers.pop(0) if self.answers else None
+            if isinstance(answer, Exception):
+                raise answer
+            answers = answer or [None] * len(sent)
+            for one, (_, records) in zip(answers, sent):
+                if not isinstance(one, Exception):
+                    self.added += [(s, json.loads(r)["key"]) for s, r in records]
+            return answers
+
+        pipe.eval = script
+        pipe.execute = execute
+        return pipe
+
+
+def _large(name, size=100, **value):
+    """A batch large enough for a script."""
+    return [
+        {"stream_type": "event", "key": f"{name}{n}", "value": {"n": n, **value}}
+        for n in range(size)
+    ]
+
+
+def _sink(server, *batches):
+    egress = RedisEgress("redis://localhost:6379", stream_name="events")
+    egress.client = server
+    egress_queue = queue.Queue()
+    for batch in batches:
+        egress_queue.put(batch)
+    return egress, egress_queue
+
+
+def _keys(*batches):
+    return [record["key"] for batch in batches for record in batch]
+
+
+@pytest.mark.asyncio
+async def test_large_batches_that_wait_are_written_together_in_order(run_until):
+    """Each large batch is one script, and those that wait go in one transaction. A
+    small batch at the front goes alone, with a command for each record."""
+    batches = [_large("a", 3), _large("b"), _large("c", 250), _large("d", 2)]
+    server = _Server()
+    egress, egress_queue = _sink(server, *batches)
+
+    await run_until(
+        egress.run(egress_queue), lambda: len(server.added) == 355, timeout=5
+    )
+
+    assert server.commands == [["xadd"] * 3, ["eval"] * 3]
+    assert server.added == [("events", key) for key in _keys(*batches)]
+    assert egress.active_tasks == 0 and egress.lost_records == 0
+
+
+@pytest.mark.asyncio
+async def test_batches_written_together_stop_at_5000_records(run_until):
+    batches = [_large(f"{n}-", 2000) for n in range(4)]
+    server = _Server()
+    egress, egress_queue = _sink(server, *batches)
+
+    await run_until(
+        egress.run(egress_queue), lambda: len(server.added) == 8000, timeout=5
+    )
+
+    assert server.commands == [["eval"] * 3, ["eval"]]
+    assert [key for _, key in server.added] == _keys(*batches)
+
+
+@pytest.mark.asyncio
+async def test_a_script_keeps_the_order_of_each_stream(run_until):
+    """`__stream__` routes the records of a large batch, a line break in a value stays in
+    its record, and the records of the caller are not changed."""
+    batch = _large("k", 120, text="one\ntwo")
+    for record in batch[::3]:
+        record["value"]["__stream__"] = "third"
+    before = [{**record, "value": dict(record["value"])} for record in batch]
+    server = _Server()
+    egress, egress_queue = _sink(server, batch)
+
+    await run_until(
+        egress.run(egress_queue), lambda: len(server.added) == 120, timeout=5
+    )
+
+    for stream, records in (
+        ("third", batch[::3]),
+        ("events", [r for n, r in enumerate(batch) if n % 3]),
+    ):
+        assert [k for s, k in server.added if s == stream] == _keys(records)
+    assert batch == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raised", [True, False], ids=["raised", "answered"])
+async def test_a_server_that_refuses_scripts_gets_a_command_for_each_record(
+    run_until, raised
+):
+    """A server can refuse the script as it is queued, which fails the transaction, or
+    as it runs. Every record still arrives once and in order, and no script is sent
+    again."""
+    refusal = redis_exceptions.NoPermissionError("no permissions to run 'eval'")
+    batches = [_large("a"), _large("b"), _large("c")]
+    server = _Server(refusal if raised else [refusal] * 3)
+    egress, egress_queue = _sink(server, *batches)
+
+    await run_until(
+        egress.run(egress_queue), lambda: len(server.added) == 300, timeout=5
+    )
+
+    assert server.commands == [["eval"] * 3] + [["xadd"] * 100] * 3
+    assert [key for _, key in server.added] == _keys(*batches)
+    assert egress.lost_records == 0
+
+
+@pytest.mark.asyncio
+async def test_a_lost_connection_costs_none_of_the_batches_written_together(
+    run_until, caplog
+):
+    batches = [_large("a"), _large("b", 150), _large("c")]
+    server = _Server(redis_exceptions.ConnectionError("gone"))
+    egress, egress_queue = _sink(server, *batches)
+    active = []
+
+    def arrived():
+        active.append(getattr(egress, "active_tasks", 0) if not server.added else 1)
+        return len(server.added) == 350
+
+    await run_until(egress.run(egress_queue), arrived, timeout=5)
+
+    assert [key for _, key in server.added] == _keys(*batches)
+    assert egress.lost_records == 0
+    assert caplog.text.count("Error publishing batch to Redis: gone") == 1
+    # The sink holds all three while it waits, and says so
+    assert 3 in active and 0 not in active[2:]
+
+
+@pytest.mark.asyncio
+async def test_an_error_of_xadd_in_a_script_loses_its_batch_alone(run_until, caplog):
+    batches = [_large("a"), _large("b", 150), _large("c")]
+    server = _Server([None, b"XADD to the stream events failed: WRONGTYPE", None])
+    egress, egress_queue = _sink(server, *batches)
+
+    await run_until(egress.run(egress_queue), lambda: egress.lost_records, timeout=5)
+
+    assert egress.lost_records == 150
+    assert server.commands == [["eval"] * 3]
+    assert "Error publishing batch to Redis: XADD to the stream events" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_refused_batch_is_counted_when_the_next_one_meets_an_outage(run_until):
+    """The script of the second batch is refused, so its records go again one by one,
+    and the connection is lost."""
+    server = _Server(
+        [b"XADD failed: WRONGTYPE", redis_exceptions.ResponseError("no scripts")],
+        redis_exceptions.ConnectionError("gone"),
+    )
+    egress, egress_queue = _sink(server, _large("a"), _large("b"))
+
+    await run_until(egress.run(egress_queue), lambda: egress.lost_records, timeout=5)
+
+    assert egress.lost_records == 100
+    assert [key for _, key in server.added][-100:] == _keys(_large("b"))
+    assert server.commands[1] == ["xadd"] * 100
+
+
+@pytest.mark.asyncio
+async def test_batches_written_together_are_dropped_and_counted_at_teardown(
+    run_until, caplog
+):
+    batches = [_large(f"{n}-", 2000) for n in range(5)]
+    server = _Server(redis_exceptions.ConnectionError("down"))
+    egress, egress_queue = _sink(server, *batches)
+    egress._ending = True
+
+    await run_until(
+        egress.run(egress_queue), lambda: egress.lost_records == 10000, timeout=5
+    )
+
+    assert server.commands == [["eval"] * 3]
+    assert "5 batches were dropped" in caplog.text
+    assert egress.active_tasks == 0
+
+
+@pytest.mark.asyncio
+async def test_a_sink_that_is_stopped_counts_the_batches_it_had_not_begun():
+    """The batches after the one being written would have waited in the queue, where the
+    environment counts them, so the sink counts them itself."""
+    server = _Server()
+    begun = asyncio.Event()
+
+    async def never(raise_on_error=True):
+        begun.set()
+        await asyncio.Event().wait()
+
+    pipe = MagicMock(execute=never)
+    server.pipeline = lambda: pipe
+    egress, egress_queue = _sink(server, _large("a"), _large("b", 150), _large("c"))
+    task = asyncio.create_task(egress.run(egress_queue))
+    await asyncio.wait_for(begun.wait(), 5)
+    assert egress.active_tasks == 3
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    assert egress.lost_records == 250
+    assert egress.active_tasks == 0

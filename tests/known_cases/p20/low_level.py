@@ -49,6 +49,12 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         {"weights": {"a": 3, "b": 1}}, rng=sampler.generator("route.weighted")
     )
 
+    state = {"open": 1}
+
+    def close():
+        yield env.timeout(5.5)
+        state["open"] = 0
+
     def L(key, task, payload):
         env.publish_event(key, payload, task=task)
 
@@ -57,10 +63,13 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         L(k, "route", {"event_type": "route"})
         if vip:
             L(k, "fast", {"event_type": "fast"})
+        elif state["open"] == 0:
+            L(k, "closed", {"event_type": "closed"})
         else:
             L(k, "weighted", {"event_type": "weighted"})
             chosen = weights.choose(Upstream(task_id=0, key=k, attributes={}))
             L(k, chosen, {"event_type": chosen})
         yield env.timeout(0)
 
+    env.process(close())
     arrival(env, "a", route, gap=1, max_events=6)

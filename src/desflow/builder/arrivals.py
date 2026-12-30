@@ -51,7 +51,7 @@ from desflow.models.flow import Entity
 from desflow.models.params import DistributionConfig
 from desflow.utils import _seconds, checked_seconds, suggestion
 from desflow.values.models import Gen, has_generator
-from desflow.values.runtime import RunStopped
+from desflow.values.runtime import RunStopped, gives_exact
 
 if TYPE_CHECKING:
     from desflow.core.environment import DynamicRealtimeEnvironment
@@ -63,6 +63,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger("desflow.builder.context")
 
 ARRIVALS_STOPPED = "arrivals stopped"
+
+# The types of an attribute that entities can share, because nothing can change it
+_PLAIN_TYPES = frozenset((str, int, float, bool, type(None)))
 
 # Binds the generators of a place at the place a blueprint gives it, as the context's
 # `_bind_values` does: the value, the place, and whether to replace a binding
@@ -203,6 +206,27 @@ def defuse_stopped(event: Any) -> None:
         event.defused = True
 
 
+# What `Tasks.writer` gives: it does an instance for an entity, or for an arrival and a
+# key alone, when it can
+Writer = Tuple[Callable[[Entity], None], Callable[[str, str], bool]]
+
+
+class _Change(simpy.Event):
+    """The next change of a source, on or off, with the loops that wait for it beside
+    their own gap. It wakes them in the order in which they began to wait."""
+
+    def __init__(self, env: simpy.Environment):
+        super().__init__(env)
+        self.loops: Dict[simpy.Event, None] = {}
+        self.callbacks.append(self._wake)
+
+    def _wake(self, _: Any) -> None:
+        for loop in self.loops:
+            if not loop.triggered:
+                loop.succeed()
+        self.loops.clear()
+
+
 class _Counter:
     """The next number of an arrival's entities, which a dropped arrival gives back
     while no entity has taken a later number."""
@@ -211,8 +235,8 @@ class _Counter:
 
     def __init__(self) -> None:
         self.last = 0
-        # the entity that took the last number
-        self.holder: Optional[Entity] = None
+        # the entity that took the last number, or the event that will give its key
+        self.holder: Any = None
 
     def take(self) -> int:
         """The next number. `hold` records who took it."""
@@ -301,6 +325,7 @@ class Arrivals:
         sampler: "Sampler",
         sim_id: str,
         start_task: Callable[[str, Entity, Any], Any],
+        writer: Callable[[str], Optional[Writer]] = lambda _: None,
     ) -> "ArrivalRun":
         """The state a new run starts with: each `first_at` due, and each source on
         or off as declared.
@@ -312,6 +337,8 @@ class Arrivals:
             sim_id: The context's `sim_id`, under which the run registers the gaps.
             start_task: Starts a task for an entity, given the task, the entity and
                 the upstream instance.
+            writer: Gives the function that does all the work of a task that only
+                writes a record, or None when the task needs a process.
         """
         return ArrivalRun(
             self,
@@ -326,6 +353,7 @@ class Arrivals:
                 if plan.first_at is not None and not plan.has_entities
             },
             on={name: plan.active for name, plan in self.plans.items()},
+            writer=writer,
         )
 
     @_replaces_whole_or_nothing
@@ -333,7 +361,7 @@ class Arrivals:
         self,
         bind: Bind,
         name: str,
-        dist: Optional[str] = None,
+        dist: Union[str, DistributionConfig, None] = None,
         *,
         rate: Optional[float] = None,
         mean: Optional[Union[float, str]] = None,
@@ -702,7 +730,8 @@ class Arrivals:
         check_fields(fields)
         check_source(source, filesystem, query, dsn)
         check_replay_end(fraction, on_end)
-        if (on_end == "switch") != ((dist is None) != (stream is None)):
+        given = (dist is not None) + (stream is not None)
+        if given != (on_end == "switch"):
             raise ValueError(
                 f"arrival '{name}': on_end: switch goes on with a dist or a stream, so "
                 f"it needs one of them, and no other on_end takes one"
@@ -803,6 +832,9 @@ class ArrivalRun:
         processes: The arrival processes, which a drain stops.
         reserved: The keys of the entities that the run started with.
         readers: How to read the messages of each arrival with a stream.
+        gap_paths: The registry path of the distribution of each arrival's gaps.
+        writer: Gives the function that does all the work of a task that only writes a
+            record, or None when the task needs a process.
     """
 
     arrivals: Arrivals
@@ -823,6 +855,8 @@ class ArrivalRun:
     processes: List[simpy.Process] = field(default_factory=list)
     reserved: Set[str] = field(default_factory=set)
     readers: Dict[str, StreamReader] = field(default_factory=dict)
+    gap_paths: Dict[str, str] = field(default_factory=dict)
+    writer: Callable[[str], Optional[Writer]] = lambda _: None
 
     def open_streams(self) -> None:
         """Connects each arrival with a stream to its messages, before any connector
@@ -875,9 +909,10 @@ class ArrivalRun:
             return self._seconds(plan.gap, f"arrival '{arrival}' gap")
         sampler = self.sampler
         assert sampler is not None  # a run is under way
-        return sampler.sample(
-            self.env.registry.get_config(f"{self.sim_id}.arrival.{arrival}")
-        )
+        path = self.gap_paths.get(arrival)
+        if path is None:
+            path = self.gap_paths[arrival] = f"{self.sim_id}.arrival.{arrival}"
+        return sampler.sample(self.env.registry.get_config(path))
 
     def _make_entity(
         self,
@@ -925,7 +960,7 @@ class ArrivalRun:
     def _admit(self, arrival: str, entity: Entity, in_use: Callable[[], bool]) -> bool:
         """Whether an entity may start: False, with a warning, when an entity of the
         arrival that is still running has its key. Only an arrival with `key` or
-        `keys` checks.
+        `keys` checks, and a stream whose key is a function.
 
         Args:
             arrival: The arrival.
@@ -933,7 +968,13 @@ class ArrivalRun:
             in_use: Tells whether the entity holds its key, from now on.
         """
         plan = self.arrivals.plans.get(arrival)
-        if plan is None or (plan.key is None and plan.keys is None):
+        options = self.arrivals.entities.get(arrival)
+        by_function = arrival in self.arrivals.streams and (
+            options is not None and options[1] is not None
+        )
+        if not by_function and (
+            plan is None or (plan.key is None and plan.keys is None)
+        ):
             return True
         live = self.live_keys.setdefault(arrival, {})
         holder = live.get(entity.key)
@@ -992,8 +1033,143 @@ class ArrivalRun:
             last = self.replay_last.get(arrival_id, self.env.now)
             delay += max(last - self.env.now, 0)
         event = self.env.timeout(delay, value=entity)
-        self._generate_when_due(event, entity, options)
+        if options is not None and (options[0] or arrival_id in self.arrivals.plans):
+            self._generate_when_due(event, entity, options)
         return event
+
+    def _key_planner(self, arrival: str) -> Optional[Callable[[], simpy.Event]]:
+        """`wait_for_arrival` for an arrival whose entities have a counted key and no
+        attributes. Its event succeeds with the key alone, because most of the entities
+        a task only writes a record for are read by nothing. `_entity_of` makes one.
+
+        It is None for any other arrival. The first wait goes before it, which reads
+        when the first entity is due.
+
+        Args:
+            arrival: The arrival's name.
+        """
+        options = self.arrivals.entities.get(arrival)
+        counter = self.entity_counters.get(arrival)
+        if (
+            counter is None
+            or (options is not None and (options[0] or options[1] is not None))
+            or arrival in self.arrivals.plans
+            or arrival in self.arrivals.replays
+            or arrival in self.arrivals.streams
+        ):
+            return None
+        path = f"{self.sim_id}.arrival.{arrival}"
+        config_of, sample = self.env.registry.get_config, self.sampler.sample
+        timeout, reserved, prefix = self.env.timeout, self.reserved, f"{arrival}-"
+
+        def plan() -> simpy.Event:
+            # As `take` does, which once for every record is a cost
+            number = counter.last + 1
+            if reserved and f"{prefix}{number}" in reserved:
+                return self.wait_for_arrival(arrival)
+            counter.last = number
+            event = counter.holder = timeout(
+                sample(config_of(path)), f"{prefix}{number}"
+            )
+            return event
+
+        return plan
+
+    def _entity_loop(
+        self, arrival: str, task: str
+    ) -> Optional[Generator[Any, Any, None]]:
+        """The rest of `loop` after its first entity, for an arrival whose entities have a
+        counted key, with what is the same for each entity worked out once. None for any
+        other arrival.
+
+        Args:
+            arrival: The arrival's name.
+            task: The task each entity starts.
+        """
+        options = self.arrivals.entities.get(arrival)
+        counter = self.entity_counters.get(arrival)
+        if (
+            counter is None
+            or (options is not None and options[1] is not None)
+            or arrival in self.arrivals.plans
+            or arrival in self.arrivals.replays
+            or arrival in self.arrivals.streams
+        ):
+            return None
+        attributes = {} if options is None else options[0]
+        path, prefix = f"{self.sim_id}.arrival.{arrival}", f"{arrival}-"
+        configs, sample = self.env.registry._configs, self.sampler.sample
+        timeout, reserved, on = self.env.timeout, self.reserved, self.on
+        values = self.values
+        arrived = Entity.arrived
+        # Each attribute as the entity first has it, and those that are made when it is
+        # due: the function of each, and whether it reads the attributes before it
+        fixed = {k: None if has_generator(v) else v for k, v in attributes.items()}
+        copied = any(type(v) not in _PLAIN_TYPES for v in fixed.values())
+        drawn = [
+            (k, *values.draw_of(v)) for k, v in attributes.items() if fixed[k] is not v
+        ]
+
+        # Such a draw reads nothing and cannot fail, so the loop does it itself
+        plain = all(
+            scopeless and isinstance(attributes[k], Gen) and gives_exact(attributes[k])
+            for k, _, scopeless in drawn
+        )
+
+        def make(due: Any) -> None:
+            # As in `_generate_when_due`. The loop alone holds the event, so it is never
+            # marked as dropped
+            if not on.get(arrival, True):
+                return
+            entity = due._value
+            made = entity.attributes
+            for name, draw, scopeless in drawn:
+                made[name] = draw(None if scopeless else values.scope_of(entity))
+
+        def entities() -> Generator[Any, Any, None]:
+            while True:
+                number = counter.last + 1
+                if reserved and f"{prefix}{number}" in reserved:
+                    due = self.wait_for_arrival(arrival)
+                    entity = yield due
+                    if not on.get(arrival, True):
+                        self._drop(arrival, entity)
+                        continue
+                else:
+                    counter.last = number
+                    entity = counter.holder = arrived(
+                        f"{prefix}{number}",
+                        arrival,
+                        _fresh(fixed) if copied else fixed.copy(),
+                    )
+                    due = timeout(sample(configs[path]), entity)
+                    if drawn and not plain:
+                        due.callbacks.append(make)
+                    yield due
+                    if not on.get(arrival, True):
+                        self._drop(arrival, entity)
+                        continue
+                    if plain:
+                        made = entity.attributes
+                        for name, draw, _ in drawn:
+                            made[name] = draw(None)
+                self.start_task(task, entity, None)
+
+        return entities()
+
+    def _entity_of(self, arrival: str, key: str, due: Any) -> Entity:
+        """The entity of a key from `_key_planner`.
+
+        Args:
+            arrival: The arrival's name.
+            key: The key.
+            due: The event that gave the key.
+        """
+        entity = Entity(key=key, arrival=arrival, attributes={})
+        counter = self.entity_counters[arrival]
+        if counter.holder is due:
+            counter.hold(entity)
+        return entity
 
     def _next_replayed(self, arrival_id: str) -> Optional[simpy.Event]:
         """The wait for the next row of a replayed arrival. After the last row it never
@@ -1050,8 +1226,9 @@ class ArrivalRun:
             if self.on.get(arrival_id, True):
                 try:
                     self._make_entity(entity, attributes)
-                except (ValueError, TypeError) as error:
-                    # What the message holds must not end a run that takes messages
+                except Exception as error:
+                    # What the message holds must not end a run that takes messages, also
+                    # when a function of the model reads a field that is not there
                     self._drop(arrival_id, entity)
                     self.readers[arrival_id].skip(f"of an error: {error}")
                     ask()
@@ -1091,7 +1268,9 @@ class ArrivalRun:
             generate: False leaves an attribute written as a generator None until the
                 caller evaluates it.
         """
-        counter = self.entity_counters.setdefault(arrival, _Counter())
+        counter = self.entity_counters.get(arrival)
+        if counter is None:
+            counter = self.entity_counters[arrival] = _Counter()
         number = counter.take()
         attributes, key = options if options is not None else ({}, None)
         made = f"{arrival}-{number}" if key is None else key(number)
@@ -1107,7 +1286,9 @@ class ArrivalRun:
             attributes={
                 name: None if has_generator(value) else _fresh(value)
                 for name, value in attributes.items()
-            },
+            }
+            if attributes
+            else {},
         )
         counter.hold(entity)
         if generate:
@@ -1179,13 +1360,32 @@ class ArrivalRun:
         if counter is not None:
             counter.give_back(entity)
 
-    def _change(self, arrival: str) -> simpy.Event:
+    def _change(self, arrival: str) -> "_Change":
         """The event that succeeds when the arrival's source is next turned on or
         off, for a source with `off_mode: restart`."""
         event = self.changed.get(arrival)
         if event is None or event.triggered:
-            event = self.changed[arrival] = self.env.event()
+            event = self.changed[arrival] = _Change(self.env)
         return event
+
+    def _due_or_change(self, arrival: str, due: simpy.Event) -> simpy.Event:
+        """An event that succeeds after `due` or the next change of the source,
+        whichever is processed first, as `due | change` does. SimPy searches the list of
+        the shared change for each, so its cost grows with the square of the loops."""
+        change = self._change(arrival)
+        first = self.env.event()
+
+        def end(_: Any) -> None:
+            change.loops.pop(first, None)
+            if not first.triggered:
+                first.succeed()
+
+        if due.callbacks is None:
+            first.succeed()
+        else:
+            change.loops[first] = None
+            due.callbacks.append(end)
+        return first
 
     def set_arrivals(self, names: Iterable[str], on: bool) -> None:
         """Turns arrival sources on or off, as `activate` and `deactivate` do. A
@@ -1325,8 +1525,7 @@ class ArrivalRun:
                     yield self._change(arrival)
             due = self.wait_for_arrival(arrival)
             if restart:
-                change = self._change(arrival)
-                yield due | change
+                yield self._due_or_change(arrival, due)
                 if not due.processed:
                     # The source went off first: this arrival is dropped
                     self._drop(arrival, due._value, pending=due)
@@ -1423,7 +1622,7 @@ class ArrivalRun:
                 timed = True
                 if restart:
                     change = self._change(arrival)
-                    yield env.timeout(delay) | change
+                    yield self._due_or_change(arrival, env.timeout(delay))
                     if change.processed:
                         # The source went off first: this start is dropped, and the gap
                         # starts again when the source is on
@@ -1460,12 +1659,46 @@ class ArrivalRun:
         """
         plan = self.arrivals.plans.get(arrival)
         if plan is None:
+            # Without a plan only a stream has keys that can come again
+            repeats = arrival in self.arrivals.streams
+            writer = (
+                None
+                if repeats or arrival in self.arrivals.replays
+                else self.writer(task)
+            )
+            due = self.wait_for_arrival(arrival)
+            wait: Callable[[], Any] = functools.partial(self.wait_for_arrival, arrival)
+            if writer is not None:
+                write, write_key = writer
+                wait = self._key_planner(arrival) or wait
+            others = None if writer is not None else self._entity_loop(arrival, task)
+            on, env = self.on, self.env
             while True:
-                entity = yield self.wait_for_arrival(arrival)
+                entity = yield due
+                if writer is not None and on.get(arrival, True) and env.is_stepping:
+                    # The next arrival is planned first, as it is when a process
+                    # does the work, which begins after this step
+                    had = due
+                    try:
+                        due = wait()
+                    finally:
+                        if type(entity) is not str:
+                            write(entity)
+                        elif not write_key(arrival, entity):
+                            write(self._entity_of(arrival, entity, had))
+                    continue
+                if type(entity) is str:
+                    entity = self._entity_of(arrival, entity, due)
+                due = None
                 if not self.on.get(arrival, True):
                     self._drop(arrival, entity)
+                    due = self.wait_for_arrival(arrival)
                     continue
-                self.start_task(task, entity, None)
+                if not repeats or self._admit(arrival, entity, _not_left(entity)):
+                    self.start_task(task, entity, None)
+                if others is not None:
+                    yield from others
+                due = self.wait_for_arrival(arrival)
         elif plan.sourceless:
             return
         elif plan.has_entities:
@@ -1572,23 +1805,29 @@ def _in_seconds(given: Mapping[str, Any]) -> Dict[str, Any]:
     return read
 
 
-def distribution_of(spec: Mapping[str, Any]) -> DistributionConfig:
-    """Builds a config from a mapping such as `{"dist": "exponential", "rate": 1}`.
+def distribution_of(
+    spec: Union[DistributionConfig, Mapping[str, Any]],
+) -> DistributionConfig:
+    """Builds a config from a `DistributionConfig` or a mapping such as `{"dist": "exponential", "rate": 1}`.
 
     Args:
-        spec: The mapping: `dist` and the family's parameters.
+        spec: The config, or a mapping of `dist` and the family's parameters.
     """
+    if isinstance(spec, DistributionConfig):
+        return replace(spec)
     if not isinstance(spec, Mapping) or "dist" not in spec:
         raise ValueError(f"a distribution is a mapping with a dist, got {spec!r}")
     given = {key: value for key, value in spec.items() if key != "dist"}
     return DistributionConfig(dist=spec["dist"], **_in_seconds(given))
 
 
-def distribution(dist: str, params: Mapping[str, Any]) -> DistributionConfig:
+def distribution(
+    dist: Union[str, DistributionConfig], params: Mapping[str, Any]
+) -> DistributionConfig:
     """Builds a config from the parameters a builder method was given.
 
     Args:
-        dist: The family's name.
+        dist: The family's name, or a whole `DistributionConfig`, which is copied.
         params: The parameters the builder method was given; `self`, `name`, `dist`
             and those that are None are left out.
     """
@@ -1597,4 +1836,11 @@ def distribution(dist: str, params: Mapping[str, Any]) -> DistributionConfig:
         for key, value in params.items()
         if key not in ("self", "name", "dist") and value is not None
     }
+    if isinstance(dist, DistributionConfig):
+        if given:
+            raise ValueError(
+                f"a DistributionConfig holds its own parameters, so "
+                f"{', '.join(sorted(given))} cannot be given beside it"
+            )
+        return replace(dist)
     return DistributionConfig(dist=dist, **_in_seconds(given))

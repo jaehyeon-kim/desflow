@@ -1,0 +1,37 @@
+# Give Values to a Child Flow, and Get Some Back: weighing and pricing write what they
+# found into the arguments of the order, and packing reads both.
+# Run it with: desflow run weigh_and_price.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  # An order every 60 s
+  orders: {dist: constant, value: 60 s, spawn: check_order}
+
+# --8<-- [start:share]
+tasks:
+  check_order:
+    payload: null
+    wait:
+      all:
+        weigh: {task: weigh, share_args: true}
+        price: {task: price, share_args: true}
+    next: pack
+  weigh:
+    service_time: 20
+    payload: null
+    set_args: {weight: 3}
+  price:
+    service_time: 30
+    payload: null
+    set_args: {amount: 45}
+  pack:
+    payload:
+      event_type: packed
+      weight: {gen: expr, expr: arg.weight}  # written by weigh
+      amount: {gen: expr, expr: arg.amount}  # written by price
+# --8<-- [end:share]
+
+run: {until: 5 min}

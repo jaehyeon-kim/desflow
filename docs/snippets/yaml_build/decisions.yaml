@@ -1,5 +1,5 @@
-# The settings of the decision sources, as the Decisions page shows them. The broker is
-# the one of the odctl kafka profile; tests/docs only loads this file.
+# The settings of the decision sources, as the Decisions page shows them. The broker
+# of `planner` stands for one that asks for TLS; tests/docs only loads this file.
 simulation: {sim_id: Shop, factor: 1}
 
 # --8<-- [start:settings]

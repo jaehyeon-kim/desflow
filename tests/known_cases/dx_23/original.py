@@ -1,6 +1,6 @@
 """DX-23: An SSL context and an MSK IAM token provider.
 
-The original is the guide's own calls (docs/how-to/records-and-kafka/kafka-security.md):
+The original is the guide's own calls (docs/generate-and-send-data/kafka/connect-to-secure-kafka.md):
 `create_ssl_context` of `aiokafka.helpers`, whose result is the producer's `ssl_context`,
 and a subclass of `aiokafka.abc.AbstractTokenProvider` that returns the token
 `MSKAuthTokenProvider.generate_auth_token` gives. `check` builds the model and compares

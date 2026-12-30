@@ -18,6 +18,7 @@ from desflow import (
     ConsoleEgress,
     DistributionConfig,
     DynamicRealtimeEnvironment,
+    Next,
     Router,
     Sampler,
 )
@@ -26,11 +27,13 @@ SEED = 42
 UNTIL = 1200
 # Each step: its name, the least and the most seconds it takes (none for the first),
 # and the weights of the choice that follows it
+# --8<-- [start:key]
 STEPS = [
     ("visited", None, {"signed_up": 40, "left": 60}),
     ("signed_up", (5, 30), {"trial_started": 50, "left": 50}),
     ("trial_started", (10, 60), {"paid": 25, "left": 75}),
 ]
+# --8<-- [end:key]
 
 
 def build(env):
@@ -40,7 +43,7 @@ def build(env):
     bounds_of = {step: bounds for step, bounds, _ in STEPS}
     for step, bounds, weights in STEPS:
         routers[step] = Router(
-            {"weights": weights}, rng=sampler.generator(f"route.{step}")
+            Next(weights=weights), rng=sampler.generator(f"route.{step}")
         )
         if bounds is not None:
             times[step] = sampler.generator(f"tasks.{step}.service_time")

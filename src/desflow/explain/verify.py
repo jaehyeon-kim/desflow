@@ -9,8 +9,8 @@ import secrets
 from typing import Any, Optional, Union
 
 from desflow.explain.compare import compare
-from desflow.explain.pairs import pairs
 from desflow.explain.models import Explanation, Verification
+from desflow.explain.pairs import pairs
 from desflow.utils import checked_whole
 
 NOTE = (
@@ -107,7 +107,12 @@ def verify(
     seen = {name for r in results for name in r.readings}
     drained = max(r.ended_at for r in results) - end
     mixed = context.warmup and drained > _SHORT_DRAIN * (end - start)
-    for pair in pairs(explanation, end, stopped, start, defaults.drain):
+    # A warm-up leaves out the entities that `initial` starts at once
+    plans = parts_of(context).arrivals.plans
+    opening = frozenset(
+        name for name, plan in plans.items() if plan.initial and not context.warmup
+    )
+    for pair in pairs(explanation, end, stopped, start, defaults.drain, opening):
         if mixed and pair.measure != "wait" and pair.analytical is not None:
             pair = pair._replace(analytical=None, reason=_MIXED)
         found = [

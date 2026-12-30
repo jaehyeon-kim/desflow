@@ -13,10 +13,13 @@ from pathlib import Path
 
 from desflow import (
     CapacityConfig,
+    Check,
     DistributionConfig,
     DynamicRealtimeEnvironment,
     DynamicResource,
+    ExperimentSpec,
     LowLevelModel,
+    Observed,
     Sampler,
     SimParameter,
     run_experiment,
@@ -54,52 +57,67 @@ def fixed_run() -> dict:
     return {key.removeprefix("Shop.stats."): value for key, value in readings.items()}
 
 
-EXPERIMENT = {
-    "experiment": "checking-a-model",
-    "question": "Is the busy hour model adequate for choosing the number of packers?",
+EXPERIMENT = ExperimentSpec(
+    experiment="checking-a-model",
+    question="Is the busy hour model adequate for choosing the number of packers?",
     # --8<-- [start:model]
     # The function that builds the busy hour, and its 2-minute warm-up
-    "model": LowLevelModel(model, sim_id="Shop"),
-    "warmup": WARMUP,
-    "until": 3600,
-    "replications": 20,
-    "seed": 42,
-    "measures": [
+    model=LowLevelModel(model, sim_id="Shop"),
+    warmup=WARMUP,
+    until=3600,
+    replications=20,
+    seed=42,
+    measures=[
         "tasks.pack_order.wait_mean",
         "resources.packers.utilization_avg",
         "resources.packers.queue_length_avg",
     ],
     # --8<-- [end:model]
-    "variants": {
+    # --8<-- [start:extremes]
+    # One packer cannot keep up, and ten are mostly idle
+    variants={
         "three": {},
         "one": {"Shop.resources.packers.current_cap": 1},
         "ten": {"Shop.resources.packers.current_cap": 10},
+        # --8<-- [end:extremes]
+        # --8<-- [start:sensitivity]
+        # Four packers, at a rate 6% above the estimate
         "four-busier": {
             "Shop.resources.packers.current_cap": 4,
             "Shop.arrival.orders.rate": 1.9,
         },
+        # --8<-- [end:sensitivity]
     },
-    "checks": [
-        {
-            "measure": "resources.packers.utilization_avg",
-            "variant": "one",
-            "min": 99.9,
-        },
-        {"measure": "tasks.pack_order.wait_mean", "variant": "ten", "max": 0.01},
-        {
-            "measure": "tasks.pack_order.wait_mean",
-            "variant": "four-busier",
-            "max": 0.5,
-        },
+    # --8<-- [start:extreme-checks]
+    checks=[
+        # One packer is busy all the time: the lower end of the interval is 99.9% or more
+        Check(
+            measure="resources.packers.utilization_avg",
+            variant="one",
+            min=99.9,
+        ),
+        # With ten packers almost no order waits
+        Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
+        # --8<-- [end:extreme-checks]
+        # --8<-- [start:sensitivity-check]
+        # Four packers keep the mean wait under half a second at the higher rate
+        Check(
+            measure="tasks.pack_order.wait_mean",
+            variant="four-busier",
+            max=0.5,
+        ),
+        # --8<-- [end:sensitivity-check]
     ],
+    # --8<-- [start:observed]
     # Illustrative values for the real shop, which has three packers;
     # a real check reads the shop's own records
-    "observed": {
-        "file": str(HERE / "checking_a_model_observed.csv"),
-        "variant": "three",
-    },
-    "output": "results/checking-a-model",
-}
+    observed=Observed(
+        file=str(HERE / "checking_a_model_observed.csv"),
+        variant="three",
+    ),
+    # --8<-- [end:observed]
+    output="results/checking-a-model",
+)
 
 
 def experiment(output=None):

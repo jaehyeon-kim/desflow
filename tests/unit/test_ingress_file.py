@@ -43,11 +43,18 @@ async def test_an_edit_that_keeps_the_modification_time_and_size_is_applied(
     path.write_text("Shop.arrival.orders.rate: 1.0\n", encoding="utf-8")
     changes: queue.Queue = queue.Queue()
     task = asyncio.create_task(FileIngress(path, poll=0.05).run(changes))
-    await asyncio.sleep(0.3)
+
+    async def until(count):
+        for _ in range(500):
+            if changes.qsize() >= count:
+                return
+            await asyncio.sleep(0.01)
+
+    await until(1)
     first = path.stat().st_mtime_ns
     path.write_text("Shop.arrival.orders.rate: 2.0\n", encoding="utf-8")
     os.utime(path, ns=(first, first))
-    await asyncio.sleep(0.5)
+    await until(2)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     values = [changes.get_nowait()[1] for _ in range(changes.qsize())]

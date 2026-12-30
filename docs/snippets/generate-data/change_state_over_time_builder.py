@@ -4,13 +4,13 @@ The builder version of `change_state_over_time.yaml`: one task for each state, w
 dwell time as `service_time` and the next state in `next`.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/change_state_over_time_builder.py
+Run it with: python change_state_over_time_builder.py
 """
 
 import logging
 from datetime import datetime, timezone
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, SimulationContext
 from desflow.values import Template
 
 UNTIL = 7200
@@ -42,7 +42,7 @@ def build() -> SimulationContext:
     @app.task(
         name="running",
         service_time=300,
-        next={"weights": {"running": 85, "slow": 15}},
+        next=Next(weights={"running": 85, "slow": 15}),
     )
     def running_task(task_id):
         """The station is running."""
@@ -51,7 +51,7 @@ def build() -> SimulationContext:
     @app.task(
         name="slow",
         service_time=120,
-        next={"weights": {"running": 55, "slow": 25, "stopped": 20}},
+        next=Next(weights={"running": 55, "slow": 25, "stopped": 20}),
     )
     def slow_task(task_id):
         """The station is slow."""

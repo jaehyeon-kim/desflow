@@ -1,6 +1,7 @@
 """ST-E06: An end time written as text.
 
-Builder form of `model.yaml`.
+Builder form of `model.yaml`. Both take the time as a number; the Low-level form takes
+the text.
 """
 
 from desflow import SimulationContext

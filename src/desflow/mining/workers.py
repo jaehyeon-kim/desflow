@@ -1,4 +1,4 @@
-"""Finds how fast each worker of a pool is, and whether the workers of a pool differ.
+"""Finds how fast each worker of a pool is, what each can do, and whether they differ.
 
 The logarithm of a service time is a term of the activity minus the logarithm of the
 worker's speed, so both are found together by least squares. A worker who does the long
@@ -23,6 +23,10 @@ _DIFFERS = 2.0
 _SMALLEST = 0.01
 # The standard error of a speed from fewer services than this is not trusted
 _FEWEST = 20
+# A worker can do an activity after this many of them
+_SKILLED = 5
+# With fewer, the worker cannot do it only when so few would be this rare by chance
+_BY_CHANCE = 0.001
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,8 @@ class Worker:
             measured on enough services.
         count: On how many services the speed was measured.
         hours: The hours of the week in which the worker works.
+        skills: The activities of the pool that the worker does, or none when every
+            worker of the pool does the same ones.
     """
 
     name: str
@@ -45,6 +51,7 @@ class Worker:
     error: Optional[float]
     count: int
     hours: FrozenSet[int]
+    skills: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -66,6 +73,18 @@ class Workers:
             each.member: each.speed for group in self.pools.values() for each in group
         }
 
+    def needs_skill(self, pool: str, activity: str) -> bool:
+        """Whether the task of an activity asks for a worker who can do it.
+
+        Args:
+            pool: The name of its pool.
+            activity: The activity, as in the log.
+
+        Returns:
+            bool: True when a worker of the pool has the activity as a skill.
+        """
+        return any(activity in each.skills for each in self.pools.get(pool, ()))
+
 
 def find_workers(
     log: EventLog,
@@ -76,7 +95,7 @@ def find_workers(
     fixed: Optional[Mapping[str, str]] = None,
 ) -> Workers:
     """
-    Finds the pools whose workers differ in their speed or in their hours.
+    Finds the pools whose workers differ in their speed, their hours or their activities.
 
     Args:
         log: The log, with start times.
@@ -101,6 +120,7 @@ def find_workers(
         if each.resource in pools.pools[of].members:
             times[of][each.name, each.resource].append(seconds)
     found: Dict[str, List[Tuple[str, float, Optional[float], int]]] = {}
+    can: Dict[str, Dict[str, Tuple[str, ...]]] = {}
     kept = {}
     for name, pool in pools.pools.items():
         why = _why_not(pool) or (fixed or {}).get(name)
@@ -109,8 +129,15 @@ def find_workers(
             continue
         speeds = _speeds(pool.members, times[name], step)
         same_hours = len({pool.hours[each] for each in pool.members}) == 1
-        if same_hours and all(speed == 1 for speed, _, _ in speeds.values()):
-            kept[name] = "its workers have the same speed and the same hours"
+        can[name] = _skills(log, pools, name)
+        if (
+            same_hours
+            and not can[name]
+            and all(speed == 1 for speed, _, _ in speeds.values())
+        ):
+            kept[name] = (
+                "its workers have the same speed, the same hours and the same activities"
+            )
             continue
         # The place in this order must not show the place in the alphabet
         order = sorted(pool.members, key=lambda each: (-done[each], each))
@@ -131,6 +158,7 @@ def find_workers(
                     error,
                     count,
                     pools.pools[name].hours[member],
+                    can[name].get(member, ()),
                 )
                 for member, speed, error, count in group
             )
@@ -148,6 +176,38 @@ def _why_not(pool: Pool) -> str:
     if any(units > 1 for units in pool.units.values()):
         return "a worker of it does several activities at once"
     return ""
+
+
+def _skills(log: EventLog, pools: Pools, name: str) -> Dict[str, Tuple[str, ...]]:
+    """The activities that each member of a pool can do, or nothing when they all do
+    the same ones."""
+    members = pools.pools[name].members
+    done: Dict[str, Counter[str]] = {each: Counter() for each in members}
+    for each in log.activities:
+        if each.resource in done and pools.of.get(each.name) == name:
+            done[each.resource][each.name] += 1
+    together = sum(done.values(), Counter())
+    can = {
+        member: tuple(
+            sorted(
+                each
+                for each, count in together.items()
+                if counts[each] >= _SKILLED
+                or _chance(counts[each], counts.total() * count / together.total())
+                >= _BY_CHANCE
+            )
+        )
+        for member, counts in done.items()
+    }
+    return {} if len(set(can.values())) == 1 else can
+
+
+def _chance(count: int, expected: float) -> float:
+    """The probability of at most `count` where a worker like the rest of the pool does
+    `expected`: a sum of Poisson probabilities."""
+    return math.exp(-expected) * sum(
+        expected**k / math.factorial(k) for k in range(count + 1)
+    )
 
 
 def _speeds(

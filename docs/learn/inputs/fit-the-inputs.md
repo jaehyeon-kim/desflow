@@ -1,48 +1,19 @@
 # Fitting the Inputs
 
-[Choosing Inputs](choosing-inputs.md) compared four candidates for the packing time by hand and chose the 40 times measured at the bench. desflow can fit every distribution family to those times and say which fits best. A fit is worth making for two reasons. The 40 times can only repeat themselves, while a fitted distribution also draws longer times than any of the 40, in the tail where long waits come from. A fitted distribution's parameters are also registry paths, so a running model can change them, which a list of 40 times cannot do. This page asks: **which supported distribution fits the 40 packing times, and does the choice change the busy hour's answer?**
+The packing times of [Choosing Inputs](choosing-inputs.md) are a list of 40 numbers. A list can only repeat itself: the longest time in it is 2.7 seconds, so the model never sees an order that takes 3. A **fitted** distribution is a smooth curve through the same data, so it can also draw the times in between and a little beyond. This page finds the curves that fit the 40 times, and measures whether the choice changes the answer.
 
-- **Decision:** which fitted distribution the busy hour uses for packing.
-- **Measures:** how well each distribution fits the times, and the busy hour's mean wait with the two best fits and with the 40 times.
-- **Runs:** 40 replications of the busy hour with 3 packers for each distribution, with seeds spawned from 42, each after a 2-minute warm-up.
-- **Assumptions:** orders arrive at random at 1.8 a second, and the 40 times stand for every packer.
-
-## What You Will Learn
-
-This page shows how to:
-
-- fit every distribution family to measured times with `desflow fit`;
-- read the AIC and the KS test of each fit, and look at the fit in a plot;
-- check whether the choice of fit changes the answer.
-
-## What You Add
-
-This page runs `desflow fit`, or `fit_column` in Python, on the 40 packing times. It then uses the fitted settings in the busy hour of [Choosing Inputs](choosing-inputs.md), in place of the times themselves. Fitting needs the `fit` extra, which adds scipy and matplotlib:
-
-```bash
-# desflow command, with uv
-uv tool install "desflow[fit]"
-
-# A Python file, with uv outside a project
-uv run --with "desflow[fit]" python fit_the_inputs.py
-
-# In a uv project
-uv add "desflow[fit]"
-
-# With pip
-pip install "desflow[fit]"
-```
+desflow tries every distribution it knows and shows how well each fits. It needs the `fit` extra: `uv tool install "desflow[fit]"` or `pip install "desflow[fit]"`. A Python file needs it too, for example with `uv run --no-project --with "desflow[fit]" fit_the_inputs.py`.
 
 ---
 
 ## Fit the Packing Times
 
-Save the files from [Full Files](#full-files) in one folder, with `packing.yaml`, `packing_gamma.yaml` and `packing_times.yaml` in a `fitted` folder inside it, and run the commands there. The two fit commands on this page write `packing.yaml` and `packing_gamma.yaml` again. Fit the times, which are in seconds and cannot be below 0:
+Save the files from [Full Files](#full-files) in one folder, with the three files of the `fitted` folder in a folder of that name. The 40 times are in `packing_times.csv`. A time cannot be below 0, and `--lower 0` says so:
 
 === "YAML"
 
     ```bash
-    # Fit the packing times, write the best fit and plot every candidate
+    # Fit the packing times, write the best fit and plot it
     desflow fit packing_times.csv --column packing_seconds --lower 0 --out fitted/packing.yaml --plot fit.png
     ```
 
@@ -64,7 +35,7 @@ Save the files from [Full Files](#full-files) in one folder, with `packing.yaml`
     print(result.text())  # every candidate, its status and diagnostics
     ```
 
-desflow fits each family by maximum likelihood: it chooses the parameters under which the measured values are most probable. It then checks each fit and prints one row per family:
+desflow prints one row for each distribution:
 
 <!-- records: fit-table -->
 ```text
@@ -83,30 +54,32 @@ empirical         fitted                                           values: 40 nu
 * best: triangular
 ```
 
-Lower AIC is better, and a small KS p-value is a reason to reject a family. [A Simulation Study](../concepts/a-simulation-study.md#aic-and-the-ks-test) explains both scores. The `KS stat` column is the KS statistic, and the next column is its p-value. desflow reports the p-value but does not reject a family on it. Each family's outcome is:
+Look at two columns:
 
-- `triangular` has the lowest AIC, 56.68, and is marked best. `gamma` is 0.11 behind it.
-- `uniform` stays `fitted` with a p-value of 0.029. That is below 0.05, which is a reason not to use it.
-- `normal` fitted, but it can draw values below 0. desflow does not choose it while another family that stays within the bounds fits.
-- `exponential` was rejected: its standard deviation equals its mean, 1.5 seconds, more than three times the data's 0.4832.
-- `constant` was skipped, because the times are not all equal.
-- `empirical`, the 40 times themselves, is always offered.
+- **`AIC`** compares the fits with each other. Lower is better. A difference of less than about 2 is too small to choose by.
+- **`KS p`** warns of a bad fit. Below 0.05 the curve does not look like the data, as with `uniform` here. A high value does not prove a good fit: it comes out too high, because the curve was fitted to the same data.
+
+`triangular` has the lowest AIC, 56.68, so desflow marks it as the best. `gamma` is only 0.11 behind, so on this evidence the two fit equally well. `exponential` is out, because its times would vary three times as much as the measured ones.
+
+[AIC and the KS Test](../../cli/fit.md#aic-and-the-ks-test) explains both scores.
+
+**A fit treats each time as independent of the one before.** Real times can depend on each other, for example several large orders in a row. The model then makes shorter queues than the shop has. Keep the times in the order in which you measured them, because `desflow fit` [warns](../../build-a-model/build-from-your-data/fit-a-distribution.md#quality-of-the-fit) when they rise or fall along the file, or when neighbours are alike.
 
 ---
 
 ## Look at the Fit
 
-`--plot`, or `result.plot("fit.png")`, draws the data against 10,000 values drawn from the best fit through desflow's `Sampler`, as a run draws them:
+Numbers can hide a bad fit, so look at it too. `--plot` draws the data beside values from the best curve:
 
 ![On the left, the histogram of the 40 packing times over the histogram of 10,000 values drawn from the fitted triangular between 0.55 and 2.84 seconds with its mode at 1.2. On the right, a Q-Q plot whose points lie close to the diagonal from 0.7 to 2.7 seconds](../../assets/charts/fit-the-inputs.png)
 
-On the left, the data and the generated values cover the same range. On the right, each sorted packing time is plotted against the generated value at the same quantile. Points on the diagonal mean the two agree. Forty values cannot show much more than that.
+On the left, the two shapes cover the same range. On the right, each point compares a measured time with the curve's own, and points near the diagonal line mean that they agree.
 
 ---
 
-## Load the Settings
+## Use the Fit in the Model
 
-The fitted settings go where the 40 times were:
+`--out` wrote the settings to a file, and the model reads that file in place of the list:
 
 === "YAML"
 
@@ -135,7 +108,7 @@ The fitted settings go where the 40 times were:
 
     ```python title="docs/snippets/tutorials/fit_the_inputs.py:service"
     # The best fit's settings: dist="triangular", low, mode and high
-    .add_service("packing", **packing)
+    .add_service("packing", packing)
     ```
 
 === "Low-level"
@@ -145,20 +118,32 @@ The fitted settings go where the 40 times were:
         sim_id="Shop",
         arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
         # The best fit's settings: dist="triangular", low, mode and high
-        service={"packing": DistributionConfig(**packing)},
+        service={"packing": packing},
         resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
     )
     ```
 
-`result.settings()` returns the best candidate's settings, the same numbers as the file, so a script and a blueprint that use the same fit draw the same values. `result.settings("gamma")` returns the gamma's.
-
 ---
 
-## Does the Choice Matter?
+## Try Both Close Fits
 
-Run the busy hour 40 times with each distribution, each time with a different seed. These runs are **[replications](../concepts/output-analysis.md#replications)**. The mean wait differs from one replication to the next. The 95% [half-width](../concepts/output-analysis.md#interval-and-half-width) below says how far the mean of the 40 replications can be from the true mean wait. Each replication also leaves out its first 2 minutes, a **[warm-up](../concepts/output-analysis.md#one-run-starts-empty)**, because the shop starts empty and its first orders wait less than later ones. [Trusting Results](../studies/trusting-results.md) shows how to choose both numbers.
+The scores cannot choose between `triangular` and `gamma`. The model can: run the busy hour with each and see whether the answer changes. First write the gamma's settings too:
 
-Each tab prints the mean wait and half-width of the three rows below, in the order of the table. In YAML, the three files in `fitted/` come from Full Files, and `fitted/packing_times.yaml` holds the 40 times as they are:
+```bash
+desflow fit packing_times.csv --column packing_seconds --lower 0 --candidates gamma --out fitted/packing_gamma.yaml
+```
+
+```yaml title="docs/snippets/yaml/fitted/packing_gamma.yaml"
+# Fitted by desflow fit from packing_times.csv, column packing_seconds: gamma, from 40
+# values in s, written in seconds.
+dist: gamma
+
+shape: 9.55777
+
+scale: 0.15694
+```
+
+Then run the hour 40 times with each, and with the 40 measured times for comparison. In Python, `result.settings("gamma")` gives the same settings:
 
 === "YAML"
 
@@ -211,50 +196,27 @@ Each tab prints the mean wait and half-width of the three rows below, in the ord
     empirical: mean wait 2.10 ± 0.10 s
     ```
 
-The table gives each distribution's mean packing time, and the [mean wait over the 40 replications](../concepts/output-analysis.md#busy-hour-figures) with its half-width:
-
-| Packing time | Mean packing time (s) | Mean wait over 40 replications (s) |
+| Packing time | Average packing time | Mean wait over 40 runs |
 |---|---|---|
-| triangular, the lowest AIC | 1.53 | 2.58 ± 0.13 |
-| gamma | 1.50 | 2.11 ± 0.10 |
-| the 40 times | 1.50 | 2.10 ± 0.10 |
+| triangular, the lowest AIC | 1.53 s | 2.58 ± 0.13 s |
+| gamma | 1.50 s | 2.11 ± 0.10 s |
+| the 40 measured times | 1.50 s | 2.10 ± 0.10 s |
+
+The number after ± says how far chance alone could move the mean, as [Trusting Results](../studies/trusting-results.md) explains. Each run leaves out its first 2 minutes, when the shop is still empty.
+
+**Use the gamma.** It fits as well as the triangular and gives the same wait as the measured times. The triangular gives a wait that is almost a quarter longer.
+
+The two curves fit equally well, but their averages differ. The triangular's is 1.53 seconds and not 1.50, only 2% more. But the packers are busy 90% of the time, so they have 10% to spare, and 2% more work takes away about a fifth of it. When a resource is this busy, a small error in the average becomes a large error in the wait.
 
 ---
 
-## What You Get and Why
-
-Which supported distribution fits the 40 packing times? The `triangular` has the lowest AIC, but the `gamma` fits almost as well, 0.11 behind. By the guideline in [AIC and the KS Test](../concepts/a-simulation-study.md#aic-and-the-ks-test), a difference this small does not tell two fits apart. The choice does change the answer. Over 40 replications after a 2-minute warm-up, with seeds spawned from 42, the triangular gives a mean wait of **2.58 ± 0.13 seconds**, and the gamma **2.11 ± 0.10**, which agrees with the 2.10 ± 0.10 of the 40 times. The gamma fits almost as well and gives the same answer as the measured times, so it is the better choice for this question.
-
-The first file the page loads holds the triangular only because `desflow fit` writes the candidate with the lowest AIC. An AIC difference this small does not make it the better fit. `--candidates gamma` fits only the gamma (spaces around a name are ignored, and an unknown name is refused with the name quoted), and `PACKING_FIT` makes the blueprint include its file:
-
-```bash
-# Fit only the gamma
-desflow fit packing_times.csv --column packing_seconds --lower 0 --candidates gamma --out fitted/packing_gamma.yaml
-# 40 runs with the gamma packing times
-PACKING_FIT=fitted/packing_gamma.yaml desflow run fit_the_inputs.yaml --replications 40 --measure tasks.pack_order.wait_mean
-```
-
-The file it writes:
-
-```yaml title="docs/snippets/yaml/fitted/packing_gamma.yaml"
-# Fitted by desflow fit from packing_times.csv, column packing_seconds: gamma, from 40
-# values in s, written in seconds.
-dist: gamma
-
-shape: 9.55777
-
-scale: 0.15694
-```
-
-In Python, `result.settings("gamma")` gives the same settings, as the Builder and Low-level scripts in [Full Files](#full-files) show.
-
-The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the data's 1.50. The gamma keeps the data's mean exactly: shape × scale = 9.558 × 0.157 = 1.50. With the packers busy 90% of the time, 2% more packing raises utilisation to about 0.92, and the packers' spare time falls from 10% to about 8%, a fifth less. The wait depends on the spare time, as [Waits Near Full Use](../concepts/queueing-basics.md#waits-near-full-use) shows, so it grows far more than 2%: 2.58 seconds against 2.11. [Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) lists the choice of a family by habit, and [Input Fitting](../../user-guide/model-parts/input-fitting.md) describes every option and outcome.
-
 ## Key Takeaways
 
-- The family with the lowest AIC is not always the best choice: a small difference in AIC does not tell two fits apart.
-- A fit that changes the mean, even by 2%, can change the waits much more when the resource is busy.
-- Run the question with each close fit, and choose the one whose answer agrees with the data.
+- `desflow fit` tries every distribution on your measured times. Do not take the first one without looking: a small difference in AIC means nothing.
+- Check the average of the fit against the average of the data, above all when the resource is busy.
+- When two fits are close, run your question with both.
+
+[A Simulation Study](../concepts/a-simulation-study.md#conceptual-model-and-data) shows where this step belongs in a whole study. To fit a column of your own, follow [Fit a Distribution](../../build-a-model/build-from-your-data/fit-a-distribution.md), and for every option read [desflow fit](../../cli/fit.md).
 
 ---
 
@@ -269,7 +231,7 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
         # data. Fit, then run it:
         #   desflow fit packing_times.csv --column packing_seconds --lower 0 \
         #     --out fitted/packing.yaml
-        #   desflow run fit_the_inputs.yaml
+        #   desflow run fit_the_inputs.yaml --stdout
         # 40 replications: desflow run fit_the_inputs.yaml --replications 40 --measure \
         #   tasks.pack_order.wait_mean
         # The gamma fit instead: write fitted/packing_gamma.yaml with --candidates gamma, then
@@ -389,7 +351,7 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
 
         import logging
 
-        from desflow import SimulationContext, fit_column, replicate
+        from desflow import DistributionConfig, SimulationContext, fit_column, replicate
         from measuring_a_run import MEASURED
 
         # The imported model logs at INFO; replications log only their warnings
@@ -407,13 +369,13 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
         def shop(packing=None) -> SimulationContext:
             """The busy hour; `packing` is a fit's settings, or None for the 40 times."""
             if packing is None:
-                packing = {"dist": "empirical", "values": MEASURED}
+                packing = DistributionConfig("empirical", values=MEASURED)
             app = (
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup="2 min")
                 .add_resource("packers", current_cap=3, max_cap=10)
                 .add_arrival("orders", dist="exponential", rate=1.8)
                 # The best fit's settings: dist="triangular", low, mode and high
-                .add_service("packing", **packing)
+                .add_service("packing", packing)
                 .with_stats("typical")
             )
 
@@ -435,8 +397,8 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
         def mean_waits(result) -> dict:
             """The mean wait over 40 replications, with each packing distribution."""
             choices = {
-                "triangular": result.settings(),
-                "gamma": result.settings("gamma"),
+                "triangular": DistributionConfig(**result.settings()),
+                "gamma": DistributionConfig(**result.settings("gamma")),
                 "empirical": None,
             }
             return {
@@ -483,7 +445,7 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
         app = (
             SimulationContext(sim_id="Shop", factor=0, random_seed=42)
             .add_resource("packers", current_cap=3, max_cap=10)
-            .add_arrival("orders", dist="exponential", rate=1.8)
+            .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
             .add_service("packing", dist="empirical", values=MEASURED)
             # Counts, time averages, and the mean and maximum wait and service, every 10 s
             .with_stats("typical")
@@ -494,15 +456,6 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
         @app.task(service_id="packing", resource_id="packers")
         def pack_order(task_id: int):
             return {"event_type": "order_packed"}
-
-
-        @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
 
 
         if __name__ == "__main__":
@@ -557,7 +510,7 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
                 sim_id="Shop",
                 arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
                 # The best fit's settings: dist="triangular", low, mode and high
-                service={"packing": DistributionConfig(**packing)},
+                service={"packing": packing},
                 resources={"packers": CapacityConfig(current_cap=3, max_cap=10)},
             )
 
@@ -572,9 +525,9 @@ The triangular's mean is (0.546 + 1.2 + 2.838) ÷ 3 = 1.53 seconds, 2% above the
         def mean_waits(result) -> dict:
             """The mean wait over 40 replications, with each packing distribution."""
             choices = {
-                "triangular": result.settings(),
-                "gamma": result.settings("gamma"),
-                "empirical": {"dist": "empirical", "values": MEASURED},
+                "triangular": DistributionConfig(**result.settings()),
+                "gamma": DistributionConfig(**result.settings("gamma")),
+                "empirical": DistributionConfig("empirical", values=MEASURED),
             }
             return {
                 name: replicate(

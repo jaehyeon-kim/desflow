@@ -14,7 +14,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -24,11 +24,21 @@ from desflow.core.statistics import LEFT_OUT_AT_ZERO, published_value
 from desflow.analysis.spec import ExperimentSpec
 from desflow.utils import time_to_seconds
 
+if TYPE_CHECKING:
+    from desflow.analysis.search import SearchResult
+
 EXPERIMENT_FILE = "experiment.json"
+TRIALS_FILE = "trials.csv"
+# What an experiment that ended with an error had
+PARTIAL_RESULTS_FILE = "results.partial.csv"
+PARTIAL_TRIALS_FILE = "trials.partial.csv"
+BEST_FILE = "best.yaml"
 RESULTS_FILE = "results.csv"
 SUMMARY_FILE = "summary.csv"
 COMPARISONS_FILE = "comparisons.csv"
 CHECKS_FILE = "checks.csv"
+EFFECTS_FILE = "effects.csv"
+UNCERTAINTY_FILE = "uncertainty.csv"
 REPORT_FILE = "report.md"
 
 # The unit and the population of each statistic, read from its name. A wait is
@@ -52,6 +62,19 @@ _UNITS = {
     "counts": "count",
     "amount": "amount",
 }
+
+
+def is_duration(measure: str) -> bool:
+    """Returns whether a statistic has no value in a run where nothing started, such as a
+    mean wait.
+
+    Args:
+        measure: The statistic's name without the sim id.
+
+    Returns:
+        bool: True for the waits and the services of a task.
+    """
+    return _DURATION.search(measure) is not None
 
 
 def unit_of(measure: str) -> str:
@@ -123,6 +146,9 @@ class Design:
             sweep.
         overrides (Dict[str, Any]): Every registry path the design sets.
         seeds (List[int]): The seed of each replication.
+        runs (List[RunResult]): What each replication measured.
+        inputs (List[Dict[str, float]]): The uncertain inputs each replication drew;
+            empty without `inputs_range`.
     """
 
     name: str
@@ -131,6 +157,7 @@ class Design:
     overrides: Dict[str, Any]
     seeds: List[int]
     runs: List[RunResult] = field(default_factory=list, repr=False)
+    inputs: List[Dict[str, float]] = field(default_factory=list, repr=False)
 
 
 def designs(spec: ExperimentSpec) -> List[Design]:
@@ -159,8 +186,10 @@ def designs(spec: ExperimentSpec) -> List[Design]:
                 [variant, *(f"{path}={value}" for path, value in point.items())]
             )
             found.append(Design(name, variant, point, {**settings, **point}, []))
+    # A longer list of seeds starts with the shorter one, so a precision only adds runs
+    count = spec.precision.max_replications if spec.precision else spec.replications
     if spec.pairing == "common":
-        seeds = spawn_seeds(spec.seed, spec.replications)
+        seeds = spawn_seeds(spec.seed, count)
         for design in found:
             design.seeds = list(seeds)
     else:
@@ -168,7 +197,7 @@ def designs(spec: ExperimentSpec) -> List[Design]:
         for design, child in zip(found, children):
             design.seeds = [
                 int(grandchild.generate_state(1)[0])
-                for grandchild in child.spawn(spec.replications)
+                for grandchild in child.spawn(count)
             ]
     return found
 
@@ -208,7 +237,10 @@ def _count(run: RunResult, name: str, seen: Set[str]) -> int:
 
 
 def result_rows(
-    all_designs: Sequence[Design], measures: Sequence[str], counts: Sequence[str]
+    all_designs: Sequence[Design],
+    measures: Sequence[str],
+    counts: Sequence[str],
+    partial: bool = False,
 ) -> List[Dict[str, Any]]:
     """Returns one row per design, replication and statistic, measures then counts.
 
@@ -216,17 +248,34 @@ def result_rows(
         all_designs: The designs, with their runs.
         measures: The experiment's measures.
         counts: The counts to add, from `count_names`.
+        partial: True to leave out a value that a run does not have, in place of an
+            error.
 
     Returns:
         List[Dict[str, Any]]: The rows of `results.csv`.
+
+    Raises:
+        ValueError: If a measure has no value in one of the runs.
     """
     rows = []
     seen = {name for design in all_designs for r in design.runs for name in r.readings}
     for design in all_designs:
-        values = {m: values_of(design.runs, m, seen) for m in measures}
+        values: Dict[str, List[Any]] = {}
+        for m in measures:
+            if not partial:
+                values[m] = values_of(design.runs, m, seen)
+                continue
+            values[m] = []
+            for run in design.runs:
+                try:
+                    values[m] += values_of([run], m, seen)
+                except ValueError:
+                    values[m].append(None)
         values.update({c: [_count(r, c, seen) for r in design.runs] for c in counts})
         for name, series in values.items():
             for i, (seed, value) in enumerate(zip(design.seeds, series), start=1):
+                if value is None:
+                    continue
                 rows.append(
                     {
                         "design": design.name,
@@ -244,12 +293,21 @@ def result_rows(
     return rows
 
 
-def _series(rows: Sequence[Dict[str, Any]], design: str, name: str) -> List[float]:
-    return [
-        float(r["value"])
-        for r in rows
-        if r["design"] == design and r["statistic"] == name
-    ]
+def series_of(rows: Sequence[Dict[str, Any]]) -> Dict[Tuple[str, str], List[float]]:
+    """Returns the values of each statistic of each design, read from the rows once.
+
+    Args:
+        rows: The rows from `result_rows`.
+
+    Returns:
+        Dict[Tuple[str, str], List[float]]: For a design's name and a statistic's name,
+            the values in the order of the replications.
+    """
+    found: Dict[Tuple[str, str], List[float]] = {}
+    for row in rows:
+        key = (row["design"], row["statistic"])
+        found.setdefault(key, []).append(float(row["value"]))
+    return found
 
 
 def summary_rows(
@@ -270,9 +328,10 @@ def summary_rows(
         List[Dict[str, Any]]: The rows of `summary.csv`.
     """
     found = []
+    values = series_of(rows)
     for design in all_designs:
         for name in names:
-            result = interval(_series(rows, design.name, name), level)
+            result = interval(values[design.name, name], level)
             found.append(
                 {
                     "design": design.name,
@@ -313,6 +372,7 @@ def comparison_rows(
         List[Dict[str, Any]]: The rows of `comparisons.csv`.
     """
     found = []
+    values = series_of(rows)
     by_key = {(d.variant, tuple(d.point.items())): d for d in all_designs}
     for entry in spec.compare:
         for (variant, point), design in by_key.items():
@@ -324,8 +384,8 @@ def comparison_rows(
                 itertools.chain.from_iterable(r.streams for r in baseline.runs)
             )
             for measure in spec.measures:
-                before = _series(rows, baseline.name, measure)
-                after = _series(rows, design.name, measure)
+                before = values[baseline.name, measure]
+                after = values[design.name, measure]
                 result = interval([a - b for a, b in zip(after, before)], spec.level)
                 found.append(
                     {
@@ -395,12 +455,15 @@ def check_rows(
     return found
 
 
-def read_observed(spec: ExperimentSpec, folder: Path) -> List[Dict[str, Any]]:
+def read_observed(
+    spec: ExperimentSpec, folder: Path, start: float = 0.0
+) -> List[Dict[str, Any]]:
     """Reads the observed CSV and checks each row against the measure it names.
 
     Args:
         spec: The experiment's settings, which name the file.
         folder: The folder a relative path is read from.
+        start: Where the model's clock starts, in seconds.
 
     Returns:
         List[Dict[str, Any]]: The observed rows, checked.
@@ -427,7 +490,8 @@ def read_observed(spec: ExperimentSpec, folder: Path) -> List[Dict[str, Any]]:
         raise ValueError(
             f"{path} has no rows; add the observed values, or remove observed"
         )
-    horizon = spec.until - (spec.warmup or 0.0)
+    horizon = spec.until - start - (spec.warmup or 0.0)
+    begins = f" minus the clock's start at {start:g} s" if start else ""
     found = []
     for number, row in enumerate(rows, start=2):
         where = f"{path}:{number}"
@@ -459,7 +523,7 @@ def read_observed(spec: ExperimentSpec, folder: Path) -> List[Dict[str, Any]]:
         if not math.isclose(seconds, horizon):
             raise ValueError(
                 f"{where}: the observed horizon is {seconds:g} s, but the experiment "
-                f"measures {horizon:g} s (until minus warmup, for a run that ends at "
+                f"measures {horizon:g} s (until minus warmup{begins}, for a run that ends at "
                 f"until); give the observed horizon of the same period"
             )
         found.append(
@@ -594,8 +658,8 @@ def columns(spec_sweep: Sequence[str], kind: str) -> List[str]:
 
     Args:
         spec_sweep: The registry paths the experiment sweeps.
-        kind: The file's name: `results.csv`, `summary.csv`, `comparisons.csv` or
-            `checks.csv`.
+        kind: The file's name: `results.csv`, `summary.csv`, `comparisons.csv`,
+            `checks.csv`, `effects.csv` or `uncertainty.csv`.
 
     Returns:
         List[str]: The columns, in order.
@@ -612,6 +676,10 @@ def columns(spec_sweep: Sequence[str], kind: str) -> List[str]:
         + ["streams_variant_only"],
         CHECKS_FILE: ["design", "variant", *sweep, "measure", "on", "bound"]
         + ["limit", "value", "passed"],
+        EFFECTS_FILE: ["variant", "measure", "path", "with", "first", "second", "n"]
+        + ["effect", "half_width", "low", "high", "level"],
+        UNCERTAINTY_FILE: ["design", "measure", "low", "high", "input"]
+        + ["rank_correlation", "beyond_chance"],
     }[kind]
 
 
@@ -630,6 +698,13 @@ class ExperimentResult:
         checks (List[Dict]): One row per check, design and bound.
         observed (List[Dict]): Each observed value beside its simulated interval.
         report (str): The Markdown report.
+        search (Optional[SearchResult]): What the search found, for an experiment with
+            one.
+        effects (List[Dict]): One row per effect of a sweep of two values each.
+        uncertainty (List[Dict]): One row per design, measure and uncertain input.
+        precision (Optional[Dict]): Where the replications of an experiment with a
+            `precision` ended: `relative`, `max_replications`, `replications`, `reached`,
+            and `missed`, a row for each measure of a design that is not precise enough.
     """
 
     spec: ExperimentSpec
@@ -641,6 +716,10 @@ class ExperimentResult:
     checks: List[Dict[str, Any]]
     observed: List[Dict[str, Any]]
     report: str
+    search: Optional["SearchResult"] = None
+    effects: List[Dict[str, Any]] = field(default_factory=list)
+    uncertainty: List[Dict[str, Any]] = field(default_factory=list)
+    precision: Optional[Dict[str, Any]] = None
 
     @property
     def failed(self) -> List[Dict[str, Any]]:

@@ -22,8 +22,8 @@ def add(pages: Pages) -> None:
         if pages.signed_in():
             return RedirectResponse(target)
 
-        def sign_in() -> None:
-            if pages.sign_in(user.value, password.value):
+        async def sign_in() -> None:
+            if await pages.sign_in(user.value, password.value):
                 ui.navigate.to(target)
             else:
                 wrong.visible = True

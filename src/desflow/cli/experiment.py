@@ -6,7 +6,7 @@ from typing import Annotated, Optional
 
 import typer
 
-from desflow.cli._common import hold_warning, refuse, setup_logging
+from desflow.cli._common import WORKER_ENDED, fail, hold_warning, refuse, setup_logging
 
 
 # The examples --help prints after the options, as odctl's help does
@@ -50,8 +50,11 @@ def _experiment(
 ) -> None:
     """Run the experiment in FILE and write its artifacts and report.
 
-    Exits 1 if a check fails.
+    Exits 1 if a check fails, or no setting of a search keeps its limits.
     """
+    from concurrent.futures import BrokenExecutor
+
+    from desflow.analysis.precision import precision_text
     from desflow.analysis.runner import run_experiment
     from desflow.blueprint.loader import BlueprintError
 
@@ -61,7 +64,22 @@ def _experiment(
         result = run_experiment(file, raise_on_failure=False, output=output)
     except (BlueprintError, ValueError) as exc:
         refuse(str(exc))
+    except BrokenExecutor:
+        fail(f"{WORKER_ENDED}; set fewer workers in the experiment")
     typer.echo(f"Wrote the artifacts and report.md to {result.output}")
+    if result.search is not None:
+        best = result.search.best
+        typer.echo(
+            f"Tried {len(result.search.trials)} settings. "
+            + (
+                "The best: "
+                + ", ".join(f"{path}={value:g}" for path, value in best.items())
+                if best
+                else "None of them kept the limits; the closest:"
+            )
+        )
+    if result.precision is not None:
+        typer.echo(precision_text(result.precision))
     for row in result.checks:
         state = "passed" if row["passed"] else "FAILED"
         typer.echo(

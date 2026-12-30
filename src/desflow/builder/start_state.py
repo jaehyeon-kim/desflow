@@ -134,7 +134,9 @@ def parse_entities(entities: Any) -> List[OpenEntity]:
         if key in seen:
             raise ValueError(f"{where} is given twice")
         seen.add(key)
-        attributes = spec.get("attributes") or {}
+        attributes = spec.get("attributes")
+        if attributes is None:
+            attributes = {}
         if not isinstance(attributes, Mapping):
             raise ValueError(f"{where}: attributes is a mapping, got {attributes!r}")
         found.append(
@@ -164,6 +166,8 @@ def _parse_task(spec: Any, where: str) -> OpenTask:
         )
     if "unit" in given and "in_service" not in given:
         raise ValueError(f"{where}: unit names who serves it, so it needs in_service")
+    if not isinstance(given.get("unit", ""), str):
+        raise ValueError(f"{where}: unit is the name of a unit, got {given['unit']!r}")
     times = {
         key: float(checked_seconds(given[key], f"{where}: {key}"))
         for key in ("waiting", "in_service")
@@ -194,10 +198,14 @@ def _parse_task(spec: Any, where: str) -> OpenTask:
 def _parse_branch(branch: Any, where: str) -> Any:
     if isinstance(branch, (list, tuple)):
         return [
-            _parse_branch(each, f"{where}, element {index}")
+            _parse_place(each, f"{where}, element {index}")
             for index, each in enumerate(branch)
         ]
-    return None if branch == DONE else _parse_task(branch, where)
+    return _parse_place(branch, where)
+
+
+def _parse_place(place: Any, where: str) -> Any:
+    return None if place == DONE else _parse_task(place, where)
 
 
 # The model

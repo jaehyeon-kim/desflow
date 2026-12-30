@@ -1,13 +1,17 @@
 import asyncio
+import functools
 import json
 import logging
 import queue
 import ssl
 import threading
+import time
+from collections import Counter, deque
 from collections.abc import Mapping
 from typing import (
     Any,
     Callable,
+    Deque,
     Dict,
     List,
     Optional,
@@ -16,6 +20,7 @@ from typing import (
     Union,
 )
 
+import numpy as np
 import orjson
 from aiokafka import AIOKafkaProducer
 from aiokafka.errors import (
@@ -24,6 +29,7 @@ from aiokafka.errors import (
     TopicAuthorizationFailedError,
     UnknownTopicOrPartitionError,
 )
+from aiokafka.partitioner import murmur2
 
 from desflow.connectors.admin.kafka import (
     KafkaAdminConnector,
@@ -40,6 +46,13 @@ from desflow.connectors._schema_registry.errors import (  # noqa: F401
     SerializationError,
     is_temporary,
     refuses_access,
+)
+from desflow.connectors.egress._worker import (
+    LONG_NAP,
+    SHORT_NAP,
+    Worker,
+    can_work_apart,
+    is_plain,
 )
 from desflow.connectors.egress.base import (
     BaseEgress,
@@ -213,6 +226,16 @@ class ConfluentAvroSerializer:
         self._parsed = avro.parse_writer_schema(
             self._schema_str, (), self._client.subject_version
         )
+        self._write = avro.make_writer(self._parsed)
+        # Avro writes only the fields of the schema, so a record needs no copy to lose
+        # a key that the schema does not have
+        fields = self._parsed.get("fields", ()) if type(self._parsed) is dict else ()
+        self._ignores_stream_type = bool(fields) and all(
+            "stream_type" not in (field["name"], *field.get("aliases", ()))
+            for field in fields
+        )
+        # The Confluent prefix of each topic whose schema is registered
+        self._prefixes: Dict[str, bytes] = {}
 
     def serialize(self, topic: str, data: Any) -> bytes:
         """
@@ -233,8 +256,12 @@ class ConfluentAvroSerializer:
             httpx.TransportError: If no registry URL could be reached.
         """
         payload = extract_dict(data)
-        schema_id = self._client.register(f"{topic}-value", self._schema_str, "AVRO")
-        return self._frame(schema_id, self._avro.encode(self._parsed, payload))
+        prefix = self._prefixes.get(topic)
+        if prefix is None:
+            subject = f"{topic}-value"
+            schema_id = self._client.register(subject, self._schema_str, "AVRO")
+            prefix = self._prefixes[topic] = self._frame(schema_id, b"")
+        return self._write(prefix, payload)
 
 
 class GlueAvroSerializer:
@@ -409,6 +436,9 @@ class ConfluentJsonSchemaSerializer:
         self._frame = frame_confluent
         self._schema_str = schema_str
         self._validator = json_schema.validator(json_schema.load(schema_str))
+        self._write = json_schema.make_writer(self._validator)
+        # The Confluent prefix of each topic whose schema is registered
+        self._prefixes: Dict[str, bytes] = {}
 
     def serialize(self, topic: str, data: Any) -> bytes:
         """
@@ -429,9 +459,13 @@ class ConfluentJsonSchemaSerializer:
             SchemaRegistryError: If the registry refuses the schema.
             httpx.TransportError: If no registry URL could be reached.
         """
-        body = self._json_schema.encode(self._validator, extract_dict(data))
+        prefix = self._prefixes.get(topic)
+        body = self._write(prefix or b"", extract_dict(data))
+        if prefix is not None:
+            return body
         schema_id = self._client.register(f"{topic}-value", self._schema_str, "JSON")
-        return self._frame(schema_id, body)
+        prefix = self._prefixes[topic] = self._frame(schema_id, b"")
+        return prefix + body
 
 
 class ConfluentProtobufSerializer:
@@ -531,6 +565,8 @@ class ConfluentProtobufSerializer:
         # The files the schema imports, registered on the first record.
         self._references: Optional[list] = None
         self._lock = threading.Lock()
+        # The Confluent prefix and index of each topic whose schema is registered
+        self._prefixes: Dict[str, bytes] = {}
 
     def serialize(self, topic: str, data: Any) -> bytes:
         """
@@ -553,10 +589,13 @@ class ConfluentProtobufSerializer:
             httpx.TransportError: If no registry URL could be reached.
         """
         body = self._protobuf.encode(self._message_type, extract_dict(data))
-        schema_id = self._client.register(
-            f"{topic}-value", self._schema_str, "PROTOBUF", self._imports()
-        )
-        return self._frame(schema_id, self._indexes + body)
+        prefix = self._prefixes.get(topic)
+        if prefix is None:
+            schema_id = self._client.register(
+                f"{topic}-value", self._schema_str, "PROTOBUF", self._imports()
+            )
+            prefix = self._prefixes[topic] = self._frame(schema_id, self._indexes)
+        return prefix + body
 
     def _imports(self) -> list:
         """Registers the imported files once and returns them as references."""
@@ -869,13 +908,302 @@ def build_serializer(spec: Mapping[str, Any]) -> Any:
     return ConfluentProtobufSerializer(url, _message_class(spec), **options)
 
 
+# A message: its topic, its key and its value
+Message = Tuple[str, Optional[bytes], Optional[bytes]]
+
+# The bytes of messages that may be on their way to the broker at once
+_MOST_UNDER_WAY = 8 * 1024 * 1024
+# What Kafka adds to a message at most, besides its key and its value
+_MESSAGE_OVERHEAD = 512
+# With one of these the producer has to place or encode each message itself
+_ONE_BY_ONE = (
+    "partitioner",
+    "key_serializer",
+    "value_serializer",
+    "transactional_id",
+)
+
+
+def _takes_batches(settings: Mapping[str, Any]) -> bool:
+    """Whether a producer with these settings can be given whole message batches."""
+    return not any(settings.get(name) for name in _ONE_BY_ONE)
+
+
+# A batch of at most this many records that calls no registry is encoded in the loop.
+# That takes a few milliseconds, and a worker thread would compete with the loop
+_FEW_RECORDS = 5_000
+# The serializers that call a registry only for a topic they have not met
+_CONFLUENT = (
+    ConfluentAvroSerializer,
+    ConfluentJsonSchemaSerializer,
+    ConfluentProtobufSerializer,
+)
+# With fewer keys than this, each is hashed by itself
+_FEW_KEYS = 64
+# The constants of the hash
+_MIX, _SHIFT = np.uint32(0x5BD1E995), np.uint32(24)
+
+
+@functools.lru_cache(maxsize=10_000)
+def _key_hash(key: bytes) -> int:
+    """The hash by which Kafka's clients choose the partition of a key."""
+    return murmur2(key) & 0x7FFFFFFF
+
+
+def _key_hashes(keys: List[bytes]) -> List[int]:
+    """`_key_hash` of many keys. It works on all keys of one length at once, because the
+    hash of a key by itself costs more than the encoding of its record."""
+    if len(keys) < _FEW_KEYS:
+        return [_key_hash(key) for key in keys]
+    hashes = np.empty(len(keys), dtype=np.uint32)
+    lengths = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
+    for length in np.unique(lengths).tolist():
+        places = np.flatnonzero(lengths == length)
+        data = np.frombuffer(
+            b"".join([keys[place] for place in places.tolist()]), dtype=np.uint8
+        ).reshape(len(places), length)
+        whole = length // 4
+        # Arithmetic on uint32 keeps the low 32 bits, as the hash asks
+        found = np.full(len(places), 0x9747B28C ^ length, dtype=np.uint32)
+        words = np.ascontiguousarray(data[:, : whole * 4]).view("<u4")
+        for column in range(whole):
+            word = words[:, column] * _MIX
+            word ^= word >> _SHIFT
+            word *= _MIX
+            found *= _MIX
+            found ^= word
+        rest = length % 4
+        if rest:
+            for place in range(rest):
+                byte = data[:, whole * 4 + place].astype(np.uint32)
+                found ^= byte << np.uint32(8 * place)
+            found *= _MIX
+        found ^= found >> np.uint32(13)
+        found *= _MIX
+        found ^= found >> np.uint32(15)
+        hashes[places] = found
+    return (hashes & np.uint32(0x7FFFFFFF)).tolist()  # type: ignore[no-any-return]
+
+
+# A sink that takes this many records in at most this many seconds is given a process
+# of its own, and so is one with as many waiting. One that takes fewer has time enough in the run's process
+_MANY_RECORDS = 20_000
+_FAST_SECONDS = 2.0
+# How many batches may wait in that process, and how many are given to it at once
+_MOST_WAITING = 80
+_MOST_GIVEN = 40
+
+
+class _Sending:
+    """The records given to a producer that the broker has not confirmed.
+
+    The sink builds Kafka's message batches itself, one for each partition, and gives
+    the producer whole ones. A call of `producer.send` for each record costs several
+    times as much. Several batches are on their way at once, so the sink does not wait
+    for the broker after each. Records with one key go to one partition, in order.
+
+    A producer with a setting of `_ONE_BY_ONE` gets each record with `producer.send`,
+    and so does a record without a key, for which the producer chooses a partition, and
+    one that may be larger than the producer takes, which it then refuses.
+
+    Args:
+        sink: The sink, which counts and logs the records Kafka refuses.
+        producer: The started producer.
+    """
+
+    def __init__(self, sink: "KafkaEgress", producer: Any) -> None:
+        self._sink = sink
+        self._producer = producer
+        settings = sink.producer_config
+        self._whole = _takes_batches(settings)
+        self._largest = settings.get("max_request_size", 1048576) - _MESSAGE_OVERHEAD
+        # The batches not full yet, by topic and partition, with their records
+        self._open: Dict[Tuple[str, int], Tuple[Any, List[Message]]] = {}
+        # What was sent and not confirmed: the records, their bytes and the delivery
+        self._under_way: Deque[Tuple[List[Message], int, Any]] = deque()
+        self._bytes = 0
+        # The records being added, and how many of them were
+        self._adding: List[Message] = []
+        self._added = 0
+        self._given = 0
+
+    @property
+    def unconfirmed(self) -> int:
+        """The records given that the broker has not confirmed."""
+        under_way = sum(len(m) for m, _, sent in self._under_way if not sent.done())
+        waiting = sum(len(messages) for _, messages in self._open.values())
+        return under_way + waiting + len(self._adding) - self._added
+
+    @property
+    def open(self) -> bool:
+        """Whether a batch waits for more records."""
+        return bool(self._open)
+
+    @property
+    def busy(self) -> bool:
+        """Whether a record is not confirmed yet."""
+        return bool(self._open or self._under_way)
+
+    async def add(self, messages: List[Message]) -> None:
+        """Takes records, and sends each batch they fill.
+
+        Args:
+            messages: The topic, key and bytes of each record.
+        """
+        # An error of what was sent before is met first, so its records go again
+        # before these
+        self._adding, self._added = messages, 0
+        self._given = len(messages) + (self._given if self.busy else 0)
+        await self._settle(_MOST_UNDER_WAY)
+        # A topic Kafka does not have or refuses is not asked again for the rest of
+        # the batch: each ask waits for the metadata
+        refused: Dict[str, Exception] = {}
+        partitions: Dict[str, List[int]] = {}
+        opened = self._open
+        hashes: Optional[List[int]] = None
+        for index, message in enumerate(messages):
+            topic, key, payload = message
+            if topic in refused:
+                self._sink._warn_not_sent(key, topic, refused[topic])
+                self._added += 1
+                continue
+            try:
+                size = len(payload or b"") + len(key or b"")
+                if not self._whole or key is None or size > self._largest:
+                    await self._add_one(message, size)
+                    self._added += 1
+                    continue
+                places = partitions.get(topic)
+                if places is None:
+                    places = list(await self._producer.partitions_for(topic))
+                    partitions[topic] = places
+                if len(places) == 1:
+                    place = places[0]
+                else:
+                    if hashes is None:
+                        hashes = _key_hashes([key or b"" for _, key, _ in messages])
+                    place = places[hashes[index] % len(places)]
+                found = opened.get((topic, place))
+                if (
+                    found is not None
+                    and found[0].append(timestamp=None, key=key, value=payload)
+                    is not None
+                ):
+                    found[1].append(message)
+                else:
+                    if found is not None:  # it is full
+                        await self._send((topic, place))
+                    batch = self._producer.create_batch()
+                    batch.append(timestamp=None, key=key, value=payload)
+                    opened[(topic, place)] = batch, [message]
+            except RECORD_ERRORS as error:
+                # Kafka refuses this record, not the connection: the producer is
+                # not restarted and the rest of the batch is sent.
+                self._sink._warn_not_sent(key, topic, error)
+                if not isinstance(error, MessageSizeTooLargeError):
+                    refused[topic] = error
+            self._added += 1
+        self._adding, self._added = [], 0
+
+    async def _add_one(self, message: Message, size: int) -> None:
+        """Gives the producer one record. The batches of its topic go first, so it stays
+        behind the records of its key."""
+        topic, key, payload = message
+        for place in [place for place in self._open if place[0] == topic]:
+            await self._send(place)
+        if self._bytes > _MOST_UNDER_WAY:
+            await self._settle(_MOST_UNDER_WAY)
+        delivery = await self._producer.send(topic, value=payload, key=key)
+        if asyncio.isfuture(delivery):
+            self._note([message], size + _MESSAGE_OVERHEAD, delivery)
+
+    async def _send(self, place: Tuple[str, int]) -> None:
+        """Gives the producer a batch, once it can take one more."""
+        batch, messages = self._open[place]
+        batch.close()
+        await self._settle(_MOST_UNDER_WAY)
+        size = batch.size()
+        try:
+            delivery = await self._producer.send_batch(
+                batch, place[0], partition=place[1]
+            )
+        except RECORD_ERRORS as error:
+            self._refuse(messages, error)
+        else:
+            self._note(messages, size, delivery)
+        del self._open[place]
+
+    def _note(self, messages: List[Message], size: int, delivery: Any) -> None:
+        """Counts records as on their way."""
+        # Teardown sees that a slow broker still takes records, because each delivery
+        # counts as a task
+        self._sink.active_tasks = getattr(self._sink, "active_tasks", 0) + 1
+        self._under_way.append((messages, size, delivery))
+        self._bytes += size
+
+    def _refuse(self, messages: List[Message], error: Exception) -> None:
+        """Counts records that Kafka refused."""
+        for topic, key, _ in messages:
+            self._sink._warn_not_sent(key, topic, error)
+
+    async def _settle(self, most: int) -> None:
+        """Takes the deliveries that are complete off the list, and waits for the oldest
+        while more than `most` bytes are on their way."""
+        while self._under_way:
+            messages, size, delivery = self._under_way[0]
+            if self._bytes <= most and not delivery.done():
+                return
+            try:
+                await delivery
+            except RECORD_ERRORS as error:
+                # The broker refuses a record after `send` returns, by failing the
+                # delivery it returned
+                self._refuse(messages, error)
+            self._under_way.popleft()
+            self._bytes -= size
+            self._sink.active_tasks -= 1
+
+    async def flush(self) -> None:
+        """Sends the batches that are not full, and waits until the broker has
+        confirmed every record."""
+        for place in list(self._open):
+            await self._send(place)
+        await self._settle(-1)
+
+    def take_unconfirmed(self) -> Tuple[List[Message], int]:
+        """Gives back the records the broker has not confirmed, after an error or a
+        cancellation. A record that was on its way is among them.
+
+        Returns:
+            Tuple[List[Message], int]: The records, in the order they were given, and
+                how many were given since every record was last confirmed.
+        """
+        kept: List[Message] = []
+        for messages, _, delivery in self._under_way:
+            if not (
+                delivery.done()
+                and not delivery.cancelled()
+                and delivery.exception() is None
+            ):
+                kept.extend(messages)
+        for _, messages in self._open.values():
+            kept.extend(messages)
+        kept.extend(self._adding[self._added :])
+        self._sink.active_tasks = getattr(self._sink, "active_tasks", 0) - len(
+            self._under_way
+        )
+        self._under_way.clear()
+        self._open.clear()
+        self._adding, self._added, self._bytes = [], 0, 0
+        return kept, self._given
+
+
 class KafkaEgress(BaseEgress):
     """
-    High-throughput Kafka producer for simulation telemetry and events.
+    Sends the events and the telemetry of a run to Kafka topics.
 
-    This connector utilizes `aiokafka` for asynchronous I/O and `orjson` for fast
-    serialization. It implements a resilient connection loop with exponential
-    backoff.
+    When the connection is lost it connects again, after a wait that grows with each
+    try.
 
     By default, data is routed to the `telemetry_topic` or `event_topic` based on
     its `stream_type`. If a `topic_router` callable is provided, topic selection
@@ -929,11 +1257,11 @@ class KafkaEgress(BaseEgress):
             if isinstance(value, dict):
                 event_type = value.get("event_type")
                 if event_type == "prediction_request":
-                    return "mill-predictions"
+                    return "shop-predictions"
                 elif event_type == "ground_truth":
-                    return "mill-groundtruth"
+                    return "shop-groundtruth"
 
-            return "mill-lifecycle"
+            return "shop-lifecycle"
 
         # Pass it to the egress connector
         egress = KafkaEgress(
@@ -957,6 +1285,7 @@ class KafkaEgress(BaseEgress):
         serializer: Any = None,
         ssl: Optional[Mapping[str, Any]] = None,
         sasl_oauth_token_provider: Any = None,
+        own_process: bool = True,
         **kwargs: Any,
     ):
         """
@@ -1008,6 +1337,13 @@ class KafkaEgress(BaseEgress):
                 `aws-msk-iam-sasl-signer-python`; a token provider object is used as
                 it is. Set `security_protocol` to `SASL_SSL` and `sasl_mechanism` to
                 `OAUTHBEARER` as well.
+            own_process: Whether the sink moves to a process of its own when the run
+                makes records fast: 20,000 of them within 2 seconds, or as many that
+                wait for the sink. The model and the sink then use a processor each.
+                It stays in the run's process when the computer has one processor, on
+                Windows, and when a setting is a function or an object, such as a
+                `topic_router` or a serializer that is not given as a mapping. False
+                keeps it there always.
             **kwargs: Additional overrides for the AIOKafkaProducer configuration.
 
         Raises:
@@ -1016,6 +1352,24 @@ class KafkaEgress(BaseEgress):
             ImportError: If `sasl_oauth_token_provider` asks for `aws_msk_iam` and
                 `aws-msk-iam-sasl-signer-python` is not installed.
         """
+        self.own_process = own_process
+        # What the sink of another process is built from
+        self._arguments: Dict[str, Any] = {
+            "bootstrap_servers": bootstrap_servers,
+            "telemetry_topic": telemetry_topic,
+            "event_topic": event_topic,
+            "topic_router": topic_router,
+            "topic_serializers": topic_serializers,
+            "default_serializer": default_serializer,
+            "include_stream_type": include_stream_type,
+            "topic_policy": topic_policy,
+            "topics": topics,
+            "serializer": serializer,
+            "ssl": ssl,
+            "sasl_oauth_token_provider": sasl_oauth_token_provider,
+            "own_process": False,
+            **kwargs,
+        }
         self.telemetry_topic = telemetry_topic
         self.event_topic = event_topic
         self.topic_router = topic_router
@@ -1063,6 +1417,29 @@ class KafkaEgress(BaseEgress):
             "max_batch_size": 131072,  # 128KB batch size
             **kwargs,
         }
+        self._built = self._settings()
+
+    def _settings(self) -> Tuple[Any, ...]:
+        """The settings a program can change after the sink was made."""
+        return (
+            self.telemetry_topic,
+            self.event_topic,
+            self.topic_router,
+            self.include_stream_type,
+            self.default_serializer,
+            dict(self.topic_serializers),
+            dict(self.producer_config),
+        )
+
+    def _may_work_apart(self) -> bool:
+        """Whether another process can build the same sink from its arguments."""
+        return (
+            self.own_process
+            and type(self) is KafkaEgress
+            and can_work_apart()
+            and is_plain(self._arguments)
+            and self._settings() == self._built
+        )
 
     def _create_topics(self) -> bool:
         """
@@ -1115,25 +1492,32 @@ class KafkaEgress(BaseEgress):
 
     def _warn_refused(self, key: Optional[bytes], topic: str, error: Exception) -> None:
         """Warns that the serializer refused one record, which is not sent."""
-        logger.warning(
-            "KafkaEgress skipped the record with key %s for topic %s: the "
-            "serializer refused it: %s",
-            None if key is None else key.decode(errors="replace"),
-            topic,
-            error,
-        )
+        self._warn_skipped(key, topic, f"the serializer refused it: {error}")
 
     def _warn_not_sent(
         self, key: Optional[bytes], topic: Optional[str], error: Exception
     ) -> None:
         """Warns that Kafka refused to take one record, which is not sent."""
+        text = f"Kafka refused it: {type(error).__name__}: {error}"
+        self._warn_skipped(key, topic, text)
+
+    def _warn_skipped(
+        self, key: Optional[bytes], topic: Optional[str], reason: str
+    ) -> None:
+        """Counts a record that is not sent. Of one topic, the first ten get a line in
+        the log each, then the 100th, the 1,000th and every 10,000th."""
+        self.lost_records += 1
+        counts = self.__dict__.setdefault("_skipped_of", Counter())
+        counts[topic] += 1
+        count = counts[topic]
+        if count > 10 and count not in (100, 1000) and count % 10_000:
+            return
         logger.warning(
-            "KafkaEgress skipped the record with key %s for topic %s: Kafka "
-            "refused it: %s: %s",
+            "KafkaEgress skipped the record with key %s for topic %s: %s%s",
             None if key is None else key.decode(errors="replace"),
             topic,
-            type(error).__name__,
-            error,
+            reason,
+            "" if count < 10 else f" ({count} records skipped for this topic so far)",
         )
 
     def _message(
@@ -1169,7 +1553,15 @@ class KafkaEgress(BaseEgress):
             chosen = None
         if self.topic_router:
             # Use externalized logic if provided
-            topic = self.topic_router(data)
+            try:
+                topic = self.topic_router(data)
+            except Exception as error:
+                logger.warning(
+                    "KafkaEgress skipped a record: its topic_router failed with %r",
+                    error,
+                )
+                self.lost_records += 1
+                return None
             stream = data.get("stream_type", "event")
             if topic is None:
                 # As a storage router does, a router that returns no topic drops
@@ -1181,6 +1573,7 @@ class KafkaEgress(BaseEgress):
                     "which is not a topic name.",
                     topic,
                 )
+                self.lost_records += 1
                 return None
         else:
             # Fallback to standard desflow routing
@@ -1235,9 +1628,107 @@ class KafkaEgress(BaseEgress):
 
         return topic, key, payload_bytes
 
-    def _messages(
-        self, batch: list
-    ) -> List[Tuple[str, Optional[bytes], Optional[bytes]]]:
+    @property
+    def _plain(self) -> bool:
+        """Whether the sink writes each record with its envelope, as JSON, to the topic
+        the record names: no router and no serializer of the user's own."""
+        return (
+            self.topic_router is None
+            and self.envelope
+            and type(self.default_serializer) is JsonSerializer
+            and all(
+                type(found) is JsonSerializer
+                for found in self.topic_serializers.values()
+            )
+        )
+
+    def _calls_no_registry(self, batch: list) -> bool:
+        """Whether a batch can be encoded without a request to a schema registry.
+
+        That is so for JSON, and for the Confluent formats when the sink has registered
+        the schema of every topic of the batch. A serializer of the user's own may do
+        anything.
+
+        Args:
+            batch: The records, with the reserved keys other than `__topic__` dropped.
+
+        Returns:
+            bool: True when no record of the batch can need a request.
+        """
+        if self._plain:
+            return True
+        if self.topic_router is not None:
+            return False
+        topics = set()
+        for data in batch:
+            if type(data) is not dict:
+                return False
+            if data.get("stream_type") == "telemetry":
+                topics.add(self.telemetry_topic)
+                continue
+            value = data.get("value")
+            topic = value.get("__topic__") if type(value) is dict else None
+            # `_message` refuses an empty name too
+            if type(topic) is not str or not topic:
+                topic = self.event_topic
+            topics.add(topic)
+        for topic in topics:
+            serializer = self.topic_serializers.get(topic, self.default_serializer)
+            # A class made from one of these may ask a registry for each record
+            if type(serializer) in _CONFLUENT:
+                if topic not in serializer._prefixes:  # type: ignore[union-attr]
+                    return False
+            elif type(serializer) is not JsonSerializer:
+                return False
+        return True
+
+    def _plain_message(self, data: dict) -> Optional[Message]:
+        """What `_message` returns without a router and with the envelope, for an event
+        with a key of text. It leaves every other record to `_message`."""
+        if type(data) is not dict:
+            return self._message(data)
+        value = data.get("value")
+        key = data.get("key")
+        if type(key) is not str or data.get("stream_type") != "event":
+            return self._message(data)
+        topic = self.event_topic
+        routed = type(value) is dict and "__topic__" in value
+        serializer = self.topic_serializers.get(topic, self.default_serializer)
+        if (
+            not routed
+            and type(serializer) is ConfluentAvroSerializer
+            and serializer._ignores_stream_type
+        ):
+            prefix = serializer._prefixes.get(topic)
+            if prefix is not None:
+                try:
+                    return topic, key.encode(), serializer._write(prefix, data)
+                except Exception:
+                    return self._message(data)  # which warns about it and counts it
+        # Other sinks hold the same record, so a copy changes
+        record = data.copy()
+        if routed and type(value) is dict:
+            value = value.copy()
+            chosen = value.pop("__topic__")
+            if chosen is not None:
+                if type(chosen) is not str or not chosen:
+                    return self._message(data)
+                topic = chosen
+            record["value"] = value
+            serializer = self.topic_serializers.get(topic, self.default_serializer)
+        if not self.include_stream_type:
+            del record["stream_type"]
+        try:
+            if type(serializer) is JsonSerializer:
+                return topic, key.encode(), orjson.dumps(record)
+            return topic, key.encode(), serializer.serialize(topic, record)
+        except Exception as error:
+            if is_temporary(error) or refuses_access(error):
+                raise
+            # `_message` warns about it and counts it
+            return self._message(data)
+
+    def _messages(self, batch: list) -> List[Message]:
         """
         Returns the messages of a batch, without the records the serializer refuses.
 
@@ -1249,128 +1740,173 @@ class KafkaEgress(BaseEgress):
             batch: The records, with the reserved keys other than `__topic__` dropped.
 
         Returns:
-            List[Tuple[str, Optional[bytes], Optional[bytes]]]: The topic, the key
+            List[Message]: The topic, the key
                 and the value of each record that was encoded.
 
         Raises:
             Exception: A serializer's temporary error, as `is_temporary` decides, or
                 a registry's refusal of the sink's credentials or access.
         """
-        messages = (self._message(data) for data in batch)
+        lost = self.lost_records
+        try:
+            if self.topic_router is None and self.envelope:
+                messages = [self._plain_message(data) for data in batch]
+            else:
+                messages = [self._message(data) for data in batch]
+        except Exception:
+            # The whole batch is encoded again or counted by the caller, so a record
+            # that was refused before the error is not counted here too
+            self.lost_records = lost
+            raise
         return [message for message in messages if message is not None]
 
-    # True while records a broker error left unconfirmed wait to be sent again
+    # True in the sink of another process: the run's process has made the topics
+    _topics_are_made: bool = False
+    # Batches that another process could not take, which the sink writes itself
+    _returned: Deque[list] = deque(maxlen=0)
+    # The records taken from the queue since the speed was last measured
+    _took: int = 0
+    # The records of the last batch taken
+    _size: int = 0
+    # Where the records are that the sink has taken: being encoded, given to the
+    # producer, or left by a broker error
+    _encoding: int = 0
+    _sending: Optional[_Sending] = None
+    _unsent: List[Message] = []
+
+    @property
+    def held_records(self) -> int:
+        """The records the sink has taken and the broker has not confirmed."""
+        given = 0 if self._sending is None else self._sending.unconfirmed
+        return self._encoding + given + len(self._unsent)
+
+    def _start_worker(self) -> Optional[Worker]:
+        """Starts the sink's own process, or returns None when it cannot start."""
+        try:
+            return Worker(
+                KafkaEgress,
+                self._arguments,
+                {"envelope": self.envelope, "_topics_are_made": True},
+            )
+        except Exception as error:
+            logger.info("The Kafka sink stays in the run's process: %s", error)
+            return None
+
+    async def _relay(self, egress_queue: queue.Queue, worker: Worker) -> None:
+        """Gives each batch of the queue to the sink's own process, until the run ends.
+
+        It returns when that process has ended before the run, as when it was killed.
+        The sink then goes on in the run's process.
+
+        Args:
+            egress_queue: The queue the sink reads.
+            worker: The process, which is ready.
+
+        Raises:
+            BaseException: The error that ended the sink there.
+        """
+        waiting = lost = 0
+        nap = SHORT_NAP
+        before = getattr(self, "active_tasks", 0)
+        try:
+            while True:
+                worker.hear()
+                self.lost_records += worker.lost - lost
+                lost = worker.lost
+                if worker.gone:
+                    break
+                batches: List[list] = []
+                while worker.waiting + len(batches) < _MOST_WAITING:
+                    # The batch counts as being written before the queue is shorter
+                    self.active_tasks = before + max(waiting, 1)
+                    try:
+                        batches.append(egress_queue.get_nowait())
+                    except queue.Empty:
+                        break
+                    if len(batches) == _MOST_GIVEN:
+                        break
+                if batches:
+                    try:
+                        worker.give(batches)
+                    except Exception:
+                        # A record another process cannot read. This one writes it,
+                        # after all that went before
+                        self._returned.extend(batches)
+                        while worker.waiting and not worker.gone:
+                            await asyncio.sleep(0.001)
+                            worker.hear()
+                        worker.end()
+                        self.lost_records += worker.lost - lost
+                        return
+                waiting = worker.waiting
+                self.active_tasks = before + waiting
+                if len(batches) == _MOST_GIVEN:
+                    await asyncio.sleep(0)
+                    continue
+                nap = SHORT_NAP if waiting else min(nap * 1.5, LONG_NAP)
+                await asyncio.sleep(nap)
+        except asyncio.CancelledError:
+            worker.end()
+            self.lost_records += worker.lost - lost
+            if unwritten := worker.unwritten:
+                logger.warning(
+                    "Kafka Egress was cancelled with %d records not sent; they are "
+                    "dropped.",
+                    unwritten,
+                )
+                self.lost_records += unwritten
+            raise
+        finally:
+            self.active_tasks = before + len(self._returned)
+        unwritten = worker.unwritten
+        worker.end()
+        self.lost_records += unwritten
+        if worker.error is not None:
+            raise worker.error
+        logger.error(
+            "The process of the Kafka sink ended before the run. The %d records it had "
+            "not reported count as lost, though the last ones may have arrived, and "
+            "some it had reported may not have. The sink goes on in the run's process.",
+            unwritten,
+        )
+
+    # True while records wait in the sink itself: to be sent again after a broker error,
+    # or in a message batch that is not full yet
     _holding: bool = False
 
-    def _hold(self, unsent: list) -> None:
-        """Counts the retained records as a batch being written.
+    def _hold(self, holding: bool) -> None:
+        """Counts the records that wait in the sink as a batch being written.
 
         Teardown waits for `active_tasks` to reach 0. Without this the sink counted as
         idle between a broker error and the retry, and teardown could cancel it
         with the retained records still unsent.
 
         Args:
-            unsent: The records a broker error left unconfirmed.
+            holding: Whether any record waits.
         """
-        holding = bool(unsent)
         if holding != self._holding:
             self._holding = holding
             self.active_tasks = getattr(self, "active_tasks", 0) + (
                 1 if holding else -1
             )
 
-    @staticmethod
-    def _warn_dropped(unsent: list) -> None:
+    def _warn_dropped(self, unsent: list, *returned: list) -> None:
         """Warns how many held records are dropped because the sink was cancelled.
 
         Args:
             unsent: The records a broker error left unconfirmed.
+            returned: The batches that the sink's own process could not take.
         """
+        unsent = [*unsent, *(record for batch in returned for record in batch)]
         if unsent:
             logger.warning(
                 "Kafka Egress was cancelled with %d unconfirmed records not sent; "
                 "they are dropped.",
                 len(unsent),
             )
+            self.lost_records += len(unsent)
 
-    async def _send_messages(
-        self,
-        producer: Any,
-        messages: List[Tuple[str, Optional[bytes], Optional[bytes]]],
-        unsent: list,
-    ) -> None:
-        """Sends the messages of one batch and waits for the broker to confirm them.
-
-        A record that Kafka refuses is skipped with a warning. Any other error ends
-        the call with the error, and `unsent` then holds the records the broker has
-        not confirmed, for `run` to send once the producer is back. A record sent
-        before the error whose delivery was not confirmed is among them, so it can
-        arrive twice.
-
-        Args:
-            producer: The started producer.
-            messages: The topic, key and bytes of each record.
-            unsent: Receives the unconfirmed records when the call fails.
-        """
-        done: set = set()
-        # A topic Kafka does not have or refuses is not asked again for the rest of
-        # the batch: each ask waits for the metadata
-        refused: dict = {}
-        # The broker refuses a record after `send` returns, by failing the delivery
-        # future it returned
-        deliveries = []
-        try:
-            for index, (topic, key, payload_bytes) in enumerate(messages):
-                if topic in refused:
-                    self._warn_not_sent(key, topic, refused[topic])
-                    done.add(index)
-                    continue
-                try:
-                    delivery = await producer.send(topic, value=payload_bytes, key=key)
-                    if asyncio.isfuture(delivery):
-                        deliveries.append((index, topic, key, delivery))
-                    else:
-                        done.add(index)
-                except RECORD_ERRORS as error:
-                    # Kafka refuses this record, not the connection: the producer is
-                    # not restarted and the rest of the batch is sent.
-                    self._warn_not_sent(key, topic, error)
-                    done.add(index)
-                    if not isinstance(error, MessageSizeTooLargeError):
-                        refused[topic] = error
-
-            # Every record is sent before any delivery is awaited, so the batch stays
-            # batched
-            for index, topic, key, delivery in deliveries:
-                try:
-                    await delivery
-                except RECORD_ERRORS as error:
-                    self._warn_not_sent(key, topic, error)
-                done.add(index)
-        except (Exception, asyncio.CancelledError) as error:
-            # A later delivery the broker has confirmed already is not unsent
-            for index, _topic, _key, delivery in deliveries:
-                if (
-                    delivery.done()
-                    and not delivery.cancelled()
-                    and delivery.exception() is None
-                ):
-                    done.add(index)
-            unsent.extend(m for i, m in enumerate(messages) if i not in done)
-            # A cancelled sink does not send them again: `run` reports them dropped
-            if not isinstance(error, asyncio.CancelledError):
-                logger.warning(
-                    "Kafka Egress keeps %d of %d records of the batch and sends them "
-                    "again when the producer is back; a record that was on its way "
-                    "can arrive twice.",
-                    len(unsent),
-                    len(messages),
-                )
-            raise
-
-    async def _messages_with_retry(
-        self, batch: list
-    ) -> List[Tuple[str, Optional[bytes], Optional[bytes]]]:
+    async def _messages_with_retry(self, batch: list) -> List[Message]:
         """
         Returns the messages of a batch, waiting while the schema registry is down.
 
@@ -1382,7 +1918,7 @@ class KafkaEgress(BaseEgress):
             batch: The records, with the reserved keys other than `__topic__` dropped.
 
         Returns:
-            List[Tuple[str, Optional[bytes], Optional[bytes]]]: The topic, the key
+            List[Message]: The topic, the key
                 and the value of each record that was encoded.
 
         Raises:
@@ -1393,6 +1929,8 @@ class KafkaEgress(BaseEgress):
         delay = FIRST_DELAY
         while True:
             try:
+                if len(batch) <= _FEW_RECORDS and self._calls_no_registry(batch):
+                    return self._messages(batch)
                 return await run_in_daemon_thread(self._messages, batch)
             except Exception as error:
                 if not is_temporary(error):
@@ -1406,6 +1944,77 @@ class KafkaEgress(BaseEgress):
                 )
                 await asyncio.sleep(delay)
                 delay = next_delay(delay)
+
+    async def _send_next(
+        self, egress_queue: queue.Queue, sending: _Sending, unsent: List[Message]
+    ) -> bool:
+        """Takes the next batch of the queue, and sends what waits when there is none.
+
+        Args:
+            egress_queue: The queue the sink reads.
+            sending: The records given to the producer and not confirmed.
+            unsent: What a broker error left of earlier batches, sent first.
+
+        Returns:
+            bool: Whether nothing was left to do.
+        """
+        if unsent:
+            messages = list(unsent)
+            unsent.clear()
+            await sending.add(messages)
+            self._hold(sending.open)
+        try:
+            if self._returned:
+                batch = self._returned.popleft()
+                self.active_tasks -= 1
+            else:
+                batch = egress_queue.get_nowait()
+            self._size = len(batch)
+            self._took += self._size
+        except queue.Empty:
+            if not sending.busy:
+                return True
+            # Nothing fills the open batches now, so they go as they are
+            await sending.flush()
+            self._hold(False)
+            return False
+        self._encoding = len(batch)
+        try:
+            # Kafka routes by __topic__, and writes no other reserved key
+            batch = drop_reserved_keys(batch, self, keep=("__topic__",))
+            messages = await self._messages_with_retry(batch)
+        except BaseException as error:
+            if not (isinstance(error, Exception) and refuses_access(error)):
+                # Nothing of the batch was encoded, and it is not kept
+                self.lost_records += len(batch)
+            raise
+        finally:
+            self._encoding = 0
+        await sending.add(messages)
+        self._hold(sending.open)
+        return False
+
+    def _keep(
+        self, sending: _Sending, unsent: List[Message], error: BaseException
+    ) -> None:
+        """Keeps the records the broker has not confirmed, to send them again.
+
+        Args:
+            sending: The records given to the producer.
+            unsent: Receives the unconfirmed records.
+            error: What ended the sending. A cancelled sink does not send the records
+                again: `run` reports them as dropped.
+        """
+        kept, given = sending.take_unconfirmed()
+        unsent[:0] = kept
+        self._hold(bool(unsent))
+        if kept and not isinstance(error, asyncio.CancelledError):
+            logger.warning(
+                "Kafka Egress keeps %d of %d records and sends them again when the "
+                "producer is back; a record that was on its way can arrive twice.",
+                len(kept),
+                given,
+            )
 
     async def run(self, egress_queue: queue.Queue) -> None:
         """
@@ -1449,8 +2058,16 @@ class KafkaEgress(BaseEgress):
         # after that: a `drop_and_create` would delete the records of the run.
         topics_failed = False
         # The records of a batch that a broker error interrupted, sent again first
-        unsent: list = []
-        if self.topic_router is None or self.topics:
+        unsent: List[Message] = []
+        self._unsent, self._sending, self._encoding = unsent, None, 0
+        self._returned = deque()
+        # The process the sink moves to, and the records taken since `since`
+        worker: Optional[Worker] = None
+        # The error that ended the sink there: that one ends on what no wait fixes
+        ended: Optional[BaseException] = None
+        may_move, since = self._may_work_apart(), time.monotonic()
+        self._took = 0
+        if not self._topics_are_made and (self.topic_router is None or self.topics):
             topics_failed = await asyncio.to_thread(self._create_topics)
 
         backoff = 1.0
@@ -1465,6 +2082,9 @@ class KafkaEgress(BaseEgress):
                     await producer.start()
                     logger.info("Kafka Egress producer connected successfully.")
                     backoff = 1.0  # Reset backoff on successful connection
+                    # aiokafka tries a send again by itself and says nothing for 40 s,
+                    # so from here on the run waits as for a broker that is away
+                    self._away = True
                     delay = FIRST_DELAY
                     for attempt in range(TOPIC_POLICY_RETRIES):
                         if not topics_failed:
@@ -1485,50 +2105,63 @@ class KafkaEgress(BaseEgress):
                         )
                         topics_failed = False
 
+                    sending = self._sending = _Sending(self, producer)
                     while True:
-                        try:
-                            if unsent:
-                                # What a broker error left of the last batch
-                                messages = list(unsent)
-                                unsent.clear()
-                            else:
-                                # 'batch' is a list of dictionaries from the
-                                # EgressMixIn
-                                batch = egress_queue.get_nowait()
-                                messages = None
-                            with self._writing():
-                                # The hold is counted before the write is released,
-                                # so teardown never reads 0 between the two
-                                try:
-                                    if messages is None:
-                                        # Kafka routes by __topic__, and writes no
-                                        # other reserved key
-                                        batch = drop_reserved_keys(
-                                            batch, self, keep=("__topic__",)
+                        with self._writing():
+                            try:
+                                idle = await self._send_next(
+                                    egress_queue, sending, unsent
+                                )
+                                if may_move:
+                                    behind = egress_queue.qsize() * self._size
+                                    fast = self._took >= _MANY_RECORDS
+                                    now = time.monotonic()
+                                    if behind >= _MANY_RECORDS or (
+                                        fast and now - since <= _FAST_SECONDS
+                                    ):
+                                        worker = self._start_worker()
+                                        may_move = False
+                                    elif fast:
+                                        since, self._took = now, 0
+                                if worker is not None:
+                                    worker.hear()
+                                    if worker.gone:
+                                        logger.info(
+                                            "The Kafka sink stays in the run's "
+                                            "process: %s",
+                                            worker.error,
                                         )
-                                        messages = await self._messages_with_retry(
-                                            batch
-                                        )
-                                    await self._send_messages(
-                                        producer, messages, unsent
-                                    )
-                                finally:
-                                    self._hold(unsent)
-
-                        except queue.Empty:
-                            # Yield to loop if queue is empty
+                                        worker.end()
+                                        worker = None
+                                    elif worker.ready:
+                                        await sending.flush()
+                                        self._hold(False)
+                                        break
+                            except (Exception, asyncio.CancelledError) as error:
+                                self._keep(sending, unsent, error)
+                                raise
+                        if idle:
+                            # Yield to the loop if the queue is empty
                             await asyncio.sleep(0.001)
                 finally:
                     await producer.stop()
+                if worker is not None:
+                    moved, worker = worker, None
+                    try:
+                        await self._relay(egress_queue, moved)
+                    finally:
+                        ended = moved.error
 
             except asyncio.CancelledError:
+                if worker is not None:
+                    worker.end()
                 logger.info("Kafka Egress shut down requested. Exiting loop.")
-                self._warn_dropped(unsent)
-                self._hold([])
+                self._warn_dropped(unsent, *self._returned)
+                self._hold(False)
                 break
             except Exception as e:
-                if refuses_access(e):
-                    self._hold([])
+                if e is ended or refuses_access(e):
+                    self._hold(False)
                     raise
                 logger.error(
                     f"Kafka Egress connection failed: {e}. Retrying in {backoff} seconds..."
@@ -1536,7 +2169,9 @@ class KafkaEgress(BaseEgress):
                 try:
                     await asyncio.sleep(backoff)
                 except asyncio.CancelledError:
-                    self._warn_dropped(unsent)
-                    self._hold([])
+                    if worker is not None:
+                        worker.end()
+                    self._warn_dropped(unsent, *self._returned)
+                    self._hold(False)
                     raise
                 backoff = min(backoff * 2, max_backoff)

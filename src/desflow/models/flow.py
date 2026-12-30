@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 @dataclass
 class Entity:
     """
-    One thing moving through the model, such as an order, a slab or a session.
+    One thing moving through the model, such as an order or a customer.
 
     Each arrival starts a new entity. Its key is the record key of every event it
     causes, in every task it passes through.
@@ -52,6 +52,23 @@ class Entity:
     loop: Optional[Any] = field(default=None, repr=False, compare=False)
     # The number of its visit, when a sink takes visits (`core.visits`)
     visit: int = field(default=0, repr=False, compare=False)
+
+    @classmethod
+    def arrived(cls, key: str, arrival: str, attributes: Dict[str, Any]) -> "Entity":
+        """`Entity(key, arrival, attributes)` in less time, for the arrivals of a run: a
+        field with a plain default is read from the class until it is first set.
+
+        Args:
+            key: The record key.
+            arrival: The arrival that starts it.
+            attributes: Its attributes.
+        """
+        entity = object.__new__(cls)
+        entity.key = key
+        entity.arrival = arrival
+        entity.attributes = attributes
+        entity.held = {}
+        return entity
 
     @property
     def left(self) -> bool:

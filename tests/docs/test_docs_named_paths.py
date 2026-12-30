@@ -13,7 +13,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 _DOCS = ["README.md", "CLAUDE.md", "CONTRIBUTING.md", "ARCHITECTURE.md"]
 # Names of files a reader or a command creates, not files in the repository.
-_NOT_FILES = {"report.md", "first_shop.yaml", "experiment.json", "desk.yaml", "desk.md"}
+_NOT_FILES = {
+    "report.md",
+    "first_shop.yaml",
+    "experiment.json",
+    "found.yaml",
+    "found.md",
+}
 _SUFFIXES = (
     ".py",
     ".md",

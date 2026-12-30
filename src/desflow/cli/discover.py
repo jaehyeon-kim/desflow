@@ -8,7 +8,7 @@ from typing import Any, TYPE_CHECKING, Annotated, Dict, List, Optional, Tuple
 import typer
 
 from desflow.cli import _logs
-from desflow.cli._common import hold_warning, refuse
+from desflow.cli._common import WORKER_ENDED, hold_warning, refuse
 
 if TYPE_CHECKING:
     from desflow.mining import EventLog
@@ -115,8 +115,8 @@ def _discover(
         bool,
         typer.Option(
             "--workers-differ",
-            help="Give each worker of a pool a speed and hours of its own, where they "
-            "differ. LOG has to name who did each activity.",
+            help="Give each worker of a pool a speed, hours and skills of its own, where "
+            "they differ. LOG has to name who did each activity.",
         ),
     ] = False,
     open_at: Annotated[
@@ -193,7 +193,9 @@ def _discover(
                 refuse(
                     f"{option} {path} is the {name} that was given; name another file"
                 )
-    if report is not None and report.resolve() == out.resolve():
+    if report is not None and (
+        report.resolve() == out.resolve() or _logs.same_file(report, str(out))
+    ):
         refuse(f"--out and --report both name {out}; name two files")
     names = _names(task or [])
     for path in (out, report):
@@ -303,10 +305,7 @@ def _tuned(
         )
         return found.model.text, tuned_report(found)
     except BrokenExecutor:
-        refuse(
-            "a process that ran the model was ended from outside, which happens when the "
-            "memory is used up; give fewer --workers"
-        )
+        refuse(f"{WORKER_ENDED}; give fewer --workers")
     except (ValueError, ImportError) as exc:
         refuse(str(exc))
 

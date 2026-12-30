@@ -1,0 +1,39 @@
+# A shop that you change through a text file while it runs.
+#
+# Write Shop.resources.packers.current_cap: 3 into params.yaml, in the folder you start
+# it from. Runs for a minute in real time.
+#
+# Run it with: desflow run file_ingress.yaml
+simulation: {sim_id: Shop, factor: 1, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+ingress:
+  # --8<-- [start:file-ingress]
+  # Applies an entry of params.yaml when it first appears or its value changes
+  - type: File
+    config: {path: params.yaml, poll: 1.0}
+  # --8<-- [end:file-ingress]
+
+stats: {level: minimal, interval: 5}
+
+resources:
+  packers: {current_cap: 1, max_cap: 5}
+
+services:
+  packing: {dist: constant, value: 1.5}
+
+arrivals:
+  # An order every 2 seconds on average
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload:
+      event_type: order_packed
+      order_id: {gen: sequence, start: 1}
+
+run: {until: 60}

@@ -1,7 +1,7 @@
 """Tests an agent on the shop with one hidden fault for each seed, and prints its scores.
 
 The agent here is a rule of a few lines, so the scores show how a test works. Put the
-calls of your own agent in place of `look_after`.
+calls of your own agent in place of `run_agent`.
 """
 
 import asyncio
@@ -17,11 +17,13 @@ PACKERS = "Shop.resources.packers.current_cap"
 PACKING = "Shop.service.packing.mean"
 
 
-async def look_after(call):
-    """Looks at the shop every 15 minutes until something is wrong, mends it and answers.
+async def run_agent(call, tools):
+    """Reads the shop every 15 minutes until it finds a fault, repairs it and answers.
 
     Args:
         call: Calls a tool by its name, and gives its answer.
+        tools: The tools, each with its `name`, `description` and `input_schema`. A
+            language model needs them to choose a call. This rule does not.
     """
     finished, total = 0, 0.0  # the orders so far, and the seconds spent packing them
     while True:
@@ -51,7 +53,12 @@ async def score(seed):
     """
     async with httpx2.AsyncClient(base_url=SERVER, auth=LOGIN) as api:
         body = {"simulation": "slow-orders", "seed": seed}
-        started = (await api.post("/api/v1/evaluations", json=body)).json()
+        answer = await api.post("/api/v1/evaluations", json=body)
+        while answer.status_code == 409:  # the server still reads the upload
+            await asyncio.sleep(0.5)
+            answer = await api.post("/api/v1/evaluations", json=body)
+        answer.raise_for_status()
+        started = answer.json()
 
         token = {"Authorization": f"Bearer {started['token']}"}
         async with httpx2.AsyncClient(headers=token, timeout=60) as web:
@@ -64,7 +71,7 @@ async def score(seed):
                         raise RuntimeError(answer.content[0].text)
                     return answer.structured_content
 
-                await look_after(call)
+                await run_agent(call, (await mcp.list_tools()).tools)
 
         while True:
             path = f"/api/v1/evaluations/{started['evaluation_id']}"

@@ -2,6 +2,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -942,14 +943,15 @@ async def test_parquet_run_logs_a_batch_it_cannot_write_and_goes_on(
     results = [RuntimeError("disk full"), 1]
     written = []
 
-    def write(batch, *modules):
+    def write(prepared, *modules):
         result = results.pop(0)
         if isinstance(result, Exception):
             raise result
-        written.append(batch)
+        groups, _ = prepared
+        written.extend(groups.values())
         return result
 
-    monkeypatch.setattr(egress, "_write_batch", write)
+    monkeypatch.setattr(egress, "_write_prepared", write)
     q: queue.Queue = queue.Queue()
     q.put([{"a": 1}])
     q.put([{"a": 2}])
@@ -957,3 +959,49 @@ async def test_parquet_run_logs_a_batch_it_cannot_write_and_goes_on(
     assert written == [[{"a": 2}]]
     assert "Parquet Writer: batch not written: disk full" in caplog.text
     assert egress.active_tasks == 0
+
+
+@pytest.mark.parametrize("kind", ["jsonl", "parquet"])
+def test_a_write_that_fails_halfway_leaves_no_part_of_a_file(
+    tmp_path, kind, monkeypatch
+):
+    class Half:
+        """A file whose disk is full after half of a write."""
+
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            self.stream.close()
+
+        def write(self, data):
+            self.stream.write(data[: len(data) // 2])
+            raise OSError("no space left")
+
+    local = fs.LocalFileSystem()
+    rows = [{"stream_type": "event", "key": k, "value": {"x": 1}} for k in "ab"]
+    path = str(tmp_path / f"out.{kind}")
+    if kind == "jsonl":
+        egress = JsonlStorageEgress(default_path=path)
+        egress.filesystem = MagicMock(wraps=local)
+        egress.filesystem.open_output_stream = lambda name: Half(
+            local.open_output_stream(name)
+        )
+        assert egress._write_batch(rows) == 0
+    else:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        def write_table(table, name, filesystem):
+            Path(name).write_bytes(b"PAR1")
+            raise OSError("no space left")
+
+        monkeypatch.setattr(pq, "write_table", write_table)
+        egress = ParquetStorageEgress(default_path=path)
+        egress.filesystem = local
+        assert egress._write_batch(rows, pa, pq) == 0
+    assert egress.lost_records == 2
+    assert [each for each in tmp_path.rglob("*") if each.is_file()] == []

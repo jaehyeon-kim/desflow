@@ -96,6 +96,8 @@ _NO_FILTER = FilterStoreGet.__init__.__defaults__[0]  # type: ignore[index]
 
 class _Store(StoreBase, FilterStore):
     get = BoundClass(DynamicFilterStoreGet)
+    # Whether a get with a filter has asked this store
+    _filtered = False
 
     def _do_get(self, event: StoreGet) -> Optional[bool]:
         done = super()._do_get(event)
@@ -103,6 +105,11 @@ class _Store(StoreBase, FilterStore):
         # FilterStore goes on to the next. While no waiting get has a filter, the
         # store serves gets exactly as simpy.Store does; a filtered get needs the
         # next ones looked at, as FilterStore does.
+        if not self._filtered:
+            if event.filter is _NO_FILTER:  # type: ignore[attr-defined]
+                return None
+            # Until the first get with a filter, no waiting get needs a look
+            self._filtered = True
         if any(get.filter is not _NO_FILTER for get in self.get_queue):  # type: ignore[attr-defined]
             return done
         return None

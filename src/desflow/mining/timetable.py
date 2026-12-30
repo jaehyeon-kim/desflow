@@ -5,9 +5,10 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 
+from desflow.builder.daily import DAYS
 from desflow.mining.numbers import Arrivals, short
 from desflow.mining.pools import Pools
-from desflow.mining.week import HOUR, HOURS, WEEK, Clocks, moment_at
+from desflow.mining.week import HOUR, HOURS, WEEK, Clocks, moment_at, spans
 from desflow.mining.workers import Worker, Workers
 
 _MOST_WEEKS = 4
@@ -46,16 +47,15 @@ class Begin:
     on: Mapping[str, FrozenSet[str]] = field(default_factory=dict)
 
 
-# The time of a step in hours on the clocks, its place among the steps of one time, and the step
+# The hour of the week of a step, its place among the steps of one time, and the step
 Step = Tuple[int, int, Dict[str, Any]]
 
 
 class Timetable:
     """The start and the length of a run, and its scenario.
 
-    A run with opening hours starts on a Monday and lasts for whole weeks. Its arrivals
-    then stop, and its pools open and close for one more week, because a step after
-    `run.until` never applies and the last cases still wait for a pool to open.
+    A run with opening hours starts on a Monday and lasts for whole weeks. Its steps are
+    at a time of day, so its pools go on to open and close while the last cases leave.
 
     Args:
         arrivals: The arrivals of the log.
@@ -134,19 +134,14 @@ class Timetable:
 
     def run(self) -> Dict[str, Any]:
         """The `run` section."""
-        until = self._length + (HOURS if self.hourly else 0)
-        return {"until": self._moment(until), "drain": True}
+        return {"until": self._moment(self._length), "drain": True}
 
     def scenario(self) -> List[Dict[str, Any]]:
-        """The `scenario` section, in time order."""
-        steps = self._capacity_steps() + self._arrival_steps()
-        drawn = self._replay is None
-        if drawn and self.hourly and self._rate(self._length - 1) > 0:
-            steps.append((self._length, 2, {"deactivate": self._name}))
-        return [
-            {"at": self._moment(hour), **step}
-            for hour, _, step in sorted(steps, key=lambda each: each[:2])
-        ]
+        """The `scenario` section: the first steps, then those of each day in time
+        order."""
+        return self._first_steps() + _daily(
+            self._capacity_steps() + self._arrival_steps()
+        )
 
     def capacity(self, pool: str) -> int:
         """The units of a pool when the run starts.
@@ -190,7 +185,15 @@ class Timetable:
         return found
 
     def _first_rate(self) -> float:
-        return self._rate(0) or max(self._arrivals.rates or (1.0,))
+        """The rate when the run starts. While the arrivals are closed, it is the last
+        one before they closed."""
+        return self._rate(0) or self._rate_before(self._hour(0))
+
+    def _rate_before(self, hour: int) -> float:
+        """The last rate above 0 before an hour of the week, also from the week before."""
+        rates = self._arrivals.rates or (1.0,) * HOURS
+        before = (rates[(hour - n) % HOURS] for n in range(1, HOURS + 1))
+        return next((rate for rate in before if rate), 1.0)
 
     def _moment(self, hour: int) -> str:
         """When the clocks have gone on by this many hours, as a duration."""
@@ -221,14 +224,9 @@ class Timetable:
             if name in self._workers.pools:
                 steps += self._duty_steps(name)
                 continue
-            capacity = pool.capacity
             path = f"{self._sim_id}.resources.{name}.current_cap"
-            if self.capacity(name) != capacity[self._hour(0)]:
-                own = capacity[self._hour(0)]
-                steps.append((0, 0, {"path": path, "value": own}))
-            for hour in range(1, self._length + HOURS):
-                units = capacity[self._hour(hour)]
-                if units != capacity[self._hour(hour - 1)]:
+            for hour, units in enumerate(pool.capacity):
+                if units != pool.capacity[hour - 1]:
                     steps.append((hour, 0, {"path": path, "value": units}))
         return steps
 
@@ -236,11 +234,9 @@ class Timetable:
         steps: List[Step] = []
         for worker in self._workers.pools[pool]:
             path = f"{self._sim_id}.resources.{pool}.units.{worker.name}.on_duty"
-            if self._stays(pool, worker):
-                steps.append((0, 0, {"path": path, "value": False}))
-            for hour in range(1, self._length + HOURS):
-                there = self._hour(hour) in worker.hours
-                if there != (self._hour(hour - 1) in worker.hours):
+            for hour in range(HOURS):
+                there = hour in worker.hours
+                if there != ((hour - 1) % HOURS in worker.hours):
                     steps.append((hour, 0, {"path": path, "value": there}))
         return steps
 
@@ -248,19 +244,55 @@ class Timetable:
         """A new rate begins with a new gap: the old one is dropped, which changes
         nothing for exponential gaps."""
         steps: List[Step] = []
-        if self._arrivals.rates is None:
+        rates = self._arrivals.rates
+        if rates is None:
             return steps
         path = f"{self._sim_id}.arrival.{self._name}.rate"
-        set_to = self._first_rate()
-        for hour in range(1, self._length):
-            rate, before = self._rate(hour), self._rate(hour - 1)
+        for hour, rate in enumerate(rates):
+            before = rates[hour - 1]
             if rate == before:
                 continue
-            if rate and rate != set_to:
+            if rate and rate != self._rate_before(hour):
                 steps.append((hour, 1, {"path": path, "value": short(rate / HOUR)}))
-                set_to = rate
             if before:
                 steps.append((hour, 2, {"deactivate": self._name}))
             if rate:
                 steps.append((hour, 3, {"activate": self._name}))
         return steps
+
+    def _first_steps(self) -> List[Dict[str, Any]]:
+        """The steps at the start of a run in which a pool serves more cases than it
+        should have units then."""
+        found: List[Dict[str, Any]] = []
+        for name, pool in self._pools.pools.items():
+            path = f"{self._sim_id}.resources.{name}"
+            if name in self._workers.pools:
+                found += [
+                    {"path": f"{path}.units.{worker.name}.on_duty", "value": False}
+                    for worker in self._workers.pools[name]
+                    if self._stays(name, worker)
+                ]
+            elif self.capacity(name) != (own := pool.capacity[self._hour(0)]):
+                found.append({"path": f"{path}.current_cap", "value": own})
+        return [{"at": 0, **step} for step in found]
+
+
+def _daily(steps: List[Step]) -> List[Dict[str, Any]]:
+    """The steps of a week as daily steps: one for each time of day and change, with the
+    days on which it is made."""
+    days_of: Dict[Tuple[int, int, str], List[int]] = {}
+    changes: Dict[str, Dict[str, Any]] = {}
+    for hour, place, step in steps:
+        changes.setdefault(repr(step), step)
+        days_of.setdefault((hour % 24, place, repr(step)), []).append(hour // 24)
+    order = list(changes)
+    found = []
+    for (clock, _, change), days in sorted(
+        days_of.items(), key=lambda each: (*each[0][:2], order.index(each[0][2]))
+    ):
+        for first, last in spans(days):
+            when: Dict[str, Any] = {"daily": f"{clock:02d}:00"}
+            if last - first < 6:
+                when["days"] = DAYS[first] + (f"-{DAYS[last]}" if last > first else "")
+            found.append({**when, **changes[change]})
+    return found

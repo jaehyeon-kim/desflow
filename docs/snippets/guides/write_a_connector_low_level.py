@@ -1,4 +1,4 @@
-"""Write a Connector, low-level API: the shop with the CSV egress and the JSON Lines
+"""A connector of your own, low-level API: the shop with the CSV egress and the JSON Lines
 ingress of write_a_connector_logic.py.
 
 The low-level version of write_a_connector.py. Before the run, changes.jsonl holds one
@@ -101,4 +101,4 @@ def low_level_form():
 
 if __name__ == "__main__":
     capacity, rows = low_level_form()
-    print(f"low_level_form  packers: {capacity}, rows in events.csv: {len(rows)}")
+    print(f"packers: {capacity}, rows in events.csv: {len(rows)}")

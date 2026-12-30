@@ -20,6 +20,7 @@ from desflow import (
     DynamicResource,
     Sampler,
     SimParameter,
+    Step,
     run_scenario,
 )
 
@@ -32,12 +33,14 @@ PARAMS = SimParameter(
     service={"stamp": DistributionConfig(dist="normal", mean=10, std=1)},
     resources={"station": CapacityConfig(current_cap=1)},
 )
+# --8<-- [start:key]
 SCHEDULE = [
-    {"at": 3600, "path": "Press.service.stamp.mean", "value": 12},
-    {"at": 7200, "path": "Press.service.stamp.mean", "value": 14},
-    {"at": 10800, "path": "Press.service.stamp.mean", "value": 16},
-    {"at": 14400, "path": "Press.service.stamp.mean", "value": 10},
+    Step(at=3600, path="Press.service.stamp.mean", value=12),
+    Step(at=7200, path="Press.service.stamp.mean", value=14),
+    Step(at=10800, path="Press.service.stamp.mean", value=16),
+    Step(at=14400, path="Press.service.stamp.mean", value=10),
 ]
+# --8<-- [end:key]
 
 
 def build(env: DynamicRealtimeEnvironment) -> None:

@@ -384,14 +384,32 @@ def _probabilities(numbers: Any) -> np.ndarray:
     return weights / weights.sum()
 
 
+# The running sums of the lists of weights drawn from lately, by the list's id. Each
+# entry holds its list, so that no other list takes the id
+_SUMS: Dict[int, Tuple[Any, np.ndarray]] = {}
+_MOST_SUMS = 64
+
+
+def _pick(weights: Any, rng: np.random.Generator) -> int:
+    """A place drawn by weight, with the draw and the result of `rng.choice(n, p=...)`,
+    which adds up all weights at each call."""
+    known = _SUMS.get(id(weights))
+    if known is None or known[0] is not weights or len(known[1]) != len(weights):
+        sums = _probabilities(weights).cumsum()
+        sums /= sums[-1]
+        if len(_SUMS) >= _MOST_SUMS:
+            _SUMS.clear()
+        known = _SUMS[id(weights)] = (weights, sums)
+    return int(known[1].searchsorted(rng.random(), side="right"))
+
+
 def _draw_empirical(c: Any, rng: np.random.Generator) -> Union[int, float]:
     if c.values is not None:
         if c.weights is None:
             return c.values[rng.integers(len(c.values))]
-        index = rng.choice(len(c.values), p=_probabilities(c.weights))
-        return c.values[index]
+        return c.values[_pick(c.weights, rng)]
     # A histogram: a bin chosen by its count, then a uniform point inside it
-    index = rng.choice(len(c.counts), p=_probabilities(c.counts))
+    index = _pick(c.counts, rng)
     return float(rng.uniform(c.edges[index], c.edges[index + 1]))
 
 
@@ -648,8 +666,9 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
     ),
     Distribution(
         name="gamma",
-        summary="Times less variable than exponential. A whole-number shape is "
-        "the Erlang distribution: that many exponential steps in a row.",
+        summary="Times less variable than exponential, with a shape above 1. A "
+        "whole-number shape is the Erlang distribution: that many exponential steps "
+        "in a row.",
         parameters=("shape", "scale"),
         required=("shape", "scale"),
         rules="shape > 0, scale > 0; mean = shape * scale",

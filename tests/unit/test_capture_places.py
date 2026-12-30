@@ -176,4 +176,5 @@ def test_a_reading_named_like_a_statistic_or_another_reading_is_refused(
                 stats=d.get("stats") or {"level": "basic", "interval": 5},
             ),
         )
-        assert text is not None and ".yaml:" in text, f"{what}: {text}"
+        name = statistic if what == "a statistic" else "zz_x"
+        assert text is not None and ".yaml:" in text and name in text, f"{what}: {text}"

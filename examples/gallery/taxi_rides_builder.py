@@ -25,6 +25,7 @@ def build() -> SimulationContext:
     )
     app.add_egress(ConsoleEgress())
     app.add_arrival("rides", "exponential", rate=0.1, spawn="ride")
+    # --8<-- [start:key]
     ride_payload = Template(
         {
             "ride_id": {"gen": "sequence", "start": 1},
@@ -52,7 +53,8 @@ def build() -> SimulationContext:
             "distance_km": {"gen": "var", "name": "distance"},
             "fare": {
                 "gen": "expr",
-                "expr": "round(3 + 2.2 * distance + 0.4 * minutes, 2)",
+                "expr": "3 + 2.2 * distance + 0.4 * minutes",
+                "decimals": 2,
             },
             "payment": {
                 "gen": "weighted",
@@ -65,6 +67,7 @@ def build() -> SimulationContext:
             "minutes": {"gen": "uniform", "low": 3, "high": 40, "decimals": 1},
         },
     )
+    # --8<-- [end:key]
 
     @app.task(name="ride")
     def ride(task_id):

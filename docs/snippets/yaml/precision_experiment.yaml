@@ -1,0 +1,32 @@
+# Replications until the answer is precise: the busy hour with three packers and with
+# four. Run it with: desflow experiment precision_experiment.yaml
+experiment: precise-waits
+
+model: trusting_results.yaml
+
+until: 1 h
+
+# --8<-- [start:precision]
+# The replications to begin with; 10 or more with a precision
+replications: 10
+
+precision:
+  # Every half-width is at most 10% of its mean
+  relative: 0.1
+  max_replications: 100
+  # Leave this out to ask for every measure
+  measures: [tasks.pack_order.wait_mean]
+# --8<-- [end:precision]
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean, resources.packers.utilization_avg]
+
+variants:
+  three: {}
+  four: {Shop.resources.packers.current_cap: 4}
+
+compare:
+  - {baseline: three, variant: four}
+
+output: results/precise-waits

@@ -11,7 +11,9 @@ import contextlib
 import importlib
 import json
 import os
+import random
 import re
+import runpy
 import shutil
 import socket
 import subprocess
@@ -24,6 +26,8 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+
+from desflow import SimulationContext
 
 pytest.importorskip("nicegui")
 pytestmark = pytest.mark.skipif(
@@ -43,7 +47,7 @@ NOT_RUN = {
     "install-pip",
     "serve",
     "serve-others",
-    "serve-open",
+    "serve-docs",
     "secret-key",
     "secret-store",
     "mcp-connect",
@@ -55,9 +59,18 @@ NOT_RUN = {
     "worker",
     "docker-run",
     "docker-clean",
+    "openenv-start",
+    "openenv-play",
+    "openenv-train",
+    "compose-upgrade",
+    "compose-back",
     "docker-copy",
     "docker-network",
     "compose-up",
+    "docker-worker",
+    "compose-backup",
+    "compose-restore",
+    "serve-upgrade",
 }
 BIN = Path(sys.executable).parent
 # The rest of a command's block, then at most one line, then the block of its output.
@@ -89,7 +102,10 @@ def _masked(text):
 
 def _shown(section):
     """The output block after the command on its page, or None when it has none."""
-    for page in sorted(PAGES.glob("*.md")):
+    # Server REST API is a generated page, so its source stands for it
+    generated = ROOT / "scripts" / "reference_pages" / "server_api.py"
+    tests = ROOT / "docs" / "test-your-systems"
+    for page in [*sorted(PAGES.glob("*.md")), *sorted(tests.glob("*.md")), generated]:
         text = page.read_text(encoding="utf-8")
         _, found, after = text.partition(f'commands.sh:{section}"')
         if found:
@@ -98,13 +114,22 @@ def _shown(section):
     raise AssertionError(f"no page shows {section}")
 
 
+def _free_port():
+    """A free port outside the range from which the system gives ports to connections,
+    so that no other program gets it before the server takes it."""
+    for _ in range(100):
+        port = random.randrange(20_000, 30_000)
+        with socket.socket() as one, contextlib.suppress(OSError):
+            one.bind(("127.0.0.1", port))
+            return port
+    raise AssertionError("none of 100 ports is free")
+
+
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
     """The address of a server, and the environment of its commands."""
     folder = tmp_path_factory.mktemp("server")
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
+    port = _free_port()
     env = {k: v for k, v in os.environ.items() if not k.startswith("DESFLOW_")}
     env |= {
         "DESFLOW_WORK_DIR": str(folder / "work"),
@@ -252,6 +277,68 @@ def test_the_replay_reads_the_file_beside_it(ask, uploaded):
     assert [one["data"]["key"] for one in records] == ["A1", "A2", "A3"]
 
 
+def _parsed(ask, name):
+    """The simulation after the server has read it."""
+    found = _until(
+        lambda: ask(f"/sims/{name}"), lambda one: one["parse_status"] != "pending"
+    )
+    assert found["parse_status"] == "ok", found["parse_error"]
+    return found
+
+
+def _upload(served, ask, section, folder, name, change):
+    """Uploads a folder as the page does, with the main file of the other form and a
+    name of its own, and waits until the server has read it."""
+    address, env = served
+    command = _command(section).replace("http://127.0.0.1:8090", address)
+    assert change[0] in command
+    command = re.sub(r"/sims/\S+", f"/sims/{name}", command.replace(*change))
+    subprocess.run(["bash", "-c", command], cwd=folder, env=env, check=True, timeout=60)
+    _parsed(ask, name)
+
+
+def test_the_shops_in_the_other_form_are_read_and_run(served, ask, tmp_path):
+    """Each `main.py` of a Builder and a Low-level tab, and the other two forms of the
+    replay."""
+    to_builder = ("main.yaml", "main.py")
+    shops = {"upload": "shop-builder", "upload-fault": "shop-fault-builder"}
+    for section, builder in shops.items():
+        for folder in (builder, builder.replace("builder", "low-level")):
+            _upload(served, ask, section, SNIPPETS / folder, folder, to_builder)
+    shutil.copytree(SNIPPETS / "replay" / "data", tmp_path / "data")
+    shutil.copy(SNIPPETS / "replay-yaml" / "main.yaml", tmp_path)
+    shutil.copy(SNIPPETS / "replay-low-level" / "main.py", tmp_path)
+    for replay, change in (
+        ("replay-yaml", to_builder[::-1]),
+        ("replay-low-level", ("main.py", "main.py")),
+    ):
+        _upload(served, ask, "upload-several", tmp_path, replay, change)
+        body = json.dumps({"simulation": replay, "factor": 0, "until": 5})
+        run_id = ask("/runs", "POST", body)["run_id"]
+        ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+        assert ended["status"] == "finished", ended["error"]
+        records = ask(f"/runs/{run_id}/records?types=event")
+        assert [one["data"]["key"] for one in records] == ["A1", "A2", "A3"]
+
+
+def test_the_builder_file_keeps_the_blocks_of_its_blueprint(run, ask, tmp_path):
+    """`main.py` loads slow_orders.yaml, and an agent can be tested on it."""
+    shutil.copy(SNIPPETS / "slow-orders-builder" / "main.py", tmp_path)
+    shutil.copy(ROOT / "docs/snippets/yaml/slow_orders.yaml", tmp_path)
+    run("upload-slow-orders-builder", tmp_path)
+    _parsed(ask, "slow-orders")
+    started = json.loads(run("evaluate"))
+    assert started["evaluation_id"]
+    ask(f"/runs/{started['evaluation_id']}/stop", "POST")
+
+
+@pytest.mark.parametrize("name", ["secret_password", "secret_password_low_level"])
+def test_a_python_file_reads_the_secret_from_its_variable(monkeypatch, name):
+    monkeypatch.setenv("SHOP_DB_PASSWORD", "a-password")
+    names = runpy.run_path(str(SNIPPETS / f"{name}.py"))
+    assert isinstance(names["app"], SimulationContext)
+
+
 def test_every_schedule_of_the_page_is_accepted(run, ask, uploaded):
     run("schedule", SNIPPETS)
     run("schedule-off")
@@ -310,6 +397,75 @@ def test_clean_and_health(run, uploaded):
     run("health")
 
 
+def test_every_command_of_the_terminal_page_runs(served, tmp_path):
+    address, env = served
+    text = (SNIPPETS / "remote.sh").read_text(encoding="utf-8")
+    page = (PAGES / "from-a-terminal.md").read_text(encoding="utf-8")
+    sections = re.findall(r"\[start:([\w-]+)\]\n(.*?)# --8<-- \[end", text, re.S)
+    assert [name for name, _ in sections if f'remote.sh:{name}"' not in page] == []
+    shutil.copytree(SNIPPETS / "shop", tmp_path / "shop")
+    (tmp_path / "password.txt").write_text("a-long-password\n")
+    env = {**env, "DESFLOW_URL": address}
+    model = str(ROOT / "docs/snippets/yaml/slow_orders.yaml")
+    outputs = {}
+
+    def call(name, commands):
+        done = subprocess.run(
+            ["bash", "-c", f'set -e\n{commands}\necho "RUN_ID=$RUN_ID"'],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert done.returncode == 0, f"{name}: {done.stderr}"
+        printed, _, run_id = done.stdout.rpartition("RUN_ID=")
+        env["RUN_ID"] = run_id.strip()
+        outputs[name] = printed
+
+    # The simulations of the pages on schedules and on testing an agent
+    for name in ("shop-night", "slow-orders"):
+        call(name, f"desflow remote sim push {model} --name {name}")
+    for name, commands in sections:
+        if name == "connect":  # it names a server that is not there
+            continue
+        call(name, commands.replace("http://127.0.0.1:8090", address))
+        if name == "run-live":
+            look = "desflow remote run telemetry $RUN_ID --json"
+            _until(lambda: call(name, look) or outputs[name], lambda out: "wait" in out)
+        if name == "evaluation":
+            env["EVALUATION_ID"] = outputs[name].split()[1]
+    assert "finished at 28800 s" in outputs["run-wait"]
+    assert "current_cap: 2 to 4" in outputs["set"] and "busy hour" in outputs["set"]
+    assert '"status": "stopped"' in outputs["follow"].splitlines()[-1]
+    assert (tmp_path / "wait.csv").read_text().startswith("path_id,sim_ts,value")
+    assert "slow_packing" in outputs["evaluation-show"]
+    # The table that the page shows after `sim push`
+    shown = page.split("PARAMETER  ")[1].split("```")[0]
+    assert shown.strip() in outputs["push"]
+
+
+def test_the_terminal_tabs_of_first_run(served, ask, tmp_path):
+    address, env = served
+    text = (SNIPPETS / "first-run.sh").read_text(encoding="utf-8")
+    commands = re.findall(r"\[start:[\w-]+\]\n(.*?)# --8<-- \[end", text, re.S)
+    commands.insert(2, "sleep 3\n")  # the reader looks at the run first
+    shutil.copy(SNIPPETS / "shop" / "main.yaml", tmp_path)
+    done = subprocess.run(
+        ["bash", "-c", "set -e\n" + "".join(commands) + 'echo "RUN_ID=$RUN_ID"'],
+        cwd=tmp_path,
+        env={**env, "DESFLOW_URL": address},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "current_cap: 2 to 4" in done.stdout
+    run_id = done.stdout.rpartition("RUN_ID=")[2].strip()
+    ended = _until(lambda: ask(f"/runs/{run_id}"), lambda one: one["ended_at"])
+    assert ended["status"] == "stopped"
+
+
 def test_every_command_is_on_a_page_and_run():
     source = Path(__file__).read_text(encoding="utf-8")
     called = set(re.findall(r'(?:\brun\(|_started\(run, ask, )"([\w-]+)"', source))
@@ -325,6 +481,9 @@ def test_every_command_is_on_a_page_and_run():
         "run-script",
         "health",
         "score-agent",
+        # Shown, and not compared here: it needs the packages of examples/openenv
+        "openenv-play",
+        "openenv-train",
     ]
 
 
@@ -332,10 +491,11 @@ def test_the_image_on_the_pages_is_the_one_of_this_version():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     behind = {}
     for path in [*SNIPPETS.rglob("*"), *PAGES.glob("*.md")]:
-        if path.is_file():
+        if path.is_file() and path.suffix != ".pyc":
             text = path.read_text(encoding="utf-8")
             tags = set(re.findall(r"ghcr\.io/jaehyeon-kim/desflow:([\w.-]+)", text))
-            if tags - {version}:
+            # NEW and OLD stand for the version the reader puts there
+            if tags - {version, "NEW", "OLD"}:
                 behind[path.name] = tags
     assert behind == {}
 
@@ -350,14 +510,17 @@ def test_the_compose_file_sets_only_settings_that_exist():
 def test_settings_page_lists_every_setting():
     from desflow.server.config import SETTINGS
 
-    page = (PAGES / "settings-and-security.md").read_text(encoding="utf-8")
+    page = (PAGES / "settings.md").read_text(encoding="utf-8")
     assert [name for name in SETTINGS if f"`{name}`" not in page] == []
 
 
-def test_monitoring_page_lists_every_metric():
+def test_reference_page_lists_every_server_metric():
     """The Compatibility Policy keeps the names of this page."""
     source = (ROOT / "src/desflow/server/metrics.py").read_text(encoding="utf-8")
     names = set(re.findall(r'"(desflow\.[a-z_]+(?:\.[a-z_]+)*)"', source))
     assert len(names) == 7
-    page = (PAGES / "monitoring.md").read_text(encoding="utf-8")
-    assert set(re.findall(r"^\| `(desflow\.[a-z_.]+)` \|", page, re.M)) == names
+    page = (ROOT / "docs/server/backup-upgrade-monitoring.md").read_text(
+        encoding="utf-8"
+    )
+    metrics = page.split("\n### Server Metrics\n", 1)[1].split("\n## ", 1)[0]
+    assert set(re.findall(r"^\| `(desflow\.[a-z_.]+)` \|", metrics, re.M)) == names

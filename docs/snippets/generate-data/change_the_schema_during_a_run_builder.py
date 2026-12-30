@@ -5,7 +5,7 @@ for 4 minutes. A field is added at 60 s, renamed at 120 s and retyped at 180 s, 
 scenario step at each change writes a label record to the labels sink.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/change_the_schema_during_a_run_builder.py
+Run it with: python change_the_schema_during_a_run_builder.py
 """
 
 import logging
@@ -33,26 +33,22 @@ def build() -> SimulationContext:
     app.add_arrival("orders", "constant", value=10, spawn="order")
     # --8<-- [end:arrival]
     # --8<-- [start:scenario]
-    app.add_scenario(
-        [
-            {"at": 60, "record": {"change": "field_added", "field": "currency"}},
-            {
-                "at": 120,
-                "record": {
-                    "change": "field_renamed",
-                    "field": "total",
-                    "to": "amount",
-                },
-            },
-            {
-                "at": 180,
-                "record": {
-                    "change": "field_retyped",
-                    "field": "amount",
-                    "to": "text",
-                },
-            },
-        ]
+    app.add_step(at=60, record={"change": "field_added", "field": "currency"})
+    app.add_step(
+        at=120,
+        record={
+            "change": "field_renamed",
+            "field": "total",
+            "to": "amount",
+        },
+    )
+    app.add_step(
+        at=180,
+        record={
+            "change": "field_retyped",
+            "field": "amount",
+            "to": "text",
+        },
     )
     # --8<-- [end:scenario]
     # --8<-- [start:payload]

@@ -4,7 +4,7 @@
 # has no `until`, so it ends when the last record is written.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/stop_after_a_count.yaml
+# Run it with: desflow run stop_after_a_count.yaml
 
 simulation:
   sim_id: Shop

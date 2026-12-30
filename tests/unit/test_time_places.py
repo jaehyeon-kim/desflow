@@ -5,10 +5,10 @@ Infinity is refused where a time must end (`factor`, `initial_time`, a scenario
 wait timeout, a warm-up or a lag interval of `.inf` ran before.
 
 One check, `desflow.utils.checked_seconds`, is called from every place that takes
-seconds, so the YAML load, the Builder and the CLI give the same refusal. Each case
-runs under a wall-clock limit: a run that hangs fails the test.
+seconds, so the YAML load, the Builder and the CLI give the same refusal.
 """
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -73,7 +73,10 @@ def test_yaml_refuses_a_bad_time(tmp_path, place, bad):
     with pytest.raises(Exception) as caught:
         SimulationContext.from_yaml(path)
     text = str(caught.value)
-    assert "m.yaml:" in text or "m.yaml" in text
+    assert "m.yaml" in text
+    # The key, such as `at` for the place `scenario at`, outside the path of the file
+    key = place.split()[-1]
+    assert re.search(rf"\b{key}\b", text.replace(str(tmp_path), "")), text
     assert "SimPy" not in text
 
 
@@ -128,8 +131,9 @@ def test_builder_task_refuses_a_bad_literal_time(bad):
     app = SimulationContext("S", factor=0)
     with pytest.raises(ValueError, match="service_time"):
         app.task(name="a", service_time=bad)(lambda task_id: {})
-    with pytest.raises(ValueError, match="patience"):
-        app.task(name="b", service_time=1, resource_id=None, patience=bad)(
+    app.add_resource("desk", current_cap=1)
+    with pytest.raises(ValueError, match="patience (gave|must be|is seconds)"):
+        app.task(name="b", service_time=1, resource_id="desk", patience=bad)(
             lambda task_id: {}
         )
 

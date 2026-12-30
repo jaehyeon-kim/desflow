@@ -34,7 +34,7 @@ def test_block_is_up_to_date(name):
         for page in record_blocks.used()[name]
         for match in record_blocks._MARKER.finditer(page.read_text(encoding="utf-8"))
         if match["name"] == name
-        and (match["body"] or "") != "\n".join(match["indent"] + line for line in lines)
+        and (match["body"] or "") != record_blocks.indented(lines, match["indent"])
     ]
     assert stale == [], (
         f"Run python scripts/record_blocks.py to regenerate {name} on: "

@@ -39,6 +39,7 @@ tasks:
       plan:
         gen: weighted
         options: {free: 60, pro: 40}
+  # --8<-- [start:key]
   # An update changes the newest customer, so no record names a customer that is gone
   update_customer:
     key_field: customer_id
@@ -55,5 +56,6 @@ tasks:
   delete_customer:
     key: {gen: sequence}
     payload: {gen: literal, value: null}
+  # --8<-- [end:key]
 
 run: {until: 120}

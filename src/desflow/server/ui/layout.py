@@ -1,6 +1,7 @@
 """What every page has: the login check, the menu and the message that a part of the
 server does not work."""
 
+import asyncio
 import functools
 import hashlib
 import hmac
@@ -10,7 +11,7 @@ from urllib.parse import quote
 from fastapi.responses import RedirectResponse
 from nicegui import APIRouter, app, ui
 
-from desflow.server import auth, views
+from desflow.server import auth, config, views
 from desflow.server.context import Server
 from desflow.server.errors import NotFound
 from desflow.server.ui import theme
@@ -67,7 +68,9 @@ class Pages:
             @functools.wraps(build)
             async def shown(*args: Any, **given: Any) -> Any:
                 if not self.signed_in():
-                    url = ui.context.client.request.url
+                    request = ui.context.client.request
+                    await auth.may_enter(self.server.settings, auth.login_of(request))
+                    url = request.url
                     back = f"{url.path}?{url.query}" if url.query else url.path
                     return RedirectResponse(f"/login?back={quote(back, safe='')}")
                 with ui.element("div").classes("df-app"):
@@ -98,12 +101,19 @@ class Pages:
         return auth.actor(self.server.settings, None)
 
     def signed_in(self) -> bool:
-        """Whether this browser has logged in."""
-        if self.server.settings.auth == "none":
+        """Whether this browser has logged in, or a proxy sends the login for it."""
+        if self._needs_no_login():
             return True
         return hmac.compare_digest(app.storage.user.get("login", ""), self._proof())
 
-    def sign_in(self, user: str, password: str) -> bool:
+    def _needs_no_login(self) -> bool:
+        """Whether the page was asked for with the login in its header, as a proxy with
+        single sign-on does, or the server has no login."""
+        request = ui.context.client.request
+        login = auth.login_of(request) if request is not None else None
+        return auth.signed_in(self.server.settings, login)
+
+    async def sign_in(self, user: str, password: str) -> bool:
         """Logs this browser in, or gives False when the login is wrong.
 
         Args:
@@ -111,6 +121,7 @@ class Pages:
             password: The password.
         """
         if not auth.is_login(self.server.settings, user, password):
+            await asyncio.sleep(config.WRONG_LOGIN_WAIT)
             return False
         app.storage.user["login"] = self._proof()
         return True
@@ -130,7 +141,7 @@ class Pages:
                     link.props('aria-current="page"')
             ui.element("div").classes("df-gap")
             theme.theme_choice(dark)
-            if self.server.settings.auth != "none":
+            if not self._needs_no_login():
 
                 def sign_out() -> None:
                     app.storage.user.pop("login", None)

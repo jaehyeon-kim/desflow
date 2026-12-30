@@ -2310,12 +2310,12 @@ def test_c3_an_error_outside_the_function_gives_back_a_kept_unit_in_a_child_flow
 
         ctx.sampler.sample = raising
         ctx.spawn(parent(0, entity=Entity("e", "e", {})))
+        yield ctx.env.timeout(1)  # the child took the picker and failed at 0
         ctx.spawn(rival(0, entity=Entity("r", "r", {})))
-        yield ctx.env.timeout(0)
 
     app.add_process(start)
     run_builder(app, 5, on_unhandled_failure="continue")
-    assert started == [0.0]
+    assert started == [1.0]
     assert app.get_resource("picker").count == 0
 
 

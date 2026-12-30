@@ -55,7 +55,7 @@ class FakeTable:
     def schema(self):
         return self._schema
 
-    def append(self, df):
+    def append(self, df, snapshot_properties):
         self.appended.append(df)
 
     def upsert(self, df, join_cols=None):
@@ -1283,7 +1283,7 @@ def test_an_event_and_a_statistic_in_one_batch_are_logged_with_the_hint(
     egress, args = _hint_sink("iceberg", tmp_path)
     with caplog.at_level("ERROR"):
         egress._write_batch([STATISTIC_ROW, EVENT_ROW], *args)
-    assert "could not write 2 rows" in caplog.text
+    assert "could not write 1 rows" in caplog.text
     assert HINT in caplog.text
 
 
@@ -1337,14 +1337,15 @@ async def test_the_run_logs_a_batch_it_cannot_write_and_goes_on(
     results = [RuntimeError("catalog down"), 1]
     written = []
 
-    def write(batch, pa_module):
+    def write(prepared, pa_module):
         result = results.pop(0)
         if isinstance(result, Exception):
             raise result
-        written.append(batch)
+        groups, _ = prepared
+        written.extend(groups.values())
         return result
 
-    monkeypatch.setattr(egress, "_write_batch", write)
+    monkeypatch.setattr(egress, "_write_prepared", write)
     q: queue.Queue = queue.Queue()
     q.put([{"a": 1}])
     q.put([{"a": 2}])
@@ -1484,6 +1485,41 @@ async def test_a_catalog_that_does_not_answer_yet_is_built_again_at_the_first_wr
     assert len(fake.tables["sim.events"].appended) == 1
 
 
+def test_sinks_of_one_catalog_build_it_one_after_the_other(monkeypatch):
+    """A new SQL catalog creates its tables when it is built, so two sinks that build it
+    at once would both create them, and one would log an error."""
+    import threading
+    import time
+
+    import pyiceberg.catalog
+
+    building = []
+    most = []
+
+    def slow_load_catalog(name=None, **properties):
+        building.append(name)
+        most.append(len(building))
+        time.sleep(0.05)
+        building.pop()
+        return FakeCatalog()
+
+    monkeypatch.setattr(pyiceberg.catalog, "load_catalog", slow_load_catalog)
+    sinks = [
+        IcebergStorageEgress(
+            catalog={"type": "sql", "uri": "sqlite:///one.db"}, default_table=table
+        )
+        for table in ("sim.orders", "sim.items", "sim.customers")
+    ]
+    threads = [threading.Thread(target=sink._load_catalog) for sink in sinks]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert most == [1, 1, 1]
+    assert all(sink.catalog is not None for sink in sinks)
+
+
 def test_a_catalog_that_never_answers_does_not_keep_the_process_alive():
     """The catalog is built in a daemon thread, so a call that never returns does not
     stop the process from ending after the sink is cancelled."""
@@ -1517,3 +1553,79 @@ def test_a_catalog_that_never_answers_does_not_keep_the_process_alive():
         """
     )
     subprocess.run([sys.executable, "-c", code], timeout=30, check=True)
+
+
+def test_a_catalog_that_never_answers_does_not_hold_up_another_sink(monkeypatch):
+    import threading
+
+    import pyiceberg.catalog
+
+    from desflow.connectors.egress import iceberg
+
+    free, asked = threading.Event(), threading.Event()
+
+    def load_catalog(name=None, **properties):
+        if not asked.is_set():
+            asked.set()
+            free.wait(30)
+        return object()
+
+    monkeypatch.setattr(pyiceberg.catalog, "load_catalog", load_catalog)
+    monkeypatch.setattr(iceberg, "_CATALOG_WAIT", 0.1)
+    first, second = (
+        IcebergStorageEgress(
+            catalog={"type": "rest", "uri": "http://never:1"}, default_table="sim.t"
+        )
+        for _ in range(2)
+    )
+    stuck = threading.Thread(target=first._load_catalog, daemon=True)
+    stuck.start()
+    try:
+        assert asked.wait(10)
+        assert second._load_catalog() is not None
+    finally:
+        free.set()
+        stuck.join(10)
+
+
+def _records(rows, **outer):
+    return [
+        {"stream_type": "event", "key": f"o-{n}", "value": row, **outer}
+        for n, row in enumerate(rows)
+    ]
+
+
+@pytest.mark.parametrize("routed", [False, True])
+def test_batches_joined_into_one_commit_hold_the_rows_of_single_commits(routed):
+    """A batch may lack a column the table has. One that brings a new column is written
+    alone, because the first values of a column give it its type."""
+    first = _records([{"n": 1, "city": "Perth", "at": "2026-01-01T00:00:00+00:00"}])
+    batches = [
+        _records([{"n": 2}, {"n": 3, "city": "Hobart"}]),
+        _records([{"city": "Darwin", "gone": None}]),
+        _records([{"n": 4, "at": "2026-01-02T00:00:00+00:00", "usage_since": None}]),
+    ]
+    new = _records([{"n": 5}], size=2)
+
+    def sink():
+        given = {"table_router": lambda data: "sim.events"} if routed else {}
+        catalog = FakeCatalog()
+        made = IcebergStorageEgress(
+            catalog=catalog, default_table="sim.events", **given
+        )
+        assert not made._joins(made._prepare_batch(first))  # the table is not loaded
+        made._write_batch(first, pa)
+        return made, catalog.tables["sim.events"]
+
+    joined, table = sink()
+    prepared = [joined._prepare_batch(batch) for batch in batches]
+    assert all(joined._joins(one) for one in prepared)
+    assert not joined._joins(joined._prepare_batch(new))
+    assert joined._write_prepared(joined._join(prepared), pa) == 1
+    single, other = sink()
+    for batch in batches:
+        single._write_batch(batch, pa)
+
+    assert len(table.appended) == 2 and len(other.appended) == 4
+    assert pa.concat_tables(table.appended).equals(pa.concat_tables(other.appended))
+    assert pa.concat_tables(table.appended).num_rows == 5

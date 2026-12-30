@@ -62,7 +62,7 @@ from desflow.builder.flow import Open, Release, Transfer, Wait, transfer_express
 from desflow.builder.holders import check_level, check_queue_limit
 from desflow.core.registry import ParamRejected, check_value_type
 from desflow.core.rules import check_capacity
-from desflow.core.sinks import sink_name
+from desflow.core.sinks import BY_STREAM, sink_name
 from desflow.builder.task import NO_RECORD
 from desflow.builder.task_checks import (
     Holding,
@@ -79,6 +79,7 @@ from desflow.builder.task_checks import (
 from desflow.builder.context import (
     SimulationContext,
     parts_of,
+    clock_of,
     scratch_registry,
     segment_until_problem,
     reading_problem,
@@ -91,11 +92,13 @@ from desflow.builder.model_checks import (
     unmade_member_note,
     written_paths,
 )
+from desflow.builder.daily import order_of_steps, when_of
+from desflow.builder.incidents import incident_problems
 from desflow.builder.scenario import walk_steps
 from desflow.builder.signals import timing_problem
 from desflow.builder.start_state import check_entities
 from desflow.core.environment import in_zone, resolve_zone
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.values.check import (
     Place,
     task_value_places,
@@ -106,6 +109,8 @@ from desflow.values.check import (
     lookup_cycle,
     task_value_problems,
 )
+from desflow.builder.flow import skill_expression
+from desflow.resources.units import skill_problem
 from desflow.values.models import (
     Aggregate,
     Attr,
@@ -334,6 +339,24 @@ def check(
             cannot be evaluated, or an entry needs an extra that is not installed.
             The message names the file and line.
     """
+    return check_and_load(path, variables)[0]
+
+
+def check_and_load(
+    path: Union[str, Path], variables: Optional[Mapping[str, str]] = None
+) -> Tuple[SimulationContext, Run]:
+    """Checks a blueprint as `check` does, and also gives its `run` section.
+
+    Args:
+        path: The YAML file.
+        variables: Values for `${NAME}`, as for `build`.
+
+    Returns:
+        The built context and the `run` section.
+
+    Raises:
+        BlueprintError: As for `check`.
+    """
     from desflow.blueprint.expression_check import (
         expression_problems,
         long_expressions,
@@ -346,7 +369,7 @@ def check(
         place = ".".join(str(part) for part in where)
         logger.warning("%s", built.source.error(where, f"{place}: {text}"))
     _warn_on_no_end(built.blueprint, built.source)
-    return built.context
+    return built.context, built.run
 
 
 def missing_seed(test: str) -> str:
@@ -464,6 +487,7 @@ def load_blueprint(
     _check_families(blueprint, context, source)
     _check_values(blueprint, context, source)
     _check_scenario(blueprint, context, source)
+    _check_incidents(context, source)
     _check_start_state(blueprint, context, source)
     _check_registry_reads(blueprint, context, source)
     _check_on_paths(blueprint, context, source)
@@ -481,6 +505,7 @@ _NAMED_SECTIONS = (
     "variables",
     "signals",
     "tasks",
+    "incidents",
 )
 
 
@@ -800,7 +825,7 @@ def _check_switches(blueprint: Blueprint, source: SourceMap) -> None:
         for key in ("activate", "deactivate"):
             check(
                 getattr(step, key),
-                f"the scenario step at {step.at:g} s",
+                f"the scenario step {when_of(step.model_dump())}",
                 ("scenario", index, key),
             )
 
@@ -912,6 +937,15 @@ def _check_task_names(
                 f"task '{name}' has a priority, but "
                 + _no_priority(resource, blueprint.resources[resource]),
             )
+    if task.skill is not None:
+        # The model has checked that the task has one resource, by its name
+        units = blueprint.resources[str(task.resources()[0])].units
+        skill = skill_expression(task.skill).constant
+        problem = (
+            skill_problem(skill, units) if units is None or skill is not None else None
+        )
+        if problem:
+            raise source.error(("tasks", name, "skill"), f"'{task.skill}': {problem}")
     for key, resource in (
         *(("seize", r) for r in task.seized()),
         *(("open", r) for r in task.open_requests()),
@@ -2219,8 +2253,13 @@ def _check_run_names(
                     or "; add it under stores or containers"
                 ),
             )
-    opened = {name for task in blueprint.tasks.values() for name in task.handles()}
-    for handle in sorted(expression.references["handle"] - opened):
+    handles = expression.references["handle"]
+    opened = {
+        name
+        for task in (blueprint.tasks.values() if handles else ())
+        for name in task.handles()
+    }
+    for handle in sorted(handles - opened):
         raise source.error(
             where,
             f"handle.{handle} names no handle, which no task opens"
@@ -2358,6 +2397,8 @@ def _expressions(
     found = []
     if isinstance(task.priority, str):
         found.append((Expression(task.priority), where + ("priority",)))
+    if task.skill is not None:
+        found.append((skill_expression(task.skill), where + ("skill",)))
     if isinstance(task.preempt, str):
         found.append((Expression(task.preempt), where + ("preempt",)))
     if isinstance(task.patience, str):
@@ -2569,6 +2610,7 @@ def _add_to_context(
         context.note_values(None, value)
     _add_processes(context, blueprint)
     _add_scenario(context, blueprint)
+    _add_incidents(context, blueprint)
     _add_start_state(context, blueprint, source)
 
 
@@ -2830,6 +2872,7 @@ def _add_task(
         batch=None if task.batch is None else task.batch.action(),
         name=name,
         priority=task.priority,
+        skill=task.skill,
         patience=task.patience,
         service_time=task.service_time,
         key=task.key,
@@ -2922,6 +2965,8 @@ def _add_scenario(context: SimulationContext, blueprint: Blueprint) -> None:
                     key: value
                     for key, value in (
                         ("at", step.at),
+                        ("daily", step.daily),
+                        ("days", step.days),
                         ("path", step.path),
                         ("key", step.key),
                         ("value", step.value),
@@ -2937,6 +2982,22 @@ def _add_scenario(context: SimulationContext, blueprint: Blueprint) -> None:
                 }
                 for step in blueprint.scenario
             ]
+        )
+
+
+def _add_incidents(context: SimulationContext, blueprint: Blueprint) -> None:
+    """Adds the incidents."""
+    for name, incident in blueprint.incidents.items():
+        context.add_incident(
+            name,
+            incident.targets,
+            every={"dist": incident.every.dist, **incident.every.parameters()},
+            lasts={"dist": incident.lasts.dist, **incident.lasts.parameters()},
+            factor=incident.factor,
+            value=incident.given_value,
+            hits=incident.hits,
+            record=incident.record,
+            active=incident.active,
         )
 
 
@@ -3134,6 +3195,9 @@ def _value_sites(blueprint: Blueprint) -> Iterator[Tuple[Tuple[Any, ...], Any]]:
         yield ("scenario", index, "value"), step.value
         yield ("scenario", index, "record"), step.record
         yield ("scenario", index, "interrupt"), step.interrupt
+    for name, incident in blueprint.incidents.items():
+        yield ("incidents", name, "value"), incident.value
+        yield ("incidents", name, "record"), incident.record
     for index, egress in enumerate(blueprint.egress):
         if egress.faults is not None:
             where = ("egress", index, "faults")
@@ -3202,7 +3266,9 @@ def _check_values(
     services = set(blueprint.services)
     base_dir = source.path.parent
     parts = parts_of(context)
-    written = written_paths(parts.scenario_steps, parts.tasks, parts.signals)
+    written = written_paths(
+        parts.scenario_steps, parts.incidents, parts.tasks, parts.signals
+    )
     problems: List[Tuple[Tuple[Any, ...], str]] = []
     for name, task in blueprint.tasks.items():
         found = task_value_problems(
@@ -3244,7 +3310,8 @@ def _check_values(
             Place(
                 in_task=False,
                 # A scenario step's `record` has no entity, so `attr` is refused there
-                run_scope=location[0] == "scenario" and location[-1] == "record",
+                run_scope=location[0] in ("scenario", "incidents")
+                and location[-1] == "record",
                 services=services,
                 base_dir=base_dir,
                 registry=registry,
@@ -3395,7 +3462,14 @@ def _check_relationships(
     runs: Set[str] = set()
     # A `processes` entry is Python, which can start any task with `context.call`
     unknown_start = bool(blueprint.processes)
-    for start in _starts(blueprint):
+    state = blueprint.start_state
+    placed: Set[str] = set()
+    if state is not None:
+        if isinstance(state.entities, str):
+            unknown_start = True  # the file is read later, with the entities it places
+        else:
+            placed = {entity.task for entity in state.entities if entity.task in tasks}
+    for start in _starts(blueprint) | placed:
         reached, unknown = _reach_from(blueprint, start)
         runs |= reached
         unknown_start = unknown_start or unknown
@@ -3638,24 +3712,46 @@ def _check_scenario(
     """
     if not blueprint.scenario:
         return
+    if blueprint.simulation.logical_start_time is None:
+        for index, step in enumerate(blueprint.scenario):
+            if step.daily is not None:
+                raise source.error(
+                    ("scenario", index, "daily"),
+                    "a step with daily needs simulation.logical_start_time, which says "
+                    "what time of day the run starts at",
+                )
 
     registry = scratch_registry(context)
     for index, problem, detail in walk_steps(
-        [(step.at, step.path, step.value, step.key) for step in blueprint.scenario],
+        [(0.0, step.path, step.value, step.key) for step in blueprint.scenario],
         registry,
         lambda path: _names_a_member(path, context),
+        order_of_steps(parts_of(context).scenario_steps, *clock_of(context)),
     ):
         step = blueprint.scenario[index]
         if problem == "path":
             raise source.error(
                 ("scenario", index, "path"),
-                f"'{step.path}' is not a registry path. Paths look like "
+                f"'{step.path}' is not a registry path"
+                f"{mean_note(str(step.path), registry.paths())}. Paths look like "
                 f"{context.sim_id}.resources.<name>.current_cap or "
                 f"{context.sim_id}.arrival.<name>.rate"
                 + _unmade_note(str(step.path), context),
             )
         if problem is not None:
             raise source.error(("scenario", index, problem), detail)
+
+
+def _check_incidents(context: SimulationContext, source: SourceMap) -> None:
+    """Checks the targets of every incident, and that each accepts the value, against
+    the registry the run will build."""
+    for name, place, problem in incident_problems(
+        context.sim_id,
+        parts_of(context).incidents,
+        lambda: scratch_registry(context),
+        lambda path: _names_a_member(path, context),
+    ):
+        raise source.error(("incidents", name, *place), problem)
 
 
 def _check_on_paths(
@@ -3676,6 +3772,8 @@ def _check_on_paths(
         for name, signal in blueprint.signals.items()
     ]
     for section, name, at_where, entries in owners:
+        if all(entry.path is None for entry in entries):
+            continue  # building a registry takes time with many parameters
         registry = scratch_registry(context)
         # A generated value is not known before the run, so a later literal on a path
         # of the same parent is not checked against a value the run may have changed
@@ -3689,7 +3787,8 @@ def _check_on_paths(
             except KeyError:
                 raise source.error(
                     (*where, "path"),
-                    f"'{entry.path}' is not a registry path. Paths look like "
+                    f"'{entry.path}' is not a registry path"
+                    f"{mean_note(entry.path, registry.paths())}. Paths look like "
                     f"{context.sim_id}.resources.<name>.current_cap"
                     + _unmade_note(entry.path, context),
                 ) from None
@@ -3819,11 +3918,8 @@ def _when(
         return matches
     if not isinstance(when, str):
         return when
-    if when == "events":
-        # A sink that takes visits receives them in place of events
-        return lambda record: record["stream_type"] in ("event", "visit")
-    if when == "telemetry":
-        return lambda record: record["stream_type"] == "telemetry"
+    if when in BY_STREAM:
+        return BY_STREAM[when]
 
     simulation = blueprint.simulation
     assert simulation.go_live_at is not None  # checked in _check_references
@@ -4041,4 +4137,11 @@ def _payload(
         ) -> Dict[str, Any]:
             return make(task_id, entity, item)
 
+    if template is not None and id_field is None and item_field is None:
+        if not attributes:
+            # The payload is the template and nothing else, which `Tasks.writer` reads
+            body.only_template = template  # type: ignore[attr-defined]
+    elif id_field is None and item_field is None and not attributes:
+        # A copy of it is the payload, which `PlainTask` reads
+        body.only_constant = payload  # type: ignore[attr-defined]
     return body

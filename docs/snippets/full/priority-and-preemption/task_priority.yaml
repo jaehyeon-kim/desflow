@@ -1,0 +1,37 @@
+# Task priority: express orders are packed before the regular orders that wait.
+# Run it with: desflow run task_priority.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+resources:
+  packers: {current_cap: 1, max_cap: 4, queue: priority}
+
+services:
+  packing: {dist: constant, value: 1.5 s}
+
+arrivals:
+  # An order every 2 s on average (rate 0.5), and an express order every 10 s
+  orders:
+    dist: exponential
+    rate: 0.5
+    spawn: pack_order
+    attributes: {tier: 2}
+  express:
+    dist: exponential
+    rate: 0.1
+    spawn: pack_order
+    attributes: {tier: 1}
+
+# --8<-- [start:priority]
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    # A number, or an expression read when the order joins the queue
+    priority: attr.tier
+    payload: {event_type: order_packed}
+# --8<-- [end:priority]
+
+run: {until: 1 min}

@@ -14,7 +14,7 @@ Needs no containers. Runs unpaced and ends after 1000 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, Rule, SimulationContext, Transfer, Wait
 from desflow.values import Template, generator
 
 
@@ -48,8 +48,8 @@ def build() -> SimulationContext:
     @app.task(
         name="car",
         resource_id="pumps",
-        get={"container": "tank", "amount": "50 - attr.level"},
-        service_time="(50 - attr.level) / 2",
+        get=Transfer(container="tank", amount="50 - attr.level"),
+        service_time=lambda entity: (50 - entity.attributes["level"]) / 2,
     )
     def car(task_id):
         """Refuels at a pump."""
@@ -60,12 +60,10 @@ def build() -> SimulationContext:
     # --8<-- [start:control-calls-truck]
     @app.task(
         name="control",
-        next={
-            "when": [
-                {"condition": "level.tank / 200 * 100 < 25", "task": "call_truck"}
-            ],
-            "default": "pause",
-        },
+        next=Next(
+            when=[Rule(condition="level.tank / 200 * 100 < 25", task="call_truck")],
+            default="pause",
+        ),
     )
     def control(task_id):
         """Checks the level of the tank."""
@@ -76,7 +74,7 @@ def build() -> SimulationContext:
         """Calls the tank truck."""
         return {"event_type": "truck_called"}
 
-    @app.task(name="await_truck", wait={"task": "truck"}, next="pause")
+    @app.task(name="await_truck", wait=Wait(task="truck"), next="pause")
     def await_truck(task_id):
         """Waits for the tank truck."""
         return {"event_type": "truck_returned"}
@@ -95,7 +93,7 @@ def build() -> SimulationContext:
     @app.task(
         name="truck",
         service_time=300,
-        put={"container": "tank", "amount": "200 - level.tank"},
+        put=Transfer(container="tank", amount="200 - level.tank"),
     )
     def truck(task_id):
         """Fills the tank on arrival."""

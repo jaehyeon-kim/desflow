@@ -1,0 +1,35 @@
+# Stock that is ordered again when it runs low: 80 boxes come 5 hours after the level
+# falls to 20.
+#
+# Run it with: desflow run reorder.yaml
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+
+egress:
+  - {type: Console}
+
+arrivals:
+  orders: {dist: exponential, mean: 10 min, spawn: pack_order}
+  keeper: {initial: 1, spawn: watch_stock}  # one, which watches for the whole run
+
+# --8<-- [start:reorder]
+containers:
+  boxes: {current_cap: 200, max_cap: 200, level: 60}
+
+tasks:
+  pack_order:
+    service_time: 5 min
+    get: {container: boxes, amount: 1}
+    payload: {event_type: order_packed}
+  watch_stock:
+    wait: {condition: level.boxes <= 20}
+    payload: {event_type: boxes_ordered}
+    next: delivery
+  delivery:
+    service_time: 5 h
+    put: {container: boxes, amount: 80}
+    payload: {event_type: boxes_delivered}
+    next: watch_stock  # and watch again
+# --8<-- [end:reorder]
+
+run: {until: 3 days}

@@ -1,10 +1,11 @@
-"""`desflow run`: runs a blueprint, or replications of it."""
+"""`desflow run`: runs a simulation file, or replications of it."""
 
 import contextlib
 import functools
 import logging
 import multiprocessing
 import os
+import re
 import secrets
 import shlex
 import signal
@@ -17,6 +18,7 @@ from typing import Annotated, Any, ContextManager, Dict, Iterator, List, Optiona
 import typer
 
 from desflow.cli._common import (
+    WORKER_ENDED,
     LOG_DATEFMT,
     LOG_FORMAT,
     fail,
@@ -127,6 +129,24 @@ class _RunOptions:
     variables: Dict[str, str] = field(default_factory=dict)
     summary: Optional[str] = None
     log_level: Optional[str] = None
+    precision: Optional[float] = None
+    max_replications: int = 100
+
+
+_SECRET_NAME = re.compile(
+    r"passw|passphrase|pass(?![a-z])|pwd|secret|token|credential|dsn|(api|access|private)_?key",
+    re.I,
+)
+_LOGIN_IN_URL = re.compile(r"(://[^/@\s:]*:)[^/@\s]+@")
+
+
+def _shown(name: str, value: str) -> str:
+    """The value of a `--var` as the log and the summary show it: `***` when its name
+    says that it is a secret, and without the password of a URL. Both are kept longer
+    than the run, and by more programs."""
+    if _SECRET_NAME.search(name):
+        return "***"
+    return _LOGIN_IN_URL.sub(r"\1***@", value)
 
 
 def _run_options(options: _RunOptions) -> str:
@@ -134,7 +154,7 @@ def _run_options(options: _RunOptions) -> str:
     text = f" --until {shlex.quote(options.until)}" if options.until is not None else ""
     text += " --drain" if options.drain else ""
     for name, value in options.variables.items():
-        text += f" --var {shlex.quote(f'{name}={value}')}"
+        text += f" --var {shlex.quote(f'{name}={_shown(name, value)}')}"
     return text
 
 
@@ -145,7 +165,7 @@ def _run(
     file: Annotated[
         Path,
         typer.Argument(
-            help="The blueprint file, or a builder file with --sample.",
+            help="The simulation: a YAML blueprint, or a builder or low-level Python file.",
             metavar="FILE",
             exists=True,
             dir_okay=False,
@@ -208,6 +228,19 @@ def _run(
             help="Replications run at once, each in its own process.",
         ),
     ] = 1,
+    precision: Annotated[
+        Optional[float],
+        typer.Option(
+            metavar="SHARE",
+            help="Add replications to the first N, which are then 10 or more, until the "
+            "half-width of every --measure is at most this share of its mean, such as "
+            "0.05 for 5%.",
+        ),
+    ] = None,
+    max_replications: Annotated[
+        int,
+        typer.Option(metavar="N", help="The most replications --precision runs."),
+    ] = 100,
     sample: Annotated[
         Optional[int],
         typer.Option(
@@ -235,7 +268,7 @@ def _run(
             "run then keeps its statistics at the typical level or above, so a model "
             "with sinks also sends them its statistics telemetry. A file already at "
             "PATH is removed when the run starts, and a run that fails or is stopped "
-            "writes none.",
+            "writes none. A run whose sinks lost records writes it and exits with 1.",
         ),
     ] = None,
     var: Annotated[
@@ -244,7 +277,8 @@ def _run(
             "--var",
             metavar="NAME=VALUE",
             help="Fill ${NAME} in the file and in the files it includes, before the "
-            "environment does. Repeat it for more.",
+            "environment does. A Python file reads it with os.environ. Repeat it for "
+            "more.",
         ),
     ] = None,
     watch: Annotated[
@@ -266,12 +300,11 @@ def _run(
 ) -> None:
     """Build the simulation in FILE and run it, or run replications of it.
 
-    FILE is a YAML blueprint. With --sample it may also be a builder file, a `.py`
-    file with a module-level `SimulationContext`, which is imported as `desflow
-    test` imports it, so its `if __name__ == "__main__":` block does not run.
+    FILE is a YAML blueprint, or a Python file with a module-level
+    `SimulationContext` or `LowLevelModel`. A Python file is imported, so its
+    `if __name__ == "__main__":` block does not run; give the end with --until.
     """
     from desflow.config import LOG_LEVELS
-    from desflow.loading import is_builder_file
 
     parse_until(until, ends=replications is not None)
     if log_level is not None and log_level not in LOG_LEVELS:
@@ -289,6 +322,8 @@ def _run(
         parse_variables(var),
         summary,
         log_level,
+        precision,
+        max_replications,
     )
     if (sample is not None or stdout) and replications is not None:
         refuse("--sample and --stdout print one run; leave out --replications")
@@ -298,18 +333,15 @@ def _run(
             "and --watch"
         )
     # The source's name, because typer 0.28 carries its own copy of click's enum
-    ignored = [
-        f"--{name}"
-        for name in ("measure", "level", "workers")
+    given = [
+        f"--{name.replace('_', '-')}"
+        for name in ("measure", "level", "workers", "precision", "max_replications")
         if getattr(ctx.get_parameter_source(name), "name", "") == "COMMANDLINE"
     ]
-    if ignored and replications is None:
-        refuse(f"{', '.join(ignored)} can only be used with --replications; add it")
-    if is_builder_file(file) and (sample is None or stdout or watch or var):
-        refuse(
-            "desflow run takes a builder Python file only with --sample, and "
-            "without --stdout, --var or --watch; run a Python file with python FILE"
-        )
+    if given and replications is None:
+        refuse(f"{', '.join(given)} can only be used with --replications; add it")
+    if "--max-replications" in given and precision is None:
+        refuse("--max-replications can only be used with --precision; add it")
     if watch:
         _watch(file, options)
     else:
@@ -337,7 +369,7 @@ def _sigterm_as_interrupt() -> Iterator[None]:
 
 
 def _run_once(path: str, options: _RunOptions) -> None:
-    """Builds the blueprint and runs it once, or runs its replications.
+    """Builds the model and runs it once, or runs its replications.
 
     A `--watch` child runs this for each pass. A failure exits with `fail` or
     `refuse`, which raise `typer.Exit`. `--log-level` holds the `desflow` logger at
@@ -345,7 +377,7 @@ def _run_once(path: str, options: _RunOptions) -> None:
     `simulation.log_level` says.
 
     Args:
-        path: The blueprint file.
+        path: The model file.
         options: What `desflow run` was given besides the file.
     """
     from desflow.blueprint.build import hold_log_level
@@ -366,7 +398,8 @@ def _run_logged(path: str, options: _RunOptions) -> None:
     from desflow.blueprint.build import Preview
     from desflow.blueprint.loader import BlueprintError
     from desflow.builder.context import parts_of
-    from desflow.cli.check import error_place
+    from desflow.cli.check import error_place, raised_in
+    from desflow.core.sinks import lost_text
     from desflow.loading import is_builder_file, load_context
 
     file = Path(path)
@@ -398,7 +431,7 @@ def _run_logged(path: str, options: _RunOptions) -> None:
     except (Exception, SystemExit) as exc:
         if not is_builder_file(file):
             raise
-        # A builder file runs code of its own, so any error or exit is the file's
+        # A Python file runs code of its own, so any error or exit is the file's
         fail(error_place(file, exc))
     quiet = logging.getLogger("desflow").getEffectiveLevel() >= logging.ERROR
     if replications is not None and quiet:
@@ -410,10 +443,14 @@ def _run_logged(path: str, options: _RunOptions) -> None:
     if seed is not None:
         context.random_seed = seed
     defaults = parts_of(context).defaults
-    if defaults.repeat_hint is not None:
-        # The run's seed is filled in later, so braces in the until are doubled
-        repeat = _run_options(options)
-        defaults.repeat_hint += repeat.replace("{", "{{").replace("}", "}}")
+    # The run's seed is filled in later, so braces in the path and the until are doubled
+    shown, repeat = (
+        text.replace("{", "{{").replace("}", "}}")
+        for text in (shlex.quote(path), _run_options(options))
+    )
+    defaults.repeat_hint = (
+        f"Repeat it with: desflow run {shown} --seed {{seed}}{repeat}"
+    )
     if replications is not None:
         with quiet_builds():
             _replicate(file, replications, context, stop_at, options)
@@ -427,13 +464,20 @@ def _run_logged(path: str, options: _RunOptions) -> None:
         # until, is reported as a blueprint error is; an error inside the run keeps
         # its traceback
         fail(str(exc))
+    except Exception as exc:
+        # A low-level model's function runs at the start, so its error is the file's,
+        # as `desflow check` reports it
+        if not is_builder_file(file) or not raised_in(file, exc):
+            raise
+        fail(error_place(file, exc))
     except KeyboardInterrupt:
         # Stopped while the model starts: start() has already stopped the
         # connectors, so the run ends as one stopped later does
         logger.info("Simulation stopped by user.")
         stopped = True
+    started = not stopped
     try:
-        if not stopped:
+        if started:
             context.finish()
     except KeyboardInterrupt:
         logger.info("Simulation stopped by user.")
@@ -448,6 +492,11 @@ def _run_logged(path: str, options: _RunOptions) -> None:
         _report_short_sample(context, sample, no_events)
     if options.summary is not None:
         _summarise_run(file, context, stop_at, options, stopped)
+    lost = context.env.lost_records if started else {}
+    if lost:
+        # The run itself went well, so a summary is written first. A job that reads
+        # the exit code must not take missing records for a success
+        fail(lost_text(lost))
 
 
 def _summarise_run(
@@ -509,7 +558,7 @@ def _summary_settings(
         "level": options.level if replicated else None,
         "measures": options.measure,
         "workers": options.workers if replicated else None,
-        "variables": options.variables,
+        "variables": {k: _shown(k, v) for k, v in options.variables.items()},
     }
 
 
@@ -550,15 +599,18 @@ def _replicate(
     """Runs the replications and prints their summary; `--drain` drains each.
 
     Args:
-        file: The blueprint file.
+        file: The model file.
         n: How many replications.
         context: The context built from the file, which gives the seed and the
             `run.until` the replications take when none is given.
         until: The end time, or None for the file's `run.until`.
         options: What `desflow run` was given besides the file.
     """
+    from concurrent.futures import BrokenExecutor
+
     from desflow.analysis.runner import replicate, run_summary
-    from desflow.builder.context import SimulationContext, parts_of
+    from desflow.builder.context import parts_of
+    from desflow.loading import load_context
 
     seed = context.random_seed
     if seed is None:
@@ -567,7 +619,7 @@ def _replicate(
     if options.variables:
         # Each replication builds the file again, with the same variables
         model = functools.partial(
-            SimulationContext.from_yaml, file, variables=options.variables
+            load_context, file.parent, file.name, variables=options.variables
         )
         if until is None:
             until = parts_of(context).defaults.until
@@ -581,9 +633,13 @@ def _replicate(
             level=options.level,
             workers=options.workers,
             drain=True if options.drain else None,
+            precision=options.precision,
+            max_n=options.max_replications,
         )
     except ValueError as exc:
         fail(str(exc))
+    except BrokenExecutor:
+        fail(f"{WORKER_ENDED}; give fewer --workers")
     except KeyboardInterrupt:
         # Ended as a single run is: the log line, and with --summary the line that no
         # summary was written
@@ -614,7 +670,7 @@ _KILL_WAIT = 5
 
 
 class _BlueprintFilter:
-    """Which changes under the blueprint's folder start a new run: the file itself,
+    """Which changes under the folder of the model start a new run: the file itself,
     and a `.py` file below its folder. Output a run writes beside the file, such as
     `data/events.parquet`, and the folders `watchfiles` ignores, such as `.venv` and
     `__pycache__`, start nothing.
@@ -623,7 +679,7 @@ class _BlueprintFilter:
     the change counts.
 
     Args:
-        file: The blueprint file.
+        file: The model file.
     """
 
     def __init__(self, file: Path):
@@ -696,7 +752,7 @@ def _watch(file: Path, options: _RunOptions) -> None:
     module is imported again and a sink that is stuck cannot keep the next run alive.
 
     Args:
-        file: The blueprint file.
+        file: The model file.
         options: What `desflow run` was given besides the file.
     """
     try:

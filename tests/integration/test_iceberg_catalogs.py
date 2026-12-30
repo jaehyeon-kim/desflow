@@ -27,7 +27,8 @@ async def _write_three_flushes(catalog: dict, table: str) -> None:
     q: queue.Queue = queue.Queue()
     for flush in range(3):
         q.put([{"key": f"task-{flush}-{i}", "n": i} for i in range(4)])
-    await drain(egress, q)
+        # Batches that wait together are joined into one commit
+        await drain(egress, q)
 
 
 @pytest.mark.storage

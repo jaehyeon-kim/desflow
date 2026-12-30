@@ -1,23 +1,58 @@
-# A Kestra flow that runs the shop with desflow and logs the result. The first task
-# installs desflow in a python:3.13-slim container, writes shop.yaml into its working
-# folder and keeps result.json as an output file. The second task reads that file.
+# A Kestra flow that checks every night whether the shop still meets its target. The
+# first task installs desflow in a python:3.13-slim container, writes the study and
+# the shop into its working folder and keeps the report as an output file. The second
+# logs the report.
 # pip install puts the desflow command on the container's PATH; the task's
 # `dependencies` list installs packages for Python code, without their commands.
-id: shop_study
+id: shop_check
 namespace: desflow.examples
 
+triggers:
+  # Every night at 02:00
+  - id: nightly
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 2 * * *"
+
 tasks:
-  - id: run_shop
+  - id: check_shop
     type: io.kestra.plugin.scripts.python.Commands
     containerImage: python:3.13-slim
     beforeCommands:
-      - pip install --quiet "desflow>=1.1"
+      - pip install --quiet desflow
     inputFiles:
+      shop_check.yaml: |
+        experiment: packers
+
+        question: Do three packers keep the mean wait under 1 second?
+
+        model: shop.yaml
+
+        until: 1 h
+
+        warmup: 3 min
+
+        replications: 20
+
+        seed: 42
+
+        measures: [tasks.pack.wait_mean]
+
+        variants:
+          three: {Shop.resources.packers.current_cap: 3}
+
+        checks:
+          # The upper end of the interval must be under 1 second
+          - {measure: tasks.pack.wait_mean, variant: three, max: 1}
+
+        output: results/packers
       shop.yaml: |
+        # The shop of the Integrations pages. An order comes every 2 seconds on average,
+        # and a packer needs 3 seconds. factor: 0 runs it as fast as it can, not at
+        # wall-clock speed.
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
         resources:
-          packers: {current_cap: "${PACKERS:-2}", max_cap: 5}
+          packers: {current_cap: 2, max_cap: 5}
 
         services:
           packing: {dist: normal, mean: 3 s, std: 0.5 s}
@@ -31,12 +66,11 @@ tasks:
             resource: packers
             payload: {event_type: order_packed}
     commands:
-      - >-
-        desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7
-        --summary result.json
+      # Exits 1 when the check fails, which fails the task
+      - desflow experiment shop_check.yaml
     outputFiles:
-      - result.json
+      - results/packers/report.md
 
-  - id: read_result
+  - id: read_report
     type: io.kestra.plugin.core.log.Log
-    message: "{{ read(outputs.run_shop.outputFiles['result.json']) }}"
+    message: "{{ read(outputs.check_shop.outputFiles['results/packers/report.md']) }}"

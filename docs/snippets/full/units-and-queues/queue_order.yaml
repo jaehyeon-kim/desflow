@@ -1,0 +1,48 @@
+# Queue order: the packers serve express orders first, and the bench where each order is
+# checked serves the newest one first.
+# Run it with: desflow run queue_order.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+# --8<-- [start:queue-order]
+resources:
+  # fifo (the default), lifo or priority; priority serves the lowest number first,
+  # and equal priorities first in, first out
+  packers: {current_cap: 1, max_cap: 4, queue: priority}
+  # --8<-- [end:queue-order]
+  # --8<-- [start:queue]
+  # The newest order is served first
+  benches: {current_cap: 1, queue: lifo}
+  # --8<-- [end:queue]
+
+services:
+  packing: {dist: constant, value: 1.5 s}
+  checking: {dist: constant, value: 2 s}
+
+arrivals:
+  orders:
+    dist: exponential
+    rate: 0.4
+    spawn: pack_order
+    attributes: {tier: 2}
+  express:
+    dist: exponential
+    rate: 0.1
+    spawn: pack_order
+    attributes: {tier: 1}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    priority: attr.tier
+    payload: {event_type: order_packed}
+    next: check_order
+  check_order:
+    service: checking
+    resource: benches
+    payload: {event_type: order_checked}
+
+run: {until: 1 min}

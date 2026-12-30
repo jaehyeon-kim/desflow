@@ -25,6 +25,7 @@ and 10, where the order of the events at one time shows a difference.
 
 import inspect
 import json
+import re
 from pathlib import Path
 from typing import Any, Optional
 
@@ -90,6 +91,22 @@ def _check_monitoring(monitored: Any, yaml_run: Any, low_run: Any) -> None:
         assert harness.trace_series(low_run.trace) == wanted_trace
 
 
+def _check_variables(case: str, monitored: Any, *runs: Any) -> None:
+    """The final values that a program writes to `VARS`, by a full path or by the name
+    of a variable, are those of the registry at the end of each run."""
+    variables = dict(getattr(monitored, "VARS", {}))
+    if not variables:
+        return
+    text = (FOLDER / harness.folder_of(case) / "model.yaml").read_text("utf-8")
+    found = re.search(r"sim_id: (\w+)", text)
+    assert found is not None
+    for name, wanted in variables.items():
+        path = name if "." in name else f"{found[1]}.variables.{name}"
+        for run in runs:
+            env = getattr(run.app_or_env, "env", run.app_or_env)
+            assert env.registry.get(path).value == wanted, (path, wanted)
+
+
 _MESSAGE_START = 30
 
 
@@ -121,9 +138,12 @@ def _same_original_error(
     if text is None or error is None:
         return
     assert not text.startswith("TimeoutError"), text
-    if size is not None:
-        return
     name, _, message = text.partition(": ")
+    if size is not None:
+        # At another size another entity can fail first, with another message
+        if not isinstance(error, (TaskFailed, SignalFailed)):
+            assert type(error).__name__ == name, (text, error)
+        return
     if isinstance(error, (TaskFailed, SignalFailed)):
         assert name == harness.WRAPPED.get(case), (text, error)
         assert message[:_MESSAGE_START] == str(error.reason)[:_MESSAGE_START], (
@@ -152,11 +172,19 @@ def _check(case: str, tmp_path: Path, size: Any = None) -> None:
     if isinstance(yaml_run.error, BlueprintError):
         # the load refuses the document: the Builder and the Low-level form refuse the
         # same input when they run, and the original program fails as well
-        assert builder_run.error is not None and low_run.error is not None
+        for error in (builder_run.error, low_run.error):
+            assert error is not None and not isinstance(error, TimeoutError), error
+        start = str(builder_run.error)[:_MESSAGE_START]
+        assert start in str(yaml_run.error), (builder_run.error, yaml_run.error)
         if (FOLDER / harness.folder_of(case) / "original.py").exists():
             assert harness.run_original(case, size)[1] is not None
         return
     _same_error(builder_run.error, yaml_run.error)
+    factor = getattr(yaml_run.app_or_env, "factor", 0)
+    if factor and yaml_run.records:
+        # A paced run takes at least the real time of its last record
+        last = max(r["sim_ts"] for r in yaml_run.records)
+        assert yaml_run.seconds >= 0.95 * factor * last  # type: ignore[attr-defined]
     _same_original_error(
         case,
         None
@@ -204,8 +232,8 @@ def _check(case: str, tmp_path: Path, size: Any = None) -> None:
         monitored = harness.form(case, "original").HARNESS
         for name in ("TELE", "TRACE"):  # what the program's monitoring patches record
             getattr(monitored, name, []).clear()
-        log, error, grants = harness.run_original(case, size)
-        _same_original_error(case, error, fixed_run.error, size)
+        log, theirs, grants = harness.run_original(case, size)
+        _same_original_error(case, theirs, fixed_run.error, size)
     else:
         expected = json.loads((folder / "expected.json").read_text("utf-8"))
         log = [tuple(row) for row in expected["records"]]
@@ -213,6 +241,7 @@ def _check(case: str, tmp_path: Path, size: Any = None) -> None:
     assert harness.normal(fixed_run.records, grants) == log
     if (folder / "original.py").exists():
         _check_monitoring(monitored, yaml_run, low_run)
+        _check_variables(case, monitored, fixed_run)
     assert harness.normal(low_run.records, grants) == harness.normal(
         yaml_run.records, grants
     )
@@ -330,7 +359,12 @@ def _gives_the_originals_records(case: str, tmp_path: Path, size: int) -> bool:
     the test: the size harness has removed a run the program makes.
     """
     if harness.has_a_generator(case):
-        return harness.matches_generator(case, tmp_path, size)
+        try:
+            return harness.matches_generator(case, tmp_path, size)
+        except RuntimeError as refused:
+            # An order of four products needs four of them (BT-LD1)
+            assert "has no row left" in str(refused.__cause__), refused.__cause__
+            return False
     fixed_run = harness.run_yaml(case, tmp_path, size, fixed=True)
     try:
         log, error, grants = harness.run_original(case, size)

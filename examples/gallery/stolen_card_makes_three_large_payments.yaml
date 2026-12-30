@@ -34,6 +34,7 @@ tasks:
     next:
       when:
         - {condition: payload.stolen, task: burst}
+  # --8<-- [start:key]
   burst:
     payload: null
     spawn:
@@ -48,5 +49,6 @@ tasks:
       card: {gen: expr, expr: arg.card}
       amount: {gen: uniform, low: 500, high: 2000, decimals: 2}
       fraud: true
+  # --8<-- [end:key]
 
 run: {until: 600}

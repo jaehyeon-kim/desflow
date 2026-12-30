@@ -41,6 +41,7 @@ def build() -> SimulationContext:
         },
         name="tasks.place_bet",
     )
+    # --8<-- [start:key]
     settle_payload = Template(
         {
             "bet_id": {"gen": "upstream", "path": "bet_id"},
@@ -66,6 +67,7 @@ def build() -> SimulationContext:
         },
         name="tasks.settle_bet",
     )
+    # --8<-- [end:key]
 
     @app.task(name="place_bet", next="settle_bet")
     def place_bet(task_id):

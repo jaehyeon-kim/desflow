@@ -11,7 +11,7 @@ Run it with: python examples/gallery/point_in_time_training_set_builder.py
 import logging
 from datetime import datetime, timezone
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Wait
 from desflow.values import Template
 
 UNTIL = 40 * 86400
@@ -36,6 +36,7 @@ def build() -> SimulationContext:
             spawn="features",
             key=lambda n, number=number: f"customer-{number}",
         )
+    # --8<-- [start:key]
     features_payload = Template(
         {
             "customer_id": {"gen": "entity"},
@@ -58,13 +59,14 @@ def build() -> SimulationContext:
         },
         name="tasks.label",
     )
+    # --8<-- [end:key]
 
     @app.task(name="features", next="label")
     def features(task_id):
         """Gives the features of a customer."""
         return features_payload
 
-    @app.task(name="label", wait={"timeout": "7 days"})
+    @app.task(name="label", wait=Wait(timeout="7 days"))
     def label(task_id):
         """Says, 7 days later, whether the customer left."""
         return label_payload

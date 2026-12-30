@@ -66,7 +66,7 @@ def build() -> SimulationContext:
     app.add_egress(
         KafkaEgress(
             bootstrap_servers=os.environ.get(
-                "KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"
+                "KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"
             ),
             event_topic="retail-orders",
         ),
@@ -107,6 +107,7 @@ def build() -> SimulationContext:
         },
         name="tasks.product",
     )
+    # --8<-- [start:key]
     order_payload = Template(
         {
             "order_id": {"gen": "sequence", "start": 1},
@@ -129,6 +130,7 @@ def build() -> SimulationContext:
         },
         name="tasks.invoice",
     )
+    # --8<-- [end:key]
 
     @app.task(name="customer", history=1_000_000)
     def customer(task_id):

@@ -1,0 +1,47 @@
+# Random incidents: now and then a slow label printer makes the packing five times as
+# slow, and one of the two packing halls has a bench out of order.
+#
+# Run it with: desflow run incidents.yaml --stdout
+
+simulation: {sim_id: Shop, factor: 0, random_seed: 2}
+
+resources:
+  north: {current_cap: 2, max_cap: 2}
+  south: {current_cap: 2, max_cap: 2}
+
+services:
+  packing: {dist: exponential, mean: 40 s}
+
+arrivals:
+  north_orders: {dist: exponential, mean: 60 s, spawn: pack_north}
+  south_orders: {dist: exponential, mean: 60 s, spawn: pack_south}
+
+tasks:
+  pack_north:
+    resource: north
+    service: packing
+    payload: {event_type: order_packed, hall: north}
+  pack_south:
+    resource: south
+    service: packing
+    payload: {event_type: order_packed, hall: south}
+
+# --8<-- [start:incidents]
+incidents:
+  slow_packing:
+    targets: [Shop.service.packing]
+    # from the end of one to the start of the next
+    every: {dist: exponential, mean: 3 h}
+    lasts: {dist: lognormal, mean: 20 min, std: 10 min}
+    factor: 5  # each order takes five times as long
+    record: {cause: label printer}
+  bench_down:
+    targets: [Shop.resources.north.current_cap, Shop.resources.south.current_cap]
+    hits: 1  # one of the two, drawn each time
+    active: true  # the default; false starts the run with it off
+    every: {dist: exponential, mean: 4 h}
+    lasts: {dist: uniform, low: 15 min, high: 45 min}
+    value: 1
+# --8<-- [end:incidents]
+
+run: {until: 24 h}

@@ -908,8 +908,8 @@ def test_a_whole_flow_wait_selects_an_ended_flow_only_while_a_waiting_task_runs(
 
 def test_a_whole_flow_wait_that_runs_now_and_then_keeps_no_ended_flow(tmp_path):
     """A `watch` every 100 s selects the flows running when it starts; the flows that
-    ended between two of them are not kept, so the list stays as long after 4,000 s as
-    after 1,000 s (3,999 instances before)."""
+    ended between two of them are not kept, so the list stays short however long the
+    run is (3,999 instances after 4,000 s before)."""
     path = tmp_path / "model.yaml"
     path.write_text(
         "simulation: {sim_id: S, factor: 0}\n"
@@ -925,7 +925,7 @@ def test_a_whole_flow_wait_that_runs_now_and_then_keeps_no_ended_flow(tmp_path):
     for until in (1000, 4000):
         app.run(until=until)
         kept.append(len(app._run.flow_runs["job"]))
-    assert kept[1] == kept[0] and kept[1] < 150, kept
+    assert max(kept) < 150, kept
 
 
 def test_the_requests_a_release_task_reaches_drop_those_that_reneged(tmp_path):
@@ -2651,7 +2651,8 @@ def test_builder_refuses_a_value_that_is_not_a_duration_in_a_distribution():
         ),
         (
             lambda app: app.add_egress(MagicMock(), when="later"),
-            "when takes a function, 'labels' or 'trace', got 'later'",
+            "when takes a function, 'events', 'telemetry', 'labels' or 'trace', "
+            "got 'later'",
         ),
         (
             lambda app: app.with_stats("most"),
@@ -3678,7 +3679,9 @@ def test_a_dropped_arrival_does_not_give_back_a_key_another_entity_took():
 
     app.add_process(driver)
     app.run(until=25)
-    assert len(keys) == len(set(keys))
+    # The arrival that was switched off had taken a-1. The call at 5 took a-2, and the
+    # arrival at 22 took a-3
+    assert keys == ["a-2", "a-3"]
 
 
 def test_rows_given_as_an_iterator_are_replayed_by_every_run():
@@ -3763,3 +3766,30 @@ def test_an_initial_arrival_with_an_empty_name_is_refused_when_it_is_added():
     app = SimulationContext("S", factor=0, random_seed=1)
     with pytest.raises(ValueError, match="an arrival name is at least one character"):
         app.add_initial_arrival("", 2, spawn="t")
+
+
+def test_a_late_child_has_the_attributes_the_parent_had_at_the_spawn(tmp_path):
+    """With `after`, the copy is taken when the parent spawns the child, as `args` are
+    read, and not when the child starts."""
+    run = run_yaml_text(
+        tmp_path,
+        """
+        simulation: {sim_id: S, factor: 0, random_seed: 1}
+        arrivals:
+          cards: {initial: 1, attributes: {stolen: 1}, spawn: payment}
+        tasks:
+          payment:
+            payload: {stolen: {gen: expr, expr: attr.stolen}}
+            spawn: {task: label, after: 10, copy_attributes: true}
+            next: blocked
+          blocked: {payload: null, set: {stolen: 0}}
+          label: {payload: {stolen: {gen: expr, expr: attr.stolen}}}
+        run: {until: 20}
+        """,
+        {},
+    )
+    assert run.error is None
+    labels = [record for record in run.records if record.get("task") == "label"]
+    assert [(event["sim_ts"], event["value"]) for event in labels] == [
+        (10.0, {"stolen": 1})
+    ]

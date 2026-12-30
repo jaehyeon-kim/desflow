@@ -6,10 +6,12 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Deque, Dict, List, Mapping, Optional, Tuple
 
-from desflow.server.child.protocol import History
+from desflow.server.child.protocol import History, encode
 from desflow.server.domain import with_keys
 
 KEPT_RECORDS = 5000
+# The same in bytes, for a run with large records
+_KEPT_BYTES = 10 * 1024 * 1024
 
 Item = Tuple[int, str, Dict[str, Any]]
 
@@ -27,6 +29,8 @@ class LiveRun:
         records: How many events and telemetry records the run has published.
         dropped: How many records did not reach the server.
         log: The last lines of the run's log, when a worker sends them.
+        movements: The way of each entity through the run, from its end until it is
+            stored.
         ended: Whether the run has ended.
         simulation: The run's simulation, in the process that runs it.
         sim_id: The model's sim id, once the run has reported it.
@@ -34,7 +38,9 @@ class LiveRun:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._items: Deque[Item] = deque(maxlen=KEPT_RECORDS)
+        self._items: Deque[Item] = deque()
+        self._sizes: Deque[int] = deque()
+        self._size = 0
         self._number = 0
         self._history = History(10.0)
         self.values: Dict[str, Any] = {}
@@ -45,6 +51,7 @@ class LiveRun:
         self.records: Dict[str, int] = {"events": 0, "telemetry": 0}
         self.dropped = 0
         self.log: Optional[List[str]] = None
+        self.movements: Optional[Dict[str, Any]] = None
         self.ended = False
         self.simulation: Optional[str] = None
         self.sim_id: Optional[str] = None
@@ -86,6 +93,8 @@ class LiveRun:
                 self.dropped = message["dropped"]
             elif kind == "history":
                 self._history.merge(message)
+            elif kind == "movements":
+                self.movements = message["movements"]
             elif kind == "closing":
                 self.batches_left = message["batches"]
             elif kind == "new_status":
@@ -169,7 +178,15 @@ class LiveRun:
 
     def _add(self, kind: str, data: Dict[str, Any]) -> None:
         self._number += 1
+        size = len(encode(data))
         self._items.append((self._number, kind, data))
+        self._sizes.append(size)
+        self._size += size
+        while len(self._items) > KEPT_RECORDS or (
+            self._size > _KEPT_BYTES and len(self._items) > 1
+        ):
+            self._items.popleft()
+            self._size -= self._sizes.popleft()
 
 
 # The most records in one row, and how long rows without records are kept: longer than
@@ -209,6 +226,8 @@ class OutgoingRun(LiveRun):
         if message["type"] == "progress":
             message = {**message, "dropped": message["dropped"] + self._left_out}
         super().take(message)
+        if message["type"] == "movements":
+            return  # the worker stores them, and the server reads them from there
         with self._lock:
             self._messages.append(message)
 

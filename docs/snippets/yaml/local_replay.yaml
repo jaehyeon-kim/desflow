@@ -1,4 +1,4 @@
-# The Local Replay tutorial: a recorded morning of orders, at their recorded times.
+# The Replaying Orders tutorial: a recorded morning of orders, at their recorded times.
 # Run it with: desflow run local_replay.yaml
 simulation:
   sim_id: Shop

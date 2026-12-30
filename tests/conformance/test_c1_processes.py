@@ -210,7 +210,7 @@ def test_c1_start_a_process_after_a_delay_at_a_tie():
     env.process(arrivals())
     env.run(until=8)
     # the delayed courier and the arrival at 6 both run at 6
-    assert [t for t, _ in out] == [6, 6]
+    assert out == [(6, "other"), (6, "courier")]
 
     # the builder spawns a courier with after=3 that lands at 6 beside an arrival
     app = SimulationContext("C1", factor=0.0)
@@ -237,8 +237,12 @@ def test_c1_start_a_process_after_a_delay_at_a_tie():
 
     app.add_process(script)
     records = run_builder(app, 8)
-    assert times(records, "courier") == [6.0]
-    assert times(records, "other") == [6.0]
+    at_six = [
+        r["task"]
+        for r in records
+        if r["stream_type"] == "event" and r["sim_ts"] == 6 and "event" in r["value"]
+    ]
+    assert at_six == ["other", "courier"]
 
 
 def test_c1_start_a_process_after_a_delay_refuses_zero():
@@ -252,6 +256,14 @@ def test_c1_start_a_process_after_a_delay_refuses_zero():
         @app.task(spawn={"task": "x", "after": 0}, name="pack")
         def pack(task_id):
             return {}
+
+    def nothing():
+        yield
+
+    app.start(until=1)
+    with pytest.raises(ValueError, match="delay.*must be > 0"):
+        app.spawn(nothing(), delay=0)
+    app.finish()
 
 
 # ----------------------------------------------- be told when an event happens (U2)

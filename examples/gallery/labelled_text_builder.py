@@ -98,6 +98,7 @@ def build() -> SimulationContext:
             }
         },
     )
+    # --8<-- [start:key]
     review_payload = Template(
         {
             "review_id": {"gen": "sequence", "start": 1},
@@ -152,6 +153,7 @@ def build() -> SimulationContext:
             },
         },
     )
+    # --8<-- [end:key]
 
     @app.task(name="message")
     def message(task_id):

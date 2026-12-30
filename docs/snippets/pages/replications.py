@@ -4,14 +4,20 @@ import logging
 
 from desflow import (
     CapacityConfig,
+    Check,
+    CheckFailed,
+    Compare,
     ConsoleEgress,
     DistributionConfig,
     DynamicResource,
+    ExperimentSpec,
     LowLevelModel,
     SimParameter,
     SimulationContext,
     replicate,
+    run_experiment,
 )
+from desflow.analysis import find_warmup
 
 logging.basicConfig(
     level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -56,6 +62,28 @@ def builder():
     return result
 
 
+def precise():
+    # --8<-- [start:precision]
+    # 10 replications, then more until each half-width is within 10% of its mean
+    result = replicate(
+        shop, 10, seed=42, until="1 h", warmup="3 min", measures=MEASURES,
+        precision=0.1, max_n=200,
+    )  # fmt: skip
+    print(result.precision["replications"], result.precision["reached"])
+    # --8<-- [end:precision]
+    return result
+
+
+def settled():
+    # --8<-- [start:warmup]
+    # 10 runs of 2 hours from an empty shop, each cut into 100 windows
+    found = find_warmup(shop, MEASURES, seed=42, until="2 h")
+    print(found.text())
+    print(found.warmup)  # seconds, or None when a measure has not settled
+    # --8<-- [end:warmup]
+    return found
+
+
 def pack(env, sampler, packers, task_id):
     config = env.registry.get_config("Shop.service.packing")
     env.stats.task_queued("pack", task_id)
@@ -96,6 +124,48 @@ def low_level():
 
 
 # --8<-- [end:low-level]
+
+
+def low_level_studies():
+    # --8<-- [start:low-level-precision]
+    # 10 replications, then more until each half-width is within 10% of its mean
+    result = replicate(
+        LowLevelModel(model, sim_id="Shop"), 10, seed=42, until=3600, warmup=180,
+        measures=MEASURES, precision=0.1, max_n=200,
+    )  # fmt: skip
+    print(result.precision["replications"], result.precision["reached"])
+    # --8<-- [end:low-level-precision]
+    # --8<-- [start:low-level-warmup]
+    # 10 runs of 2 hours from an empty shop, each cut into 100 windows
+    found = find_warmup(
+        LowLevelModel(model, sim_id="Shop"), MEASURES, seed=42, until=7200
+    )
+    print(found.text())
+    print(found.warmup)  # seconds, or None when a measure has not settled
+    # --8<-- [end:low-level-warmup]
+    # --8<-- [start:low-level-experiment]
+    EXPERIMENT = ExperimentSpec(
+        experiment="packers",
+        # model is a function that builds the shop from an environment and a sampler
+        model=LowLevelModel(model, sim_id="Shop"),
+        until=3600,
+        warmup=180,
+        replications=10,
+        seed=42,
+        measures=["tasks.pack.wait_mean"],
+        variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+        compare=[Compare(baseline="two", variant="three")],
+        checks=[Check(measure="tasks.pack.wait_mean", variant="two", max=2)],
+    )
+    try:
+        study = run_experiment(EXPERIMENT)  # writes results/packers, then checks
+    except CheckFailed as failed:
+        study = failed.result  # every file is written before it is raised
+        print(failed)
+    # --8<-- [end:low-level-experiment]
+    return result, found, study
+
+
 if __name__ == "__main__":
     result = builder()
     # --8<-- [start:read]
@@ -108,3 +178,7 @@ if __name__ == "__main__":
         print(row["replication"], row["seed"], row["measure"], row["value"])
     # --8<-- [end:read]
     assert low_level().values == result.values  # the two forms are one model
+    assert precise().precision["reached"]
+    assert settled().warmup
+    result, found, study = low_level_studies()
+    assert result.values == precise().values and found.warmup and study.summary

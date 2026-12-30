@@ -57,6 +57,29 @@ async def get(connection: AsyncConnection, run_id: str) -> Optional[Row]:
     return None if row is None else dict(row)
 
 
+async def standing(connection: AsyncConnection, run_id: str) -> Optional[Row]:
+    """How far the simulation of an evaluation is: `asked`, `seen` and `run_status`, and
+    an `observation` that is None when there is none yet. It reads no large column.
+
+    Args:
+        connection: A connection to the database.
+        run_id: The run.
+    """
+    query = (
+        sa.select(evaluations.c.asked, evaluations.c.seen)
+        .add_columns(
+            evaluations.c.observation.is_not(None).label("observed"),
+            runs.c.status.label("run_status"),
+        )
+        .join(runs, runs.c.run_id == evaluations.c.run_id)
+        .where(evaluations.c.run_id == run_id)
+    )
+    row = (await connection.execute(query)).mappings().first()
+    if row is None:
+        return None
+    return {**row, "observation": "" if row["observed"] else None}
+
+
 async def newest(
     connection: AsyncConnection, simulation: Optional[str], limit: int
 ) -> List[Row]:

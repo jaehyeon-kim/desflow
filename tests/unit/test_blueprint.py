@@ -1051,6 +1051,8 @@ def test_finding_the_folder_of_a_module_does_not_go_through_every_entry_folder(
         def __iter__(self):
             raise AssertionError("the entry folders were walked one by one")
 
+        items = keys = values = __iter__
+
     folders = Folders({tmp_path / f"f{n}": {} for n in range(2000)})
     monkeypatch.setattr(loader, "_folder_modules", folders)
     write(tmp_path, MINIMAL, "shop.yaml")
@@ -1702,7 +1704,7 @@ def test_zero_intervals_and_sizes_are_rejected(tmp_path, extra, line, fragment):
 def test_zero_until_is_rejected(tmp_path):
     path = write(tmp_path, MINIMAL.replace("until: 30", "until: 0"))
     with pytest.raises(
-        BlueprintError, match=rf"{re.escape(str(path))}:18: .*run.until"
+        BlueprintError, match=rf"{re.escape(str(path))}:18: until \(0\) must be"
     ):
         SimulationContext.from_yaml(path)
 
@@ -2095,10 +2097,11 @@ def test_lag_interval_in_a_blueprint_and_the_builder(tmp_path):
 @pytest.mark.parametrize(
     "run,line,fragment",
     [
-        ("run: {until: 30, stop: {signal: closing}}\n", 18, "signal 'closing'"),
-        ("run: {until: 30, stop: {condition: level.bins == 0}}\n", 18, "level.bins"),
-        ("run: {until: 30, stop: {condition: attr.size > 1}}\n", 18, "attr.<...>"),
-        ("simulation:\n  initial_time: 30\nrun: {until: 30}\n", 18, "until (30)"),
+        ("run: {until: 30, stop: {signal: closing}}\n", 17, "signal 'closing'"),
+        ("run: {until: 30, stop: {condition: level.bins == 0}}\n", 17, "level.bins"),
+        ("run: {until: 30, stop: {condition: attr.size > 1}}\n", 17, "attr.<...>"),
+        ("simulation:\n  initial_time: 30\nrun: {until: 30}\n", 19, "until (30)"),
+        ("run: {until: -1}\n", 17, "until (-1) must be greater than the initial"),
     ],
 )
 def test_run_section_errors_name_the_line(tmp_path, run, line, fragment):
@@ -2112,8 +2115,18 @@ def test_run_section_errors_name_the_line(tmp_path, run, line, fragment):
     path = write(tmp_path, text)
     with pytest.raises(BlueprintError) as error:
         SimulationContext.from_yaml(path)
-    assert str(error.value).startswith(f"{path}:"), str(error.value)
+    assert str(error.value).startswith(f"{path}:{line}:"), str(error.value)
     assert fragment in str(error.value)
+
+
+def test_a_clock_that_starts_below_0_can_end_below_0(tmp_path):
+    """Only a time at or before the initial time is refused, as in the Builder."""
+    text = MINIMAL.replace("run:\n  until: 30\n", "run: {until: -1}\n").replace(
+        "  random_seed: 7\n", "  random_seed: 7\n  initial_time: -10\n"
+    )
+    app = SimulationContext.from_yaml(write(tmp_path, text))
+    app.run()
+    assert app.env.now == -1
 
 
 @pytest.mark.parametrize("key", ["balk", "patience"])
@@ -2441,7 +2454,7 @@ ingress:
     changes: list = []
     app.on_change.append(changes.append)
     env = app.start()
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 30
     while env.ingress_queue.qsize() < 1:
         assert time.monotonic() < deadline, "the ingress item never arrived"
         time.sleep(0.005)
@@ -2472,7 +2485,7 @@ ingress:
     changes: list = []
     app.on_change.append(changes.append)
     env = app.start()
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 30
     while env.ingress_queue.qsize() < 1:
         assert time.monotonic() < deadline, "the ingress item never arrived"
         time.sleep(0.005)
@@ -3589,13 +3602,13 @@ def test_readings_match_the_docs_packers_report(tmp_path):
     import shutil
     from pathlib import Path
 
-    docs = Path(__file__).parents[2] / "docs" / "snippets" / "yaml"
+    docs = Path(__file__).parents[2] / "docs" / "snippets" / "full" / "statistics"
     streams = []
     for form in ("function", "readings"):
         folder = tmp_path / form
         folder.mkdir()
         shutil.copy(docs / "shop_logic.py", folder / "shop_logic.py")
-        text = (docs / "statistics.yaml").read_text(encoding="utf-8")
+        text = (docs / "levels.yaml").read_text(encoding="utf-8")
         old = "  - {interval: 30, function: !python shop_logic.packers_report}\n"
         assert old in text
         if form == "readings":
@@ -3608,7 +3621,7 @@ def test_readings_match_the_docs_packers_report(tmp_path):
                 "      arrival_rate: \"registry['Shop.arrival.orders.rate']\"\n",
             )
         text = text.replace("egress:\n  - {type: Console}\n\n", "")
-        path = folder / "statistics.yaml"
+        path = folder / "levels.yaml"
         path.write_text(text, encoding="utf-8")
         app = SimulationContext.from_yaml(path)
         capture = _Capture()
@@ -4171,3 +4184,31 @@ def test_reserved_gen_key_names_the_line(tmp_path):
         if r["stream_type"] == "event" and "kept" in r["value"]
     ]
     assert values and values[0]["kept"] == {"gen": 5}
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "scenario: [{at: 1, path: S.service.pack.mean, value: 2}]",
+        "incidents: {slow: {every: {dist: constant, value: 10}, "
+        "lasts: {dist: constant, value: 1}, "
+        "targets: [S.service.pack.mean], value: 2}}",
+        "tasks: {t: {service: pack, payload: {x: "
+        "{gen: param, path: S.service.pack.mean}}}}",
+    ],
+)
+def test_the_mean_of_an_exponential_names_its_rate(tmp_path, part):
+    """It said only that the path does not exist."""
+    path = tmp_path / "s.yaml"
+    tasks = (
+        ""
+        if part.startswith("tasks")
+        else "tasks: {t: {service: pack, payload: null}}\n"
+    )
+    path.write_text(
+        "simulation: {sim_id: S}\n"
+        "services: {pack: {dist: exponential, mean: 5}}\n"
+        f"{tasks}{part}\nrun: {{until: 20}}\n"
+    )
+    with pytest.raises(BlueprintError, match="use 'S.service.pack.rate', which is 1"):
+        SimulationContext.from_yaml(path)

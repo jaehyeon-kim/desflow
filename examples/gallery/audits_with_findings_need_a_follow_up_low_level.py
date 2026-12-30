@@ -96,6 +96,7 @@ def build(env):
             "finding": weighted(finding, {"clean": 85, "issue": 15}),
         }
 
+    # --8<-- [start:key]
     def audit(key):
         made = yield from step(key, "audit", audit_payload)
         if made["finding"] == "issue":
@@ -104,6 +105,8 @@ def build(env):
                 "follow_up",
                 lambda: {"merchant": made["merchant"], "event_type": "follow_up_done"},
             )
+
+    # --8<-- [end:key]
 
     def audits_due():
         gap = env.registry.get_config("Compliance.arrival.audits_due")

@@ -6,7 +6,7 @@ and the stored graph when a view is read, so versions stored by an earlier serve
 them too.
 """
 
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Collection, Dict, List, Mapping, NamedTuple, Optional, Tuple
 
 SECONDS = "s"
 PER_SECOND = "per second"
@@ -97,6 +97,8 @@ _TIMES = {
     "service": _times("service time", "How many a busy unit finishes each second."),
     "time_to_failure": _times("time to failure", "How often it fails."),
     "repair": _times("repair time", "How many repairs end each second."),
+    "every": _times("time between incidents", "How often one starts."),
+    "lasts": _times("time an incident lasts", "How many end each second."),
 }
 
 _COUNTS: Dict[str, _Words] = {
@@ -205,12 +207,18 @@ def parameter(path: str, sim_id: str, explained: Optional[Mapping[str, Any]]) ->
         label, measure, description = _UNIT[attr]
         words = (label.format(unit=unit), measure, description.format(unit=unit))
         owner = resource
-    if kind == "breakdown":
+    if kind == "incidents" and attr == "active":
+        words = ("On", "", f"Whether the incident {owner} happens.")
+    elif kind in ("breakdown", "incidents"):
         owner, _, part = owner.rpartition(".")
         words = _TIMES[part].get(attr) if part in _TIMES else None
         if words is not None and attr in ("rate", "p", "shape", "scale"):
-            # Both times of a breakdown have one, so the label says which it is
-            words = (f"{words[0]} of the {part.replace('_', ' ')}", *words[1:])
+            # Both times of a breakdown or an incident have one, so the label says which
+            what = {
+                "every": "time between incidents",
+                "lasts": "time an incident lasts",
+            }.get(part, part.replace("_", " "))
+            words = (f"{words[0]} of the {what}", *words[1:])
     elif kind in _TIMES:
         words = _TIMES[kind].get(attr)
     if words is None:
@@ -219,7 +227,10 @@ def parameter(path: str, sim_id: str, explained: Optional[Mapping[str, Any]]) ->
 
 
 def reading(
-    path: str, sim_id: Optional[str], explained: Optional[Mapping[str, Any]]
+    path: str,
+    sim_id: Optional[str],
+    explained: Optional[Mapping[str, Any]],
+    known: Optional[Collection[str]] = None,
 ) -> Optional[Name]:
     """A built-in statistic in words, or None for a reading the model publishes itself.
 
@@ -228,6 +239,7 @@ def reading(
             `Shop.stats.resources.packers.queue_length`.
         sim_id: The model's sim id, or None when it is not known.
         explained: The version's explanation, or None when it has none.
+        known: The ids of the graph's nodes, for a caller that asks for many readings.
     """
     prefix = f"{sim_id}.stats."
     if sim_id is None or not path.startswith(prefix):
@@ -239,10 +251,15 @@ def reading(
         return None
     if kind == "units":
         owner = owner.rpartition(".")[0]  # the unit's resource
-    return Name(*words, _nodes(kind, owner, explained))
+    return Name(*words, _nodes(kind, owner, explained, known))
 
 
-def _nodes(kind: str, owner: str, explained: Optional[Mapping[str, Any]]) -> List[str]:
+def _nodes(
+    kind: str,
+    owner: str,
+    explained: Optional[Mapping[str, Any]],
+    known: Optional[Collection[str]] = None,
+) -> List[str]:
     """The graph's nodes that a path belongs to. A service belongs to each task that
     has it, and a member of a family, such as `desk[3]`, to the family's node."""
     nodes = explained["graph"]["nodes"] if explained else []
@@ -250,7 +267,8 @@ def _nodes(kind: str, owner: str, explained: Optional[Mapping[str, Any]]) -> Lis
         return [one["id"] for one in nodes if one.get("service") == owner]
     if kind not in _NODE_KINDS:
         return []
-    known = {one["id"] for one in nodes}
+    if known is None:
+        known = {one["id"] for one in nodes}
     family = owner.rpartition("[")[0] if owner.endswith("]") else owner
     for name in (owner, family):
         if f"{_NODE_KINDS[kind]}:{name}" in known:

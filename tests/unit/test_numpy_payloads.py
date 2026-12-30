@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from desflow.core import environment
 from desflow.core.environment import _jsonable
 
 
@@ -18,7 +19,10 @@ from desflow.core.environment import _jsonable
     ids=["float64", "int64", "float32", "bool", "array"],
 )
 def test_a_numpy_value_is_written_as_its_python_value(value, expected):
-    assert _jsonable({"x": value}) == {"x": expected}
+    written = _jsonable({"x": value})
+    assert written == {"x": expected}
+    # A NumPy number equals the Python one, so the type is compared too
+    assert type(written["x"]) is type(expected)
 
 
 def test_a_numpy_nan_is_written_as_null():
@@ -36,3 +40,13 @@ def test_a_decimal_nan_or_infinity_is_written_as_null(text):
     if text != "sNaN":  # a signaling NaN cannot be in a set
         assert _jsonable({"x": {Decimal(text)}}) == {"x": [None]}
     assert _jsonable({"x": Decimal("1.5")}) == {"x": "1.5"}
+
+
+def test_a_payload_with_very_many_keys_does_not_fill_the_kept_ones(monkeypatch):
+    monkeypatch.setattr(environment, "_good_keys", set())
+    monkeypatch.setattr(environment, "_MOST_GOOD_KEYS", 10)
+    large = {f"k{n}": 1 for n in range(11)}
+    assert _jsonable(large) == large
+    assert environment._good_keys == set()
+    _jsonable({"a": 1})
+    assert environment._good_keys == {"a"}

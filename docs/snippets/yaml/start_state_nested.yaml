@@ -1,4 +1,4 @@
-# The Start with Open Work section of Run Length: open work that is deeper in the model,
+# The Start with Open Work page: open work that is deeper in the model,
 # with values that its tasks read.
 simulation: {sim_id: Shop, factor: 0, random_seed: 1}
 

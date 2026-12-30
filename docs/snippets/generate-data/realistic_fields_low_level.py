@@ -1,4 +1,4 @@
-"""Extend payloads: Faker names, emails and places, and products from a CSV file.
+"""Realistic fields: Faker names, emails and places, and products from a CSV file.
 
 The low-level version of `realistic_fields.yaml`: plain SimPy on a
 `DynamicRealtimeEnvironment`, which publishes each record with `publish_event`. Each
@@ -8,7 +8,7 @@ CSV file read with the `csv` module, chosen by `Sampler.generator(<place>)` with
 popularity column as the weights.
 
 Needs: the fake extra.
-Run it with: python docs/snippets/generate-data/realistic_fields_low_level.py
+Run it with: python realistic_fields_low_level.py
 """
 
 import csv

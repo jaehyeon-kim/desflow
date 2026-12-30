@@ -97,7 +97,10 @@ def test_flush_gives_the_same_records_as_a_run_without_it():
             if flush:
                 app.flush()
         app.finish()
-        return [(r.get("event_type"), r["sim_ts"]) for r in sink.records]
+        return [
+            (r.get("key", r.get("path_id")), r["sim_ts"], r["value"])
+            for r in sink.records
+        ]
 
     assert records(True) == records(False)
 

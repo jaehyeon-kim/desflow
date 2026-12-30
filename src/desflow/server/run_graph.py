@@ -45,11 +45,21 @@ def build(run: Run) -> schemas.RunGraph:
         run: What it is made of.
     """
     explained = run.version["explain"]
-    owners = _readings(run)
-    nodes = [_node(node, run, owners) for node in explained["graph"]["nodes"]]
-    known = {
-        path for path in run.history if readings.reading(path, _sim_id(run), explained)
+    ids = {node["id"] for node in explained["graph"]["nodes"]}
+    named = {
+        path: name
+        for path in run.history
+        if (name := readings.reading(path, _sim_id(run), explained, ids)) is not None
     }
+    owners = _readings(run, named)
+    parameters: Dict[str, List[schemas.RegistryPath]] = {}
+    for one in run.parameters:
+        for node_id in one.nodes:
+            parameters.setdefault(node_id, []).append(one)
+    nodes = [
+        _node(node, run, owners, parameters.get(node["id"], []))
+        for node in explained["graph"]["nodes"]
+    ]
     return schemas.RunGraph(
         sim_ts=run.sim_ts,
         active=run.active,
@@ -58,7 +68,7 @@ def build(run: Run) -> schemas.RunGraph:
         parameters=[one for one in run.parameters if not one.nodes],
         readings=[
             schemas.Reading(path=path, label=path, value=_last(run, path))
-            for path in sorted(set(run.history) - known)
+            for path in sorted(set(run.history) - set(named))
         ],
         numbers=_numbers(nodes, run.active),
     )
@@ -80,11 +90,10 @@ def _last(run: Run, path: str) -> float:
 _Owners = Dict[str, Dict[str, List[Tuple[str, schemas.Reading]]]]
 
 
-def _readings(run: Run) -> _Owners:
+def _readings(run: Run, names: Mapping[str, readings.Name]) -> _Owners:
     found: _Owners = {}
-    for path, series in run.history.items():
-        named = readings.reading(path, _sim_id(run), run.version["explain"])
-        if named is None or not named.nodes or not series["points"]:
+    for path, named in names.items():
+        if not named.nodes or not run.history[path]["points"]:
             continue
         owner, _, statistic = path.rpartition(".")
         one = schemas.Reading(
@@ -99,7 +108,12 @@ def _readings(run: Run) -> _Owners:
     return found
 
 
-def _node(node: Mapping[str, Any], run: Run, owners: _Owners) -> schemas.RunNode:
+def _node(
+    node: Mapping[str, Any],
+    run: Run,
+    owners: _Owners,
+    parameters: List[schemas.RegistryPath],
+) -> schemas.RunNode:
     listed = owners.get(node["id"], {})
     # A resource with named units has readings of its own beside those of each unit
     units = {owner: own for owner, own in listed.items() if ".stats.units." in owner}
@@ -117,7 +131,7 @@ def _node(node: Mapping[str, Any], run: Run, owners: _Owners) -> schemas.RunNode
         kind=node["kind"],
         label=node["label"],
         opaque=node["opaque"],
-        parameters=[one for one in run.parameters if node["id"] in one.nodes],
+        parameters=parameters,
         readings=[one for _, one in together],
         members=[
             schemas.Member(

@@ -65,6 +65,7 @@ tasks:
               - {value: "Hi, I have a question.", weight: 1}
               - {value: "Hello, is anyone there?", weight: 1}
 
+  # --8<-- [start:key]
   review:
     vars:
       sentiment:
@@ -97,5 +98,6 @@ tasks:
                 weight: 1
               - value: {gen: format, template: "I would not recommend this {product}."}
                 weight: 1
+  # --8<-- [end:key]
 
 run: {until: 10 min}

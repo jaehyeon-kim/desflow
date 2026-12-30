@@ -14,12 +14,12 @@ EXPECTED = ["YAML", "Builder", "Low-level"]
 OTHER_SETS = [
     ["uv", "pip"],
     ["Claude Code", "Codex", "Antigravity"],
-    ["Browser", "curl"],
+    ["Browser", "Terminal", "curl"],
     ["PostgreSQL", "Iceberg", "Kafka", "Storage"],
 ]
 # A SimPy Examples page shows SimPy's own file after the three forms, in its Full Files
 # (owner, 30 Oct 2026), so the shared tabs keep their names and order.
-SIMPY_EXAMPLES = ROOT / "docs" / "simpy" / "examples"
+SIMPY_EXAMPLES = ROOT / "docs" / "examples" / "simpy-examples"
 SIMPY_SET = EXPECTED + ["SimPy"]
 
 

@@ -72,12 +72,8 @@ async def test_postgres_ingress_loads_historical_state(postgres_container):
     ingress = PostgresIngress(dsn, table_name="test_sim_params")
     q = queue.Queue()
 
-    # 2. Run the ingress loop in a background task
-    task = asyncio.create_task(ingress.run(q))
-
-    # 3. Wait a brief moment for it to process Phase 1 and Phase 2
-    await asyncio.sleep(1.0)
-    task.cancel()
+    # 2. Run the ingress until both phases have given their change
+    await _run_ingress_until(ingress, q, 2)
 
     items = []
     while not q.empty():

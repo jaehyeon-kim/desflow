@@ -1,9 +1,8 @@
 """
-desflow: Real-time SimPy control plane for event-driven digital twins.
+desflow: SimPy simulations that can be changed while they run.
 
-Bridges operations research (SimPy discrete-event simulation) with modern data engineering
-(Kafka, Redis, Parquet, S3). Features the `SimulationContext` builder pattern to support
-digital twin configuration, dynamic registry updates, and asynchronous I/O egress.
+A run writes its events and statistics to sinks, such as Kafka, Redis, Parquet and S3.
+`SimulationContext` declares the parts of a model and runs it.
 
 Standard Usage Example:
     from desflow import SimulationContext, ConsoleEgress
@@ -61,18 +60,57 @@ from desflow.core.registry import (
 from desflow.core.sampler import Sampler
 from desflow.builder.signals import Signal, SignalFailed
 from desflow.builder.task import NO_RECORD, TaskFailed
+from desflow.models.faults import (
+    ChangeValue,
+    Delay,
+    Drop,
+    Faults,
+    NullField,
+    Repeat,
+    ShiftTime,
+)
 from desflow.models.flow import Entity, Upstream
 from desflow.builder.breakdowns import run_breakdowns
 from desflow.core.decisions import DecisionLog
 from desflow.core.replay import Row, read_trace, replay_rows
+from desflow.builder.incidents import run_incident
 from desflow.builder.scenario import run_scenario
 from desflow.models.params import (
     BreakdownConfig,
     CapacityConfig,
     ContainerConfig,
     DistributionConfig,
+    IncidentConfig,
     SimParameter,
     Unit,
+)
+from desflow.models.scenario import Step
+from desflow.models.settings import (
+    After,
+    Batch,
+    Cancel,
+    Decide,
+    Drain,
+    Fire,
+    Group,
+    Interrupt,
+    Listen,
+    Member,
+    Next,
+    On,
+    PreemptRule,
+    QueueOrder,
+    Release,
+    Request,
+    Resume,
+    Rule,
+    Running,
+    Segment,
+    Spawn,
+    StartEntity,
+    StartPlace,
+    Stop,
+    Wait,
 )
 from desflow.models.schemas import EventPayload, LabelPayload, TelemetryPayload
 from desflow.resources.container import ContainerBase, DynamicContainer
@@ -83,7 +121,16 @@ from desflow.analysis.fit import FitResult, fit_column
 from desflow.analysis.models import LowLevelModel
 from desflow.analysis.results import CheckFailed, ExperimentResult
 from desflow.analysis.runner import Replications, replicate, run_experiment
-from desflow.analysis.spec import ExperimentSpec
+from desflow.analysis.spec import (
+    Check,
+    Compare,
+    Control,
+    ExperimentSpec,
+    Observed,
+    Precision,
+    Range,
+    Search,
+)
 from desflow.loading import load_context
 from desflow.utils import time_to_seconds
 
@@ -124,7 +171,35 @@ __all__ = [
     "Unit",
     "BreakdownConfig",
     "run_breakdowns",
+    "IncidentConfig",
+    "run_incident",
     "run_scenario",
+    "Step",
+    "After",
+    "Batch",
+    "Cancel",
+    "Decide",
+    "Drain",
+    "Fire",
+    "Group",
+    "Interrupt",
+    "Listen",
+    "Member",
+    "Next",
+    "On",
+    "PreemptRule",
+    "QueueOrder",
+    "Release",
+    "Request",
+    "Resume",
+    "Rule",
+    "Running",
+    "Segment",
+    "Spawn",
+    "StartEntity",
+    "StartPlace",
+    "Stop",
+    "Wait",
     "read_trace",
     "replay_rows",
     "ContainerConfig",
@@ -136,6 +211,13 @@ __all__ = [
     "FileIngress",
     "ConsoleEgress",
     "SinkFaults",
+    "Faults",
+    "Drop",
+    "Repeat",
+    "Delay",
+    "NullField",
+    "ShiftTime",
+    "ChangeValue",
     "BaseDecisions",
     "PythonDecisions",
     "DecisionLog",
@@ -148,6 +230,13 @@ __all__ = [
     "LowLevelModel",
     "run_experiment",
     "ExperimentSpec",
+    "Check",
+    "Compare",
+    "Control",
+    "Observed",
+    "Precision",
+    "Range",
+    "Search",
     "ExperimentResult",
     "CheckFailed",
     "fit_column",

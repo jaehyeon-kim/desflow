@@ -20,6 +20,7 @@ from desflow import (
     DynamicResource,
     Sampler,
     SimParameter,
+    Step,
     run_scenario,
 )
 
@@ -37,10 +38,10 @@ PARAMS = SimParameter(
 # --8<-- [start:schedule]
 # The rush: twice the orders, and a second packer, from 120 to 180 seconds
 SCHEDULE = [
-    {"at": 120, "path": "Shop.arrival.orders.rate", "value": 0.8},
-    {"at": 120, "path": "Shop.resources.packers.current_cap", "value": 2},
-    {"at": 180, "path": "Shop.arrival.orders.rate", "value": 0.4},
-    {"at": 180, "path": "Shop.resources.packers.current_cap", "value": 1},
+    Step(at=120, path="Shop.arrival.orders.rate", value=0.8),
+    Step(at=120, path="Shop.resources.packers.current_cap", value=2),
+    Step(at=180, path="Shop.arrival.orders.rate", value=0.4),
+    Step(at=180, path="Shop.resources.packers.current_cap", value=1),
 ]
 # --8<-- [end:schedule]
 

@@ -1,0 +1,26 @@
+# A calibration: the arrival rate with which the model gives the values observed in the
+# real shop. Run it with: desflow experiment calibration_experiment.yaml
+experiment: fitted-rate
+
+model: trusting_results.yaml
+
+until: 1 h
+
+replications: 5
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean, resources.packers.utilization_avg]
+
+# --8<-- [start:match]
+observed: {file: checking_a_model_observed.csv}
+
+search:
+  # Measures of the observed file, with how much each counts
+  match: {tasks.pack_order.wait_mean: 1, resources.packers.utilization_avg: 1}
+  controls:
+    Shop.arrival.orders.rate: {low: 1.5, high: 2.1}
+  trials: 20
+# --8<-- [end:match]
+
+output: results/fitted-rate

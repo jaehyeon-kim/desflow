@@ -496,11 +496,12 @@ def _var_names(
             if name.isidentifier() and not keyword.iskeyword(name) and name not in used:
                 break
         else:
+            stem = plain or "field"
+            stem = stem if f"{stem}_2".isidentifier() else f"field_{stem}"
             number = 2
-            while f"{plain or 'field'}_{number}" in used:
+            while f"{stem}_{number}" in used:
                 number += 1
-            name = f"{plain or 'field'}_{number}"
-            name = name if name.isidentifier() else f"field_{name}"
+            name = f"{stem}_{number}"
         used.add(name)
         found[path] = name
     return found
@@ -701,6 +702,8 @@ def number_generator(
         return {"gen": "weighted", "choices": choices}
     data = np.asarray(values, dtype=float)
     low, high = _around(float(data.min()), float(data.max()), whole, (values, units))
+    if not low < high:
+        return low  # numbers that differ only in the last digits a float keeps
     if len(data) < _FEWEST:
         return _uniform(low, high, decimals, whole)
     # How much of the range was added because its ends are rare
@@ -752,7 +755,13 @@ def _around(
     small = max(step / 10, 1) if whole else step / 10
     lower -= small * rare(low) * (lower == low)
     upper += small * rare(high) * (upper == high)
-    return short(max(lower, 0) if low >= 0 else lower), short(upper)
+    lower = max(lower, 0) if low >= 0 else lower
+    if short(lower) <= low and high <= short(upper) and short(lower) < short(upper):
+        return short(lower), short(upper)
+    # The numbers are close together for their size, so they need all their digits
+    if whole:
+        return int(lower), int(upper)
+    return float(f"{lower:.12g}"), float(f"{upper:.12g}")
 
 
 def _uniform(low: float, high: float, decimals: int, whole: bool) -> Dict[str, Any]:
@@ -807,12 +816,16 @@ def _histogram(
         # A drawn number is rounded, so each part begins half a number earlier
         edges = [max(math.ceil(edge) - 0.5, 0) for edge in edges]
         edges[-1] += 1
+    limits_of = [short(edge) for edge in edges]
+    if limits_of[0] == limits_of[-1]:
+        # The numbers are close together for their size, so they need all their digits
+        limits_of = [float(f"{edge:.12g}") for edge in edges]
     # Two limits can be the same number after they are rounded
-    parts, sizes = [short(edges[0])], [0]
-    for edge, count in zip(edges[1:], counts, strict=True):
+    parts, sizes = [limits_of[0]], [0]
+    for limit, count in zip(limits_of[1:], counts, strict=True):
         sizes[-1] += int(count)
-        if short(edge) > parts[-1]:
-            parts.append(short(edge))
+        if limit > parts[-1]:
+            parts.append(limit)
             sizes.append(0)
     last = sizes.pop()
     sizes[-1] += last

@@ -8,7 +8,7 @@ order's id and total. A report every 10 seconds uses `aggregate` to give the mea
 the largest total of the last 10 orders.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/look_up_other_records_builder.py
+Run it with: python look_up_other_records_builder.py
 """
 
 import logging

@@ -85,20 +85,24 @@ async def save_simulation(
 
 
 async def delete_simulation(
-    connection: AsyncConnection, name: str, now: datetime
+    connection: AsyncConnection, name: str, now: datetime, disable: bool
 ) -> None:
-    """Marks a simulation as deleted and disables its schedules.
+    """Marks a simulation as deleted. Its schedules start nothing until it is back.
 
     Args:
         connection: The connection of a unit of work.
         name: The simulation.
         now: The time now.
+        disable: Whether its schedules are also switched off, and stay so when it is
+            back.
     """
     await connection.execute(
         sa.update(simulations)
         .where(simulations.c.name == name)
         .values(deleted_at=now, updated_at=now)
     )
+    if not disable:
+        return
     await connection.execute(
         sa.update(schedules)
         .where(schedules.c.simulation == name, schedules.c.enabled)
@@ -155,19 +159,31 @@ async def recent_runs(
         names: The simulations.
         count: How many for each at most.
     """
-    place = sa.func.row_number().over(
-        partition_by=runs.c.simulation, order_by=runs.c.number.desc()
+    newer = runs.alias()
+    # The number of the oldest run that is given. It is read from the index of the
+    # numbers, so the time does not grow with the runs of a simulation
+    first = (
+        sa.select(newer.c.number)
+        .where(newer.c.simulation == simulations.c.name)
+        .order_by(newer.c.number.desc())
+        .limit(1)
+        .offset(count - 1)
+        .correlate(simulations)
+        .scalar_subquery()
     )
     columns = (runs.c.simulation, runs.c.run_id, runs.c.number, runs.c.status)
-    numbered = (
-        sa.select(*columns, runs.c.ended_at, place.label("place"))
-        .where(runs.c.simulation.in_(sorted(set(names))))
-        .subquery()
-    )
     query = (
-        sa.select(numbered)
-        .where(numbered.c.place <= count)
-        .order_by(numbered.c.simulation, numbered.c.place)
+        sa.select(*columns, runs.c.ended_at)
+        .select_from(simulations)
+        .join(
+            runs,
+            sa.and_(
+                runs.c.simulation == simulations.c.name,
+                runs.c.number >= sa.func.coalesce(first, 0),
+            ),
+        )
+        .where(simulations.c.name.in_(sorted(set(names))))
+        .order_by(runs.c.simulation, runs.c.number.desc())
     )
     found: Dict[str, List[Row]] = {}
     for row in await _all(connection, query):
@@ -311,7 +327,8 @@ async def schedule_named(connection: AsyncConnection, name: str) -> Optional[Row
 
 
 async def due_schedules(connection: AsyncConnection, now: datetime) -> List[Row]:
-    """The enabled schedules whose next due time has come. PostgreSQL keeps the rows
+    """The enabled schedules whose next due time has come, without those of a deleted
+    simulation. PostgreSQL keeps the rows
     locked until the unit of work ends; SQLite locks the whole file.
 
     Args:
@@ -321,7 +338,15 @@ async def due_schedules(connection: AsyncConnection, now: datetime) -> List[Row]
     return await _all(
         connection,
         sa.select(schedules)
-        .where(schedules.c.enabled, schedules.c.next_run_at <= now)
+        .where(
+            schedules.c.enabled,
+            schedules.c.next_run_at <= now,
+            schedules.c.simulation.not_in(
+                sa.select(simulations.c.name).where(
+                    simulations.c.deleted_at.is_not(None)
+                )
+            ),
+        )
         .order_by(schedules.c.next_run_at)
         .with_for_update(),
     )

@@ -47,6 +47,7 @@ from pydantic import (
 )
 
 from desflow.blueprint.agent_blocks import Evaluation, Pattern
+from desflow.builder.daily import checked_daily, checked_days
 from desflow.config import (
     DEFAULT_QUEUE_ORDER,
     DEFAULT_STATS_INTERVAL,
@@ -75,7 +76,16 @@ from desflow.core.environment import (
     resolve_zone,
 )
 from desflow.core.families import Reference
-from desflow.builder.flow import Open, Release, Router, Transfer, Wait, check_batch_size
+from desflow.builder.flow import (
+    Open,
+    Release,
+    Router,
+    Transfer,
+    Wait,
+    check_batch_size,
+    refuse_beside_skill,
+    skill_expression,
+)
 from desflow.core.decisions import Decide
 from desflow.core.replay import check_replay_end, check_source
 from desflow.core.streams import StreamReader
@@ -94,12 +104,20 @@ from desflow.core.rules import (
     duration_text,
 )
 from desflow.models.faults import Faults
-from desflow.models.params import DistributionConfig, check_breakdown_advances
+from desflow.models.params import (
+    DistributionConfig,
+    IncidentConfig,
+    NotGiven,
+    check_breakdown_advances,
+)
 from desflow.resources.base import check_ties
 from desflow.resources.container import ContainerBase, check_container_type
 from desflow.resources.resource import ResourceBase, check_resource_type
 from desflow.resources.store import StoreBase, check_store_type
-from desflow.resources.units import check_units, refuse_beside_units
+from desflow.resources.units import (
+    check_units,
+    refuse_beside_units,
+)
 from desflow.values.models import GENERATORS, Gen, Generator, Payload, Value
 from desflow.utils import (
     _seconds,
@@ -211,7 +229,12 @@ def _instant(value: Any, now: datetime) -> Any:
                 f"{value!r} is not a duration. Write a sign and a duration, such "
                 f"as -1d, -7d or -10m"
             ) from None
-        return now + timedelta(seconds=offset if text[0] == "+" else -offset)
+        try:
+            return now + timedelta(seconds=offset if text[0] == "+" else -offset)
+        except OverflowError:
+            raise ValueError(
+                f"{value!r} is too far from now: a time is in the years 1 to 9999"
+            ) from None
     try:
         return _DATETIME.validate_python(text)
     except ValidationError:
@@ -402,6 +425,20 @@ class Distribution(StrictModel):
         items = value if isinstance(value, list) else [value]
         if any(isinstance(item, bool) for item in items):
             raise ValueError(f"{info.field_name} must be a number, got {value!r}")
+        return value
+
+    @field_validator("rate", mode="before")
+    @classmethod
+    def _rate_without_unit(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            try:
+                float(value)
+            except ValueError:
+                raise ValueError(
+                    f"rate is a number of events per second, without a unit, got "
+                    f"{value!r}. For the average time between two events, write mean, "
+                    "such as mean: 4 min"
+                ) from None
         return value
 
     @field_validator(*TIME_PARAMETERS, mode="before")
@@ -865,11 +902,14 @@ class UnitSpec(StrictModel):
 
     `speed` divides the service time of the task that the unit serves, and is above 0.
     A unit with `on_duty: false` takes no work until a scenario step, an `on:` entry or
-    an ingress message sets it to true.
+    an ingress message sets it to true. `skills` lists what it can do: a task with a
+    `skill` is served only by a unit that has it. A unit without `skills` does
+    everything.
     """
 
     speed: float = 1.0
     on_duty: StrictBool = True
+    skills: Optional[List[str]] = Field(default=None, min_length=1)
 
     @field_validator("speed", mode="before")
     @classmethod
@@ -901,15 +941,19 @@ class Resource(StrictModel):
 
     `units` gives each unit a name, such as the workers of a team, in place of
     `current_cap` and `max_cap`: the capacity is the number of units on duty. `choose`
-    says which free unit takes the next request: `longest_idle` (the default) or
-    `in_order`, the first as written. Expressions read the unit that serves the task
-    as `unit.name` and `unit.speed`.
+    says which free unit takes the next request: `longest_idle` (the default),
+    `in_order`, the first as written, `fastest`, `least_busy`, the smallest share of its
+    time on duty at work, or `fewest_skills`, which keeps the units that can do most
+    free. Equal units go by the longest idle. Expressions read the unit that serves the
+    task as `unit.name` and `unit.speed`.
     """
 
     current_cap: Optional[Union[int, float, str]] = None
     max_cap: Optional[Union[int, float, str]] = None
     units: Optional[Dict[str, UnitSpec]] = None
-    choose: Optional[Literal["longest_idle", "in_order"]] = None
+    choose: Optional[
+        Literal["longest_idle", "in_order", "fastest", "least_busy", "fewest_skills"]
+    ] = None
     queue: QueueOrder = DEFAULT_QUEUE_ORDER
     preempt: PreemptSetting = False
     queue_limit: Optional[int] = None
@@ -1756,6 +1800,15 @@ class AtLeastWait(StrictModel):
     at_least: int
     of: "Dict[str, WaitBranch]"
 
+    @model_validator(mode="before")
+    @classmethod
+    def _skip_the_other(cls, value: Any) -> Any:
+        """Both groups have `of`. The one that a mapping cannot be would check all that is
+        inside again, so the work would double with each level."""
+        if isinstance(value, Mapping) and "when" in value:
+            return {**value, "of": {}}
+        return value
+
 
 class WhenWait(StrictModel):
     """A `wait` done when the expression `when` holds. It is read each time a branch of
@@ -1766,6 +1819,15 @@ class WhenWait(StrictModel):
 
     when: str
     of: "Dict[str, WaitBranch]"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _skip_the_other(cls, value: Any) -> Any:
+        """Both groups have `of`. The one that a mapping cannot be would check all that is
+        inside again, so the work would double with each level."""
+        if isinstance(value, Mapping) and "at_least" in value:
+            return {**value, "of": {}}
+        return value
 
 
 class RequestSpec(StrictModel):
@@ -2352,10 +2414,14 @@ class Task(StrictModel):
     `service` or a `service_time`.
 
     `priority` is a number or an expression such as `attr.priority`, for a resource
-    whose `queue` is `priority`. `patience` is seconds, a duration such as `30 s`, an
+    whose `queue` is `priority`. `skill` is an expression such as `attr.device`, or
+    `"'phone'"` for one that is always the same: only a unit whose `skills` hold it
+    serves the task. It is read once, when the task first asks for its unit, and needs
+    one `resource` with `units`. `patience` is seconds, a duration such as `30 s`, an
     expression or a generator; `balk` is a condition checked before the task joins the queue.
-    `resource` is one resource or a list, acquired in the order listed; `keep` hands
-    units to the next task. `on_interrupt` is `resume`, `restart` or `abandon`, and
+    `resource` is one resource or a list, acquired in the order listed; `keep` holds
+    units until the next task has started, and not to its end: for that, give this
+    task `seize` and the later one `release`. `on_interrupt` is `resume`, `restart` or `abandon`, and
     `interrupt` interrupts the running instances of a task when this one finishes.
     `wait` is what the task waits for first: a signal, a child task, a timeout or a
     condition, or any or all of several. `signal` names a signal the task fires
@@ -2439,8 +2505,8 @@ class Task(StrictModel):
     a var draws it first. `{gen: entity}` gives the entity's key, in a task only. A var reads the vars above it
     with `{gen: var, name: ...}` or as a bare name in an `expr`. `on_start` values are
     published as one event record when the task starts. `finish_vars` are drawn after
-    the service and may read the vars. A bare var name also reads in `put`, `fail` and
-    `next.when`, but not in `next.weights`, which read the entity and the run. A var name is an identifier, not a name an expression already uses,
+    the service and may read the vars. A bare var name also reads in `put`, `fail`,
+    `next.when` and `next.weights`. A var name is an identifier, not a name an expression already uses,
     and is in one of the three groups only. Every generator node draws from its own
     stream of the run's seed, so adding a node does not change the draws of the others.
 
@@ -2460,7 +2526,7 @@ class Task(StrictModel):
     that decides the result and do not absorb an error: an operand that cannot be
     evaluated fails the expression. `**` raises to a power (an integer power above
     10000 is refused), `abs`, `min`, `max`, `round`, `floor`, `ceil`, `sqrt`, `exp`,
-    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `clamp(x, low, high)`
+    `log`, `log10`, `sin`, `cos` and `tan` are calls on numbers, `prod` and `sumprod` multiply lists, `clamp(x, low, high)`
     keeps `x` from `low` to `high`, `pi` and `e` are the constants of Python's `math`
     module (a var or `names` entry of the same name hides one), and `has(attr.x)` is
     true when the entity has the attribute `x`.
@@ -2509,6 +2575,7 @@ class Task(StrictModel):
     item_field: Optional[str] = None
     attributes: List[str] = Field(default_factory=list)
     priority: Optional[Union[int, float, str]] = None
+    skill: Optional[str] = None
     patience: Optional[TimePlace] = None
     balk: Optional[str] = None
     get: Optional[TransferStep] = None
@@ -2839,6 +2906,16 @@ class Task(StrictModel):
                 "priority and preempt of a task apply to a resource, a seize or a "
                 "request written as a name; every request of this task is a mapping, "
                 "which takes its own priority and preempt, so put them there"
+            )
+        if self.skill is not None:
+            skill_expression(self.skill)
+            refuse_beside_skill(
+                self.resources(),
+                {
+                    "a seize": self.seize is not None,
+                    "a request in its wait": self.wait_requests(),
+                    "a request in its open": self.open_requests(),
+                },
             )
         if isinstance(self.priority, str):
             Expression(self.priority)
@@ -3221,7 +3298,11 @@ class ScenarioStep(StrictModel):
     """A `scenario` entry: at simulation time `at`, set `path` to `value`, publish a
     ground-truth record of `record`, or both.
 
-    `at` is seconds from the start of the run, or a duration such as `"10 min"`. A
+    `at` is seconds from the start of the run, or a duration such as `"10 min"`. In its
+    place, `daily` is a time of day in quotes, such as `"17:00"`, on the clocks of
+    `simulation.timezone`, and `days` are the days on which it applies: a day from `mon`
+    to `sun`, a range such as `mon-fri`, or a list of them; every day by default. Such a
+    step needs `simulation.logical_start_time` and `run.until`. A
     step with a `record` publishes a ground-truth record, `stream_type: label`, with
     the path, the value before and after, and the `record` mapping, to the sinks
     with `when: labels` only. A step with an `interrupt` interrupts the running
@@ -3234,7 +3315,9 @@ class ScenarioStep(StrictModel):
     the change and `record` just after it.
     """
 
-    at: Union[int, float]
+    at: Optional[Union[int, float]] = None
+    daily: Optional[str] = None
+    days: Optional[Union[str, List[str]]] = None
     path: Optional[str] = None
     key: Optional[str] = None
     value: Value = None
@@ -3247,6 +3330,26 @@ class ScenarioStep(StrictModel):
     @classmethod
     def _parse_at(cls, value: Any, info: Any) -> Any:
         return checked_seconds(value, "a scenario step at", ends=True)
+
+    @field_validator("daily", mode="before")
+    @classmethod
+    def _parse_daily(cls, value: Any) -> Any:
+        return checked_daily(value)
+
+    @field_validator("days", mode="before")
+    @classmethod
+    def _parse_days(cls, value: Any) -> Any:
+        return checked_days(value)
+
+    @model_validator(mode="after")
+    def _one_time(self) -> "ScenarioStep":
+        if self.at is None and self.daily is None:
+            raise ValueError("a step needs at, or daily for a time of day")
+        if self.at is not None and self.daily is not None:
+            raise ValueError("a step takes at or daily, not both")
+        if self.days is not None and self.daily is None:
+            raise ValueError("days go with daily, a time of day such as '08:00'")
+        return self
 
     @model_validator(mode="after")
     def _something_to_do(self) -> "ScenarioStep":
@@ -3286,6 +3389,58 @@ class ScenarioStep(StrictModel):
                 "a task, which knows the names it opened"
             )
         return self
+
+
+class Incident(StrictModel):
+    """An `incidents` entry: a fault that comes at random, lasts for a drawn time, and
+    ends, again and again.
+
+    `every` is the time from the end of one, or the start of the run, to the start of
+    the next, and `lasts` is how long one goes on. With `factor` each time drawn from
+    its `targets`, which are services or arrivals such as `Shop.service.pay`, is
+    multiplied. With `value` its `targets`, which are registry paths, are set, and each
+    gets back the value it had at the end, unless something else changed it meanwhile.
+    `hits` is how many of the targets one incident takes. Each start and end publishes a
+    ground-truth record for every target, with `incident`, `phase` and the `record`
+    mapping. The registry path `<sim_id>.incidents.<name>.active` turns it off and on,
+    and `active: false` starts the run with it off.
+    """
+
+    targets: List[str] = Field(min_length=1)
+    every: Distribution
+    lasts: Distribution
+    factor: Optional[Union[int, float]] = None
+    value: Value = None
+    hits: Optional[int] = None
+    record: Optional[Dict[str, Value]] = None
+    active: StrictBool = True
+
+    @field_validator("factor", "hits", mode="before")
+    @classmethod
+    def _no_boolean(cls, value: Any, info: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError(f"{info.field_name} must be a number, got {value!r}")
+        return value
+
+    @model_validator(mode="after")
+    def _settings_fit(self) -> "Incident":
+        # Built as the builder builds it, so the rules and their messages are the same
+        IncidentConfig(
+            targets=self.targets,
+            every=self.every.config(),
+            lasts=self.lasts.config(),
+            factor=self.factor,
+            value=self.given_value,
+            hits=self.hits,
+            record=self.record,
+            active=self.active,
+        )
+        return self
+
+    @property
+    def given_value(self) -> Any:
+        """The `value`, or `NotGiven.VALUE` when the file has none."""
+        return self.value if "value" in self.model_fields_set else NotGiven.VALUE
 
 
 class OpenPlace(StrictModel):
@@ -3405,7 +3560,7 @@ class Run(StrictModel):
     entry `{}` runs to the end.
     """
 
-    until: Optional[Union[int, float]] = Field(default=None, gt=0)
+    until: Optional[Union[int, float]] = None
     before: List[Callable[[], Any]] = Field(default_factory=list)
     stop: Optional[Dict[str, Any]] = None
     drain: DrainSetting = False
@@ -3434,7 +3589,8 @@ class Run(StrictModel):
     @field_validator("until", mode="before")
     @classmethod
     def _parse_until(cls, value: Any, info: Any) -> Any:
-        # A value below 0 is refused by the field's own `gt=0`
+        # The clock may start below 0. The blueprint's own check compares it with
+        # `initial_time`
         return (
             None
             if value is None
@@ -3555,6 +3711,7 @@ class Blueprint(StrictModel):
     telemetry: List[Telemetry] = Field(default_factory=list)
     processes: List[Process] = Field(default_factory=list)
     scenario: List[ScenarioStep] = Field(default_factory=list)
+    incidents: Dict[str, Incident] = Field(default_factory=dict)
     start_state: Optional[StartState] = None
     decisions: Dict[
         str,

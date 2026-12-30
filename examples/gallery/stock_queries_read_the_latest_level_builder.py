@@ -56,6 +56,7 @@ def build() -> SimulationContext:
         },
         name="tasks.update_stock",
     )
+    # --8<-- [start:key]
     read_payload = Template(
         {
             "sku": {"gen": "var", "name": "row", "path": "sku"},
@@ -64,6 +65,7 @@ def build() -> SimulationContext:
         name="tasks.read_stock",
         vars={"row": {"gen": "lookup", "task": "update_stock", "latest_by": "sku"}},
     )
+    # --8<-- [end:key]
 
     # history is the number of rows a blueprint keeps (1_000_000 here, as in the YAML);
     # read_stock looks up the update rows

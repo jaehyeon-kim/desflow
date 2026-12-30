@@ -4,10 +4,15 @@ Run it with `python builder.py`: it runs unpaced for 2 simulation minutes and pr
 every record to the terminal.
 """
 
+# --8<-- [start:imports]
 import logging
+from collections.abc import Generator
 from datetime import datetime
+from typing import Any
 
-from desflow import ConsoleEgress, LocalIngress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Transfer, Upstream
+
+# --8<-- [end:imports]
 
 # --8<-- [start:clock]
 app = SimulationContext(
@@ -35,22 +40,22 @@ app.add_service("labelling", dist="constant", value=0.5)
 @app.task(
     service_id="packing",
     resource_id="packers",
-    get={"container": "boxes", "amount": 1},  # one box, once it has a packer
+    get=Transfer(container="boxes", amount=1),  # one box, once it has a packer
     next="print_label",  # the task that follows
 )
-def pack_order(task_id: int):
+def pack_order(task_id: int) -> dict[str, Any]:
     # The value of the finished event: exactly this dictionary
     return {"event_type": "order_packed"}
 
 
-@app.task(service_id="labelling", put={"store": "parcels"})  # a timed step
-def print_label(task_id: int, upstream):
+@app.task(service_id="labelling", put=Transfer(store="parcels"))  # a timed step
+def print_label(task_id: int, upstream: Upstream) -> dict[str, Any]:
     # upstream is what pack_order handed on; the payload becomes the parcel
     return {"event_type": "label_printed", "packed_by": upstream.task_id}
 
 
-@app.task(get={"store": "parcels"})
-def collect(task_id: int, item):
+@app.task(get=Transfer(store="parcels"))
+def collect(task_id: int, item: dict[str, Any]) -> dict[str, Any]:
     return {"event_type": "parcel_collected", "label": item["event_type"]}
 
 
@@ -69,7 +74,7 @@ app.with_stats("typical", interval=30)  # readings, counts, waits, every 30 s
 
 
 # --8<-- [start:process]
-def speed_drift(context: SimulationContext, step: float):
+def speed_drift(context: SimulationContext, step: float) -> Generator[Any, Any, None]:
     """Raises the conveyor speed a little every 10 simulation seconds."""
     path = "Shop.variables.conveyor_speed"
     while True:
@@ -81,8 +86,12 @@ def speed_drift(context: SimulationContext, step: float):
 app.add_process(speed_drift, step=0.1)
 # --8<-- [end:process]
 
+# --8<-- [start:step]
+# A third packer from 1 minute
+app.add_step(at="1 min", path="Shop.resources.packers.current_cap", value=3)
+# --8<-- [end:step]
+
 # --8<-- [start:connectors]
-app.add_ingress(LocalIngress(schedule=[(5.0, "Shop.resources.packers.current_cap", 3)]))
 app.add_egress(ConsoleEgress(), batch_size=100, flush_interval=1.0)
 app.with_batching(batch_size=1_000, flush_interval=5.0)  # defaults for other sinks
 # --8<-- [end:connectors]

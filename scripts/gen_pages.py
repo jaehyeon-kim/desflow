@@ -6,22 +6,17 @@ functions return Markdown, so tests/docs/test_gen_pages.py checks them without a
 build. They are in `scripts/reference_pages/`, one module for each page or group of
 pages:
 
-- Distributions: every family in `desflow.models.distributions.DISTRIBUTIONS`, with its
-  parameters, rules and registry paths, and the mean, variance and value with no
-  random generator of one example, computed by the family's own functions.
-- Statistics: every name each level publishes, found by running the statistics on a
-  model with one resource, store, container, task and flow.
 - YAML Keys: every key a blueprint takes, from the JSON Schema that ships with desflow
   (`desflow schema`), which is also published as `schema/blueprint.schema.json`.
 - SimPy Compatibility: every SimPy feature in `tests/conformance/simpy_constructs.yaml`,
-  with its form in each API from `tests/conformance/register.yaml`, its conformance
-  tests, its page and its gaps.
+  with its form in each API from `tests/conformance/register.yaml`, its page and its
+  gaps, written into `docs/reference/simpy/simpy-compatibility.md`.
 - Generators: an overview page and one page for each `gen` kind of the JSON Schema,
   with its keys, its example in YAML, Builder and Low-level, and its JSON Schema.
 - CLI: one page per command and sub-command of `desflow`, each its help as Click
   prints it, and an index page for `desflow` itself.
-- Server API: every route of the server and the objects they take and give, from the
-  OpenAPI document of its code.
+- Server REST API: every route of the server, from the OpenAPI document of its code, which
+  is also published as `server/openapi.json` and shown on the page in Swagger UI.
 """
 
 import sys
@@ -48,16 +43,15 @@ from reference_pages.compatibility_groups import GROUPS  # noqa: E402
 from reference_pages.distributions import (  # noqa: E402
     EXAMPLES,
     distribution_sections,
-    distributions_page,
 )
 from reference_pages.generators import (  # noqa: E402
     generator_pages,
     record_outputs,
 )
-from reference_pages.server_api import server_api_page  # noqa: E402
-from reference_pages.statistics import statistic_names, statistics_page  # noqa: E402
+from reference_pages.server_api import openapi_text, server_api_page  # noqa: E402
 from reference_pages.yaml_keys import (  # noqa: E402
     paragraphs,
+    connector_keys,
     yaml_keys_body,
     yaml_keys_page,
 )
@@ -73,15 +67,14 @@ __all__ = [
     "compatibility_page",
     "constructs",
     "distribution_sections",
-    "distributions_page",
     "generator_pages",
+    "openapi_text",
     "paragraphs",
     "register",
     "server_api_page",
     "simpy_version",
-    "statistic_names",
-    "statistics_page",
     "write",
+    "connector_keys",
     "yaml_keys_body",
     "yaml_keys_page",
 ]
@@ -94,10 +87,8 @@ def write() -> None:
     from desflow.blueprint.schema import schema_text
 
     for path, page in (
-        ("reference/distributions.md", distributions_page()),
-        ("reference/statistics.md", statistics_page()),
         ("reference/yaml-keys.md", yaml_keys_page()),
-        ("simpy/compatibility.md", compatibility_page()),
+        ("reference/simpy/simpy-compatibility.md", compatibility_page()),
         ("server/api.md", server_api_page()),
         *cli_pages().items(),
         *generator_pages().items(),
@@ -109,6 +100,8 @@ def write() -> None:
     # same text as `desflow schema`
     with mkdocs_gen_files.open("schema/blueprint.schema.json", "w") as file:
         file.write(schema_text())
+    with mkdocs_gen_files.open("server/openapi.json", "w") as file:
+        file.write(openapi_text())
 
 
 # mkdocs-gen-files runs this file with runpy, under this name

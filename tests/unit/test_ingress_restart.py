@@ -84,7 +84,8 @@ class _Pool:
 
 def _restart(make, until, run, history_for) -> Any:
     """Runs a model with a PostgresIngress over a history, and returns the changes the
-    registry received from the ingress, in the order it received them."""
+    registry received from the ingress, in the order it received them, each with the
+    value the registry held after it."""
     done = threading.Event()
     original = IngressMixIn.setup_ingress
 
@@ -128,9 +129,10 @@ def _restart(make, until, run, history_for) -> Any:
             update = SimulationRegistry.update
 
             def recording(self: Any, path: str, value: Any, *args: Any, **kw: Any):
+                answer = update(self, path, value, *args, **kw)
                 if kw.get("source") == "ingress":
-                    received.append((path, value))
-                return update(self, path, value, *args, **kw)
+                    received.append((path, self.get(path).value))
+                return answer
 
             with (
                 patch(
@@ -147,13 +149,18 @@ def _restart(make, until, run, history_for) -> Any:
 
 @pytest.mark.parametrize("name,make,until,run", MODELS, ids=IDS)
 def test_a_restart_gives_the_registry_the_live_runs_values(name, make, until, run):
+    tops = []
+
     def history_for(prefix: str, config: Any) -> List[dict]:
         top = int(config.max_cap or config.current_cap) + 4
+        tops.append(top)
         return [
             {"id": 1, "path": f"{prefix}.max_cap", "value": str(top)},
             {"id": 2, "path": f"{prefix}.current_cap", "value": str(top - 2)},
         ]
 
     received = _restart(make, until, run, history_for)
-    paths = [path.rsplit(".", 1)[1] for path, _ in received]
-    assert paths == ["max_cap", "current_cap"], f"{name}: {received}"
+    held = [(path.rsplit(".", 1)[1], value) for path, value in received]
+    (top,) = tops
+    expected = [("max_cap", top), ("current_cap", top - 2)]
+    assert held == expected, f"{name}: {received}"

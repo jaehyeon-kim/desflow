@@ -1,4 +1,4 @@
-"""The read-back of the Use Avro and Pydantic page: prints the first prediction of
+"""The read-back of the Avro and Schema Registry page: prints the first prediction of
 ml-predictions, decoded with the schema the message names. Run it with
 `python avro_and_pydantic_check.py` after a shop has run, while `odctl up kafka-lite`
 is up."""

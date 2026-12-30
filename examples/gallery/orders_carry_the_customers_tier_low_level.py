@@ -58,6 +58,7 @@ def build(env):
                 f"signups-{number}", customer, task="sign_up", instance=number - 1
             )
 
+    # --8<-- [start:key]
     def orders():
         for number in itertools.count(1):
             yield env.timeout(sampler.sample(order_gap))
@@ -75,6 +76,8 @@ def build(env):
             env.publish_event(
                 f"orders-{number}", payload, task="place_order", instance=number - 1
             )
+
+    # --8<-- [end:key]
 
     env.process(signups())
     env.process(orders())

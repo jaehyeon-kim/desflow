@@ -248,7 +248,8 @@ def test_c2_put_as_a_wait_branch():
     """A put wait branch puts the order's payload into the store, so a later taker
     gets it."""
     for records in (_builder_put(), run_yaml("c2_put.yaml")[0]):
-        assert times(records, "order")  # the order put its payload and went on
+        assert times(records, "order") == [0.0]
+        assert times(records, "taker") == [1.0]
 
 
 def test_c2_a_wait_branch_on_a_missing_store_is_refused():

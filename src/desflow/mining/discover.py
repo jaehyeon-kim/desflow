@@ -20,8 +20,8 @@ from desflow.mining.batches import (
     FREE,
     Batch,
     batch_rules,
-    group_batches,
     find_batched,
+    group_batches,
     one_after_another,
     one_for_each,
     with_one_start,
@@ -32,15 +32,6 @@ from desflow.mining.events import Activity, EventLog
 from desflow.mining.fields import Limits, labelled, shared_columns, typed, with_columns
 from desflow.mining.layout import Layout, free_name, lay_out, plain_name, plain_names
 from desflow.mining.miner import Order, discover_order
-from desflow.mining.open_cases import (
-    RUNS,
-    OpenCases,
-    Positions,
-    cut,
-    parted,
-    still_open,
-    with_ends,
-)
 from desflow.mining.numbers import (
     Arrivals,
     Services,
@@ -50,6 +41,15 @@ from desflow.mining.numbers import (
     measure_services,
     short,
     time_step,
+)
+from desflow.mining.open_cases import (
+    RUNS,
+    OpenCases,
+    Positions,
+    cut,
+    parted,
+    still_open,
+    with_ends,
 )
 from desflow.mining.parts import (
     ITEM,
@@ -660,7 +660,19 @@ def with_starts(
             know about the estimates.
     """
     if log.has_starts:
-        return log, frozenset(), []
+        first = (case[0] for case in log.cases().values())
+        if all(each.enabled is not None or each.name in groups for each in first):
+            return log, frozenset(), []
+        return (
+            log,
+            frozenset(),
+            [
+                "The log does not show when a case arrived, so each case arrives when its "
+                "first activity starts. A wait before that activity is not in the "
+                "blueprint. If the log has the time of arrival, name its column with "
+                "`--enabled`."
+            ],
+        )
     timed, guessed = estimate_starts(log, set(parallel))
     own = [each for each in log.activities if each.name not in groups]
     missing = sum(1 for each in own if each.start is None)
@@ -855,6 +867,12 @@ class _Model:
             units[worker.name] = {"speed": worker.speed} if worker.speed != 1 else {}
             if not self._times.on_duty(pool, worker):
                 units[worker.name]["on_duty"] = False
+            if worker.skills:
+                units[worker.name]["skills"] = [
+                    # An activity without a task keeps the name of the log
+                    self._names.get(each, each)
+                    for each in worker.skills
+                ]
         return units
 
     def _priorities(self) -> Mapping[str, Priority]:
@@ -917,6 +935,8 @@ class _Model:
         payload = body["payload"]
         if activity is not None and pool is not None:
             task["resource"] = pool
+            if self._workers.needs_skill(pool, activity):
+                task["skill"] = repr(name)
             if name not in services:
                 task["service_time"] = 0
             payload = {**payload, "resource": pool}

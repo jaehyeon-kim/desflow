@@ -10,7 +10,7 @@ utilisation and the throughput are compared with the mean of the intervals, wher
 work left in one interval moves the measure (`intervals.py`).
 """
 
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, Dict, FrozenSet, List, NamedTuple, Optional
 
 from desflow.explain import features
 from desflow.explain.intervals import average_rate, average_utilization
@@ -22,6 +22,10 @@ _STOPPED = (
     "run.stop can end a run before until, so a run has no fixed time to divide by"
 )
 _APPROX = "Kingman's formula approximates the wait when the gaps are not exponential"
+_OPENING = (
+    "it also starts entities at the start of the run (initial), which its rate does "
+    "not count. Set a warm-up to compare the rest"
+)
 
 
 class Pair(NamedTuple):
@@ -53,6 +57,7 @@ def pairs(
     stopped: bool = False,
     start: float = 0.0,
     drain: Any = None,
+    opening: FrozenSet[str] = frozenset(),
 ) -> List[Pair]:
     """Each measure to compare, per resource, per task and per arrival.
 
@@ -63,6 +68,7 @@ def pairs(
             the measured time, so no throughput has a time to be divided by.
         start: The clock's reading at the start of the measured time.
         drain: The model's `run.drain`.
+        opening: The arrivals that start entities at the start of the measured time.
 
     Returns:
         List[Pair]: The measures.
@@ -122,6 +128,8 @@ def pairs(
             rate, reason = average_rate(explanation, a.name, names, start, end, drain)
         if stopped:
             reason = _STOPPED if explanation.intervals else reason or _STOPPED
+        if a.name in opening:
+            reason = reason or _OPENING
         if not flow:
             reason = reason or "it starts no task the graph shows"
         for node in [] if explanation.intervals else sorted(flow):

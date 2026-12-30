@@ -1,4 +1,4 @@
-# The Process Interaction tutorial: packed orders wait for the courier, with a limit.
+# The Waiting for a Signal tutorial: packed orders wait for the courier, with a limit.
 # Run it with: desflow run process_interaction.yaml
 # With a limit of 8 minutes: LIMIT="8 min" desflow run process_interaction.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}

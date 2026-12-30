@@ -1,0 +1,27 @@
+# A search: the fewest packers that keep the busy hour's mean wait under 2 seconds.
+# Run it with: desflow experiment search_experiment.yaml
+experiment: cheapest-shop
+
+model: trusting_results.yaml
+
+until: 1 h
+
+replications: 5
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean, resources.packers.utilization_avg]
+
+# --8<-- [start:search]
+search:
+  # A measure, or measures and controls with a weight each
+  minimize: {Shop.resources.packers.current_cap: 1}
+  # Limits every setting has to keep, in the form of checks
+  keep:
+    - {measure: tasks.pack_order.wait_mean, max: 2}
+  controls:
+    Shop.resources.packers.current_cap: {low: 2, high: 8, step: 1}
+  trials: 20
+# --8<-- [end:search]
+
+output: results/cheapest-shop

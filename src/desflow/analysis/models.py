@@ -1,8 +1,9 @@
 """One way to run a model written in any of the three APIs, for replications and
 experiments.
 
-A model is a YAML blueprint path, a builder factory (a function with no arguments
-that returns a new `SimulationContext`), or a `LowLevelModel`: a function that builds
+A model is the path of a YAML, builder or low-level file, a builder factory (a
+function with no arguments that returns a new `SimulationContext`), or a
+`LowLevelModel`: a function that builds
 the model in a given environment with a given sampler, and the model's `sim_id`.
 `run_once` runs any of them unpaced, with no ingress and no egress, and returns the
 statistics it measured.
@@ -10,8 +11,9 @@ statistics it measured.
 results of the runs.
 """
 
-import copy
+import contextlib
 import dataclasses
+import logging
 import pickle
 import sys
 from dataclasses import dataclass, field
@@ -20,6 +22,7 @@ from typing import (
     Any,
     Callable,
     Dict,
+    Iterator,
     List,
     Mapping,
     Optional,
@@ -33,6 +36,12 @@ import numpy as np
 from simpy import Environment
 
 from desflow.builder.context import SimulationContext, parts_of
+from desflow.builder.low_level import (
+    LowLevelModel,
+    arrival_processes,
+    call_model,
+    keep_configs,
+)
 from desflow.core.environment import (
     DynamicRealtimeEnvironment,
     end_is_set,
@@ -40,28 +49,43 @@ from desflow.core.environment import (
 )
 from desflow.core.sampler import Sampler
 from desflow.core.statistics import published_value
+from desflow.loading import forget_module, load_context
+from desflow.models.settings import plain
 from desflow.utils import checked_seconds, is_builder_file
 
+# The registry warns of each value that it changes, in every run of a study
+_REGISTRY_LOG = logging.getLogger("desflow.core.registry")
+_MOST_TEXTS = 1000
 
-@dataclass(frozen=True)
-class LowLevelModel:
-    """
-    A model written with the low-level API, for `replicate` and `run_experiment`.
 
-    Attributes:
-        function (Callable): Called as `function(env, sampler)` once per run. It
-            registers the parameters, builds the resources and starts the processes,
-            and draws every random number from `sampler`. It does not set up the
-            statistics or the sinks: the runner does. To be drained, it returns the
-            processes that start its arrivals, which a drain interrupts at `until`,
-            and reports its entities with `env.stats.flow_started` and
-            `flow_finished`, so the drain knows when the model is empty.
-        sim_id (str): The sim id the parameters are registered under, which the
-            statistics' names start with.
-    """
+class _FirstTime(logging.Filter):
+    """Lets a text through when it is logged for the first time."""
 
-    function: Callable[[DynamicRealtimeEnvironment, Sampler], Any]
-    sim_id: str
+    def __init__(self) -> None:
+        super().__init__()
+        self._seen: Set[str] = set()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        text = record.getMessage()
+        if text in self._seen:
+            return False
+        if len(self._seen) < _MOST_TEXTS:
+            self._seen.add(text)
+        return True
+
+
+@contextlib.contextmanager
+def warns_once() -> Iterator[None]:
+    """Shows each warning of the registry once for all the runs inside it."""
+    if any(isinstance(each, _FirstTime) for each in _REGISTRY_LOG.filters):
+        yield
+        return
+    first_time = _FirstTime()
+    _REGISTRY_LOG.addFilter(first_time)
+    try:
+        yield
+    finally:
+        _REGISTRY_LOG.removeFilter(first_time)
 
 
 Model = Union[str, Path, Callable[[], SimulationContext], LowLevelModel]
@@ -79,6 +103,9 @@ class RunResult:
         parameters (Dict[str, Any]): Every distribution and capacity by registry
             path, as the run started, after its overrides.
         ended_at (float): The clock's reading at the end of the run, after a drain.
+        windows (List[Dict[str, Any]]): The statistics of each window of the run on its
+            own, for a run that was cut into windows; `readings` is then the last one.
+        started_at (float): The clock's reading at the start of the run.
     """
 
     readings: Dict[str, Any]
@@ -86,6 +113,8 @@ class RunResult:
     sim_id: str
     parameters: Dict[str, Any] = field(default_factory=dict)
     ended_at: float = 0.0
+    windows: List[Dict[str, Any]] = field(default_factory=list)
+    started_at: float = 0.0
 
 
 def spawn_seeds(seed: int, n: int) -> List[int]:
@@ -226,44 +255,26 @@ def check_importable(model: Model) -> None:
         ) from None
 
 
-def python_file_refusal(model: Union[str, Path]) -> Optional[str]:
-    """Returns why a blueprint path that names a Python file is refused, or None.
-
-    Args:
-        model: A blueprint path.
-
-    Returns:
-        Optional[str]: The message for a `.py` path, else None.
-    """
-    if not is_builder_file(model):
-        return None
-    return (
-        f"model {model} is a Python file, and a model path is a YAML blueprint; "
-        f"pass a builder model as a function that returns a new SimulationContext "
-        f"(in an experiment file, `!python module.function`)"
-    )
-
-
 def context_of(model: Model) -> Optional[SimulationContext]:
-    """Returns a new context for a blueprint path or a builder factory.
+    """Returns a new context for a file or a builder factory.
 
     Args:
-        model: A blueprint path, a builder factory or a `LowLevelModel`.
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
 
     Returns:
         Optional[SimulationContext]: A context built for this run alone, or None for
-            a low-level model.
+            a `LowLevelModel`.
 
     Raises:
         TypeError: If a factory returns something other than a `SimulationContext`.
-        ValueError: If a path names a Python file.
+        ValueError: If a Python file defines no simulation.
     """
     if isinstance(model, LowLevelModel):
         return None
     if isinstance(model, (str, Path)):
-        refusal = python_file_refusal(model)
-        if refusal:
-            raise ValueError(refusal)
+        file = Path(model)
+        if is_builder_file(file):
+            return load_context(file.parent, file.name)
         return SimulationContext.from_yaml(model)
     context = model()
     if not isinstance(context, SimulationContext):
@@ -289,7 +300,7 @@ def default_until(model: Model) -> Optional[float]:
     Raises:
         TypeError: If a factory returns something other than a `SimulationContext`.
     """
-    if isinstance(model, (str, Path)):
+    if isinstance(model, (str, Path)) and not is_builder_file(model):
         from desflow.blueprint.build import build
 
         return build(model)[1].until
@@ -356,8 +367,8 @@ def _build(
     env = DynamicRealtimeEnvironment(factor=0.0)
     env.stats.configure(model.sim_id, stats)
     sampler = Sampler(seed=seed)
-    arrivals = model.function(env, sampler)
-    restore = _keep(env)
+    arrivals = call_model(model.function, env, sampler)
+    restore = keep_configs(env.registry)
     try:
         for path, value in (overrides or {}).items():
             env.registry.set_exactly(path, value)
@@ -387,33 +398,6 @@ def _check_warmup(start: float, until: Optional[float]) -> None:
         )
 
 
-def _keep(env: DynamicRealtimeEnvironment) -> Callable[[], None]:
-    """Returns what puts every registered config back as it is now.
-
-    The registry writes each change through to the config objects it was given, and
-    a low-level model usually registers objects that live in its module. Without
-    this, a variant's value or a live change in one run would be where the next run
-    starts.
-    """
-    saved = [
-        (
-            config,
-            copy.deepcopy(vars(config) if not isinstance(config, dict) else config),
-        )
-        for config in env.registry.configs().values()
-    ]
-
-    def restore() -> None:
-        for config, values in saved:
-            if isinstance(config, dict):
-                config.clear()
-                config.update(values)
-            else:
-                vars(config).update(values)
-
-    return restore
-
-
 def inspect_model(model: Model, overrides: Mapping[str, Any]) -> Dict[str, Any]:
     """Builds the model with `overrides` without running it, and returns its parameters.
 
@@ -434,6 +418,7 @@ def inspect_model(model: Model, overrides: Mapping[str, Any]) -> Dict[str, Any]:
     parameters = _parameters(env)
     if context is not None:
         context.close()
+        forget_module(context)
     else:
         env.teardown()
     restore()
@@ -450,12 +435,13 @@ def run_once(
     overrides: Optional[Mapping[str, Any]] = None,
     stop: Any = None,
     drain: Any = None,
+    windows: int = 0,
 ) -> RunResult:
     """
     Runs a model once, unpaced, with no ingress and no egress.
 
     Args:
-        model: A YAML path, a builder factory or a `LowLevelModel`.
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
         seed: The run's seed.
         until: The simulation time the arrivals stop at, and the run too unless a
             `stop` ends it earlier or a `drain` runs on.
@@ -469,6 +455,8 @@ def run_once(
             the event that ends the run. None keeps a blueprint's `run.stop`.
         drain: As for `SimulationContext.run`: True, or `{"limit": duration}`.
             None keeps a blueprint's `run.drain`.
+        windows: Cuts the run into this many equal windows, and resets the statistics
+            after each, so that each has its own; 0 measures the run as a whole.
 
     Returns:
         RunResult: The statistics at the end of the run, the random streams used and
@@ -485,6 +473,10 @@ def run_once(
         model, seed, warmup, stats, overrides, until, stop, drain
     )
     parameters = _parameters(env)
+    started_at = env.now
+    read: List[Dict[str, Any]] = []
+    if windows:
+        env.start_internal(_windows(env, until, windows, read))
     try:
         if context is not None:
             # The model's own end, or the one given: until, a stop or a drain
@@ -494,14 +486,37 @@ def run_once(
     finally:
         if context is None:
             env.teardown()
+        else:
+            forget_module(context)
         restore()
+    if windows and env.now >= until:
+        # The last window ends with the run, before its own step
+        read.append(env.stats.readings())
     return RunResult(
         readings=env.stats.readings(),
         streams=sampler.streams,
         sim_id=sim_id,
         parameters=parameters,
         ended_at=env.now,
+        started_at=started_at,
+        windows=read,
     )
+
+
+def run_in_worker(model: Model, **options: Any) -> RunResult:
+    """`run_once` in a process that only runs replications, which shows each warning of
+    the registry once in its life.
+
+    Args:
+        model: The path of a model file, a builder factory or a `LowLevelModel`.
+        **options: The other arguments of `run_once`.
+
+    Returns:
+        RunResult: What the run measured.
+    """
+    if not any(isinstance(each, _FirstTime) for each in _REGISTRY_LOG.filters):
+        _REGISTRY_LOG.addFilter(_FirstTime())
+    return run_once(model, **options)
 
 
 def _run_low_level(
@@ -529,16 +544,11 @@ def _run_low_level(
             env.run(until=stop(env) | horizon)
     if not drain or (stop is not None and env.now < until):
         return
-    processes = list(arrivals or [])
-    if not processes:
-        raise ValueError(
-            "a low-level model drains only when its function returns the processes "
-            "that start its arrivals"
-        )
-    for process in processes:
+    for process in arrival_processes(arrivals):
         if process.is_alive:
             process.interrupt("arrivals stopped")
             process.defused = True
+    drain = plain(drain)
     limit = (
         seconds(drain.get("limit"), "run.drain.limit", ends=False)
         if isinstance(drain, Mapping)
@@ -557,11 +567,27 @@ def _parameters(env: DynamicRealtimeEnvironment) -> Dict[str, Any]:
     for path, config in env.registry.configs().items():
         if dataclasses.is_dataclass(config) and not isinstance(config, type):
             values = dataclasses.asdict(config)
-            values.pop("stream", None)
+            for key in ("stream", "factor"):
+                values.pop(key, None)
             found[path] = {k: v for k, v in values.items() if v is not None}
         elif config:
             found[path] = dict(config)
     return found
+
+
+def _windows(
+    env: DynamicRealtimeEnvironment,
+    until: float,
+    count: int,
+    read: List[Dict[str, Any]],
+):
+    """Keeps the statistics of each window but the last in `read`, and resets them."""
+    start = env.now
+    for number in range(1, count):
+        end = start + (until - start) * number / count
+        yield env.internal_timeout(end - env.now)
+        read.append(env.stats.readings())
+        env.stats.reset()
 
 
 def _end_warmup(env: DynamicRealtimeEnvironment, warmup: float):

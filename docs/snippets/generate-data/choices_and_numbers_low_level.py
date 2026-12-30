@@ -8,7 +8,7 @@ its generator makes it: a point drawn in the total weight of 100 is card when it
 below 60.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/choices_and_numbers_low_level.py
+Run it with: python choices_and_numbers_low_level.py
 """
 
 import logging
@@ -24,7 +24,7 @@ from desflow import (
 UNTIL = 30
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 ENVIRONMENT: dict = {"logical_start_time": START, "timezone": "UTC"}
-CHANNELS = ["web", "app", "store"]
+CHANNELS = ["web", "app", "phone"]
 
 
 def build(env: DynamicRealtimeEnvironment) -> None:
@@ -32,17 +32,17 @@ def build(env: DynamicRealtimeEnvironment) -> None:
     # --8<-- [start:arrival]
     sampler = Sampler(seed=42)
     method = sampler.generator("tasks.payment.payload.method")
-    price = sampler.generator("tasks.purchase.payload.price")
-    items = sampler.generator("tasks.purchase.payload.items")
-    delivery = sampler.generator("tasks.purchase.payload.delivery_minutes")
-    channel = sampler.generator("tasks.purchase.payload.channel")
-    gift = sampler.generator("tasks.purchase.payload.gift")
+    price = sampler.generator("tasks.order.payload.price")
+    items = sampler.generator("tasks.order.payload.items")
+    delivery = sampler.generator("tasks.order.payload.delivery_minutes")
+    channel = sampler.generator("tasks.order.payload.channel")
+    gift = sampler.generator("tasks.order.payload.gift")
     payments_gap = DistributionConfig(dist="constant", value=1)
     # The random sequence the blueprint's draw uses
     payments_gap.stream = "arrival.payments"
-    purchases_gap = DistributionConfig(dist="exponential", rate=1)
-    purchases_gap.stream = "arrival.purchases"
-    sent = {"payment": 0, "purchase": 0}
+    orders_gap = DistributionConfig(dist="exponential", rate=1)
+    orders_gap.stream = "arrival.orders"
+    sent = {"payment": 0, "order": 0}
     # --8<-- [end:arrival]
 
     # --8<-- [start:payload]
@@ -58,13 +58,13 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             yield env.timeout(sampler.sample(payments_gap))
             # Weights 60 and 40: card takes the draws below 60 of 100
             card = method.random() * (60 + 40) < 60
-            publish("payment", {"method": "card" if card else "cash"})
+            publish("payment", {"method": "card" if card else "wallet"})
 
-    def purchases_source():
+    def orders_source():
         while True:
-            yield env.timeout(sampler.sample(purchases_gap))
+            yield env.timeout(sampler.sample(orders_gap))
             publish(
-                "purchase",
+                "order",
                 {
                     "price": round(float(price.uniform(1, 250)), 2),
                     "items": int(items.integers(1, 5 + 1)),
@@ -75,7 +75,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             )
 
     env.process(payments_source())
-    env.process(purchases_source())
+    env.process(orders_source())
     # --8<-- [end:payload]
 
 

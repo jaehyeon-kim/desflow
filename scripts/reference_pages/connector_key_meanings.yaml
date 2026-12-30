@@ -1,0 +1,102 @@
+# What each key of a connector's `config` does, for the YAML Keys page. A connector that
+# passes further keys on has the entry `other keys`. A test fails on a key of a
+# constructor with no entry here, and on an entry with no key.
+shared: {}
+
+egress.Console:
+  format: "`log` writes each record to the log at the level INFO, and `json` prints each as a line of JSON at any level"
+
+egress.Kafka:
+  bootstrap_servers: the brokers, separated by commas
+  telemetry_topic: the topic of the telemetry
+  event_topic: the topic of the events
+  topic_router: a function, named with `!python`, that returns the topic of a record
+  topic_serializers: a serializer object for each topic, from Python code. In a file, give `serializer` or `topics`
+  default_serializer: a serializer object for the other topics, from Python code. In a file, give `serializer`
+  include_stream_type: whether a message keeps the field `stream_type`
+  topic_policy: "`create`, the default, makes a missing topic, `drop_and_create` empties each at the start, `manual` makes none. A mapping of `mode`, `partitions`, `replication_factor` and `topic_configs` sets more"
+  topics: for each topic by name, the keys of `topic_policy` and a `serializer`
+  serializer: "a mapping of `type` and its settings: `confluent_avro`, `confluent_json_schema`, `confluent_protobuf`, `glue_avro`, `glue_json_schema` or `glue_protobuf`"
+  ssl: "`cafile`, `certfile`, `keyfile` and `password`. Set `security_protocol` too"
+  sasl_oauth_token_provider: "`{type: aws_msk_iam, region: <region>}` for Amazon MSK with IAM"
+  own_process: "whether the sink moves to a process of its own when records come fast: 20,000 within 2 seconds, or as many that wait. It stays in the process of the run on Windows, and when a setting is a function or an object of Python, such as a `topic_router`"
+  other keys: "go to the producer of aiokafka, such as `security_protocol`, `linger_ms` or `acks`"
+
+egress.Parquet:
+  default_path: the start of the path of the files, such as `data/events.parquet`
+  filesystem: "a mapping for other storage, such as `{type: s3, endpoint_override: ...}`. Without it, the files are on the local disk"
+  path_router: a function, named with `!python`, that returns the path of a record, or nothing to leave it out
+
+egress.Jsonl:
+  default_path: the start of the path of the files, such as `data/events.jsonl`
+  filesystem: "a mapping for other storage, such as `{type: s3, endpoint_override: ...}`. Without it, the files are on the local disk"
+  path_router: a function, named with `!python`, that returns the path of a record, or nothing to leave it out
+
+egress.Iceberg:
+  catalog: "the settings of the PyIceberg catalog, such as `uri` and `warehouse`, with an optional `name`"
+  default_table: "the table of the events, as `namespace.table`"
+  table_router: a function, named with `!python`, that returns the table of a record, or nothing to leave it out
+  schemas: "for each table, its columns with their Iceberg types. Without it, the first batch gives the columns"
+  locations: for each table, the place of its files in the storage
+  upsert_keys: for each table, the key columns. A record with a key that exists replaces its row
+  table_policy: "`create` makes a missing table, `drop_and_create` makes it again in each run, `manual` makes none"
+
+egress.Postgres:
+  connection_dsn: the address of the database, with the login
+  table_name: "the table of the records. Without it, the one table of `tables`, or `simulation_data`"
+  upsert_keys: the key columns. A record with a key that exists updates its row
+  tables: "for each table to make at the start, its `columns` with their SQL types and an optional `primary_key`"
+  table_policy: "`create` makes a missing table, `drop_and_create` makes it again in each run, `manual` makes none"
+  other keys: go to the connection pool of asyncpg
+
+egress.Redis:
+  url: the address of the server, with the login
+  stream_name: the stream that gets the records
+  other keys: "go to `redis.from_url`"
+
+egress.Http:
+  url: the address that gets the records
+  method: "`POST`, `PUT` or `PATCH`"
+  headers: headers of every request, such as `Authorization`
+  params: query parameters of every request
+  batch: whether a request holds a batch as a JSON array. With `false`, each record is a request of its own
+  max_in_flight: "with `batch: false`, the largest number of requests at the same time"
+  timeout: seconds to wait for a connection and for each part of the answer
+
+egress.Otlp:
+  endpoint: the address of the receiver, without `/v1/traces`
+  headers: headers of every request, such as `Authorization`
+  service_name: the name of the service in the traces and metrics
+  run_id: what tells this run from others. Two runs with one id write the same traces. Without it, the id is random
+  timeout: seconds a batch may take, with the tries after a failure
+
+ingress.Local:
+  schedule: "a list of changes, each as `[seconds from the start, registry path, value]`"
+
+ingress.File:
+  path: the YAML file to watch. A relative path starts at the folder where the run starts
+  poll: seconds of real time between two looks at the file
+
+ingress.Kafka:
+  topic: the topic with the changes or messages
+  bootstrap_servers: the brokers, separated by commas
+  topic_deserializers: a deserializer object for each topic, from Python code
+  default_deserializer: a deserializer object for the other topics, from Python code. Without it, messages are JSON
+  topic_policy: "`create`, the default, makes a missing topic, `drop_and_create` empties it at the start, `manual` makes none. A mapping of `mode`, `partitions`, `replication_factor` and `topic_configs` sets more"
+  ssl: "`cafile`, `certfile`, `keyfile` and `password`. Set `security_protocol` too"
+  sasl_oauth_token_provider: "`{type: aws_msk_iam, region: <region>}` for Amazon MSK with IAM"
+  arrival: "the arrival with a `stream` that starts an entity for each message. In YAML it stands beside `config`, not inside it"
+  other keys: "go to the consumer of aiokafka, such as `group_id` or `auto_offset_reset`"
+
+ingress.Postgres:
+  connection_dsn: the address of the database, with the login
+  table_name: "the table to read, with the columns `id`, `path`, `value` and `is_applied`"
+  poll_interval: seconds between two looks at the table
+  other keys: go to the connection pool of asyncpg
+
+ingress.Redis:
+  url: the address of the server, with the login
+  channel_name: the Pub/Sub channel with the changes or messages
+  poll_interval: seconds to wait when there is no message
+  arrival: "the arrival with a `stream` that starts an entity for each message. In YAML it stands beside `config`, not inside it"
+  other keys: "go to `redis.from_url`"

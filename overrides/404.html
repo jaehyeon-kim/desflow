@@ -7,7 +7,19 @@
   patch release goes to the docs of its minor version.
 -#}
 {% block content %}
-  <h1>404 - Not found</h1>
+  <h1>Page Not Found</h1>
+  <p>There is no page at this address. It may have been typed wrong, or the page may be gone.</p>
+  <p>Type what you need in the search box at the top, or start from one of these pages:</p>
+  <ul>
+    <li><a href="{{ 'index.html' | url }}#where-to-start">Where to Start</a>: a list of tasks, each with the section for it</li>
+    <li><a href="{{ 'learn/index.html' | url }}">Learn</a>: simulation from the start</li>
+    <li><a href="{{ 'build-a-model/index.html' | url }}">Build a Model</a>: arrivals, tasks, workers and stock, or a model from an event log</li>
+    <li><a href="{{ 'run-a-study/index.html' | url }}">Run a Study</a>: compare designs and find the best setting</li>
+    <li><a href="{{ 'generate-and-send-data/index.html' | url }}">Generate and Send Data</a>: records that look like your own</li>
+    <li><a href="{{ 'test-your-systems/index.html' | url }}">Test Your Systems</a>: check a pipeline, an alert or an AI agent</li>
+    <li><a href="{{ 'server/index.html' | url }}">Server</a>: run simulations from a browser</li>
+  </ul>
+  <p>If a link on this site brought you here, please <a href="{{ config.repo_url }}/issues">tell us</a> which one.</p>
   <script>
     (async () => {
       const found = location.pathname.match(/^(.*?\/)(\d+\.\d+)(\.\d+)?(?:\/(.*))?$/)

@@ -17,9 +17,13 @@ from pathlib import Path
 
 from desflow import (
     CapacityConfig,
+    Check,
+    Compare,
     DistributionConfig,
     DynamicResource,
+    ExperimentSpec,
     LowLevelModel,
+    Observed,
     SimParameter,
     run_experiment,
 )
@@ -93,33 +97,35 @@ def model(env, sampler):
         env.process(process)
 
 
-EXPERIMENT = {
-    "experiment": "packers",
-    "question": "Does a third packer keep the mean wait under 2 seconds?",
-    "model": LowLevelModel(model, sim_id="Shop"),
-    "assumptions": [
+# --8<-- [start:experiment]
+EXPERIMENT = ExperimentSpec(
+    experiment="packers",
+    question="Does a third packer keep the mean wait under 2 seconds?",
+    model=LowLevelModel(model, sim_id="Shop"),
+    assumptions=[
         "Orders arrive at random, at a steady rate, through the hour.",
         "Every packer works at the same speed.",
     ],
-    "inputs": {"Shop.service.packing": "40 packing times measured at the bench"},
-    "until": 3600,
-    "warmup": 180,
-    "replications": 20,
-    "seed": 42,
+    inputs={"Shop.service.packing": "40 packing times measured at the bench"},
+    until=3600,
+    warmup=180,
+    replications=20,
+    seed=42,
     # --8<-- [start:compare]
     # Both designs run with the same 20 seeds, so they are compared seed by seed
-    "pairing": "common",
-    "measures": ["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
-    "variants": {"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
-    "compare": [{"baseline": "two", "variant": "three"}],
+    pairing="common",
+    measures=["tasks.pack.wait_mean", "resources.packers.utilization_avg"],
+    variants={"two": {}, "three": {"Shop.resources.packers.current_cap": 3}},
+    compare=[Compare(baseline="two", variant="three")],
     # The upper end of the interval must be under 2 seconds
-    "checks": [{"measure": "tasks.pack.wait_mean", "variant": "three", "max": 2}],
+    checks=[Check(measure="tasks.pack.wait_mean", variant="three", max=2)],
     # The mean wait measured in the real shop, which has two packers
-    "observed": {"file": str(HERE.parent / "observed_waits.csv"), "variant": "two"},
+    observed=Observed(file=str(HERE.parent / "observed_waits.csv"), variant="two"),
     # --8<-- [end:compare]
-    "limits": ["One hour of steady demand; the rest of the day is not modelled."],
-    "output": str(HERE / "results" / "packers"),
-}
+    limits=["One hour of steady demand; the rest of the day is not modelled."],
+    output=str(HERE / "results" / "packers"),
+)
+# --8<-- [end:experiment]
 
 
 def run(output=None):

@@ -60,7 +60,7 @@ class Endpoint:
     async def _check(self, request: Request) -> None:
         """Refuses a request that may not use the tools."""
         login = await auth.read_login(request)
-        auth.require_login(request, self._server, login)
+        await auth.require_login(request, self._server, login)
 
     @contextlib.asynccontextmanager
     async def running(self) -> AsyncIterator[None]:

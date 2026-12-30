@@ -1,0 +1,43 @@
+# The date, the time zone and the speed of a run: a shop whose orders are packed for
+# an hour of simulated time. Run it with: desflow run clocks.yaml
+simulation:
+  sim_id: Shop
+  random_seed: 42
+  # --8<-- [start:logical-start]
+  # Read against the moment the file is loaded: a week ago
+  logical_start_time: -7d
+  # --8<-- [end:logical-start]
+  # --8<-- [start:timezone]
+  # Timestamps in Sydney time, with its offset; UTC by default
+  timezone: Australia/Sydney
+  # --8<-- [end:timezone]
+  # --8<-- [start:factor]
+  # Real seconds that a simulated second takes; 0 is as fast as the computer can
+  factor: ${SIM_FACTOR:-0}
+  # --8<-- [end:factor]
+  # --8<-- [start:lag]
+  # How far the run is behind the real clock, every 10 simulated seconds
+  lag_interval: 10 s
+  # --8<-- [end:lag]
+  # --8<-- [start:strict]
+  # true by default for a paced run; false lets it go on when it falls behind
+  strict: false
+  # --8<-- [end:strict]
+
+resources:
+  packers: {current_cap: 1}
+
+arrivals:
+  orders: {dist: exponential, mean: 5 min, spawn: pack_order}
+
+tasks:
+  pack_order:
+    resource: packers
+    service_time: 4 min
+    payload: {event_type: order_packed}
+
+egress:
+  - type: Console
+    config: {format: json}
+
+run: {until: 1 hour}

@@ -49,16 +49,14 @@ def check_model(
         Exception: An error of a YAML file other than a `BlueprintError`, an
             `ImportError` or a `ValueError`.
     """
-    from desflow.blueprint.build import load_blueprint
     from desflow.blueprint.loader import read_document
     from desflow.cli.check import check_file
 
     checked = check_file(file, variables)
     if checked.context is None or is_builder_file(file):
         return ModelCheck(checked.context, checked.problem, checked.no_context)
-    run = load_blueprint(file, variables=variables).run
     data = read_document(file, variables=variables)[0]
     start = (data.get("simulation") or {}).get("logical_start_time")
     if start is not None and not isinstance(start, str):
         start = str(start)
-    return ModelCheck(checked.context, None, False, run, start)
+    return ModelCheck(checked.context, None, False, checked.run, start)

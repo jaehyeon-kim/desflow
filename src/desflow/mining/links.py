@@ -303,13 +303,20 @@ def _find_copy(columns: Sequence[Column], place: int, found: Links) -> None:
     here = [n for n, each in enumerate(raw) if _is_scalar(each)]
     if len(here) < _RECORDS or len({raw[n] for n in here}) < 2:
         return
+    # Most columns differ in nearly every record, so the first records show it
+    sure = _SURE * len(here)
     for other, each in enumerate(columns):
         if other == place or not (each.given or other < place):
             continue
         if not each.field.complete or found.reaches(other, place):
             continue
-        same = sum(1 for n in here if _same(raw[n], each.field.raw[n]))
-        if same >= _SURE * len(here):
+        others, differ = each.field.raw, 0
+        for n in here:
+            if not _same(raw[n], others[n]):
+                differ += 1
+                if len(here) - differ < sure:
+                    break
+        else:
             found.formulas[place] = Formula("", (other,))
             return
 
@@ -398,11 +405,12 @@ def _find_follows(
         for place in free
         if (made := codes_of(columns[place].field)) is not None
     }
+    ranks = {place: _rank(columns, place) for place in {*children, *parents}}
     pairs = [
         (parent, child)
         for child in children
         for parent in parents
-        if parent != child and _before(columns, parent, child)
+        if parent != child and _before(columns, parent, child, ranks)
     ]
     scores: Dict[int, List[Tuple[float, int]]] = {}
     for parent, child in pairs:
@@ -424,19 +432,26 @@ def _find_follows(
                 break
 
 
-def _before(columns: Sequence[Column], parent: int, child: int) -> bool:
+def _rank(columns: Sequence[Column], place: int) -> Tuple[int, int]:
+    """How many values a column has, and its place."""
+    raw = columns[place].field.raw
+    return len({each for each in raw if _is_scalar(each)}), place
+
+
+def _before(
+    columns: Sequence[Column],
+    parent: int,
+    child: int,
+    ranks: Mapping[int, Tuple[int, int]],
+) -> bool:
     """Whether a column can be the parent of another: it is known earlier, or it has
     fewer values, or it comes first in the record."""
     if columns[parent].given:
         return True
 
-    def rank(place: int) -> Tuple[int, int]:
-        raw = columns[place].field.raw
-        return len({each for each in raw if _is_scalar(each)}), place
-
     if columns[child].field.kind is Kind.LIST:
         return True
-    return rank(parent) < rank(child)
+    return ranks[parent] < ranks[child]
 
 
 def _parent_codes(groups: Sequence[Group], size: int) -> np.ndarray:
@@ -555,10 +570,12 @@ def _table(parent: np.ndarray, child: np.ndarray) -> Optional[np.ndarray]:
     one value."""
     if not len(parent):
         return None
-    _, rows = np.unique(parent, return_inverse=True)
-    _, columns = np.unique(child, return_inverse=True)
-    table = np.zeros((rows.max() + 1, columns.max() + 1))
-    np.add.at(table, (rows, columns), 1)
+    width = int(child.max()) + 1
+    counts = np.bincount(parent * width + child).astype(float)
+    table = np.zeros((int(parent.max()) + 1) * width)
+    table[: len(counts)] = counts
+    table = table.reshape(-1, width)
+    table = table[:, table.sum(axis=0) > 0]
     table = table[table.sum(axis=1) >= _RECORDS]
     if len(table) < 2:
         return None

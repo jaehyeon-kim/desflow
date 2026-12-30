@@ -5,7 +5,7 @@
 # generator is a mapping with a `gen` key, in any place that takes a value.
 #
 # Needs: the `fake` extra for the `fake` generator (pip install "desflow[fake]").
-# Run it with: desflow run docs/snippets/yaml/generated_values.yaml
+# Run it with: desflow run generated_values.yaml
 
 simulation:
   sim_id: Shop
@@ -146,7 +146,7 @@ tasks:
         gen: format_time
         time: {gen: now, offset: -1 h}
         format: "%H:%M"
-        tz: Australia/Melbourne
+        tz: Australia/Sydney
       # --8<-- [end:format-time]
       # --8<-- [start:fake]
       customer: {gen: fake, method: name, locale: en_AU}

@@ -1,4 +1,4 @@
-"""The blocks of the User Guide pages on the parts of a model: Arrivals and
+"""The blocks of the pages on the parts of a model: Arrivals and
 Services, Tasks and Processes, Resources, Stores and Containers, Task Flow and
 Statistics."""
 
@@ -8,7 +8,6 @@ from .capture import (
     event_lines,
     fields,
     load_script,
-    logged_lines,
     printed_lines,
     script_output,
     stat_lines,
@@ -24,28 +23,27 @@ def invalid_parameters() -> List[str]:
     )
 
 
-def refused_update() -> List[str]:
-    """Arrivals and Services: the log line of a refused live update."""
-    return logged_lines(
-        "desflow.core.registry",
-        lambda: load_script("docs/snippets/pages/arrivals_services.py"),
-    )
-
-
 def task_events() -> List[str]:
     """Tasks and Processes: the events of orders-1, packed and then labelled."""
-    lines = event_lines(yaml_records("docs/snippets/yaml/tasks.yaml"))
+    lines = event_lines(yaml_records("docs/snippets/full/tasks/pack_orders.yaml"))
     return [line for line in lines if fields(line)["key"] == "orders-1"]
 
 
 def resources_printed() -> List[str]:
-    """Resources: the order each queue order serves, and a capacity drop."""
-    return script_output("docs/snippets/pages/resources.py")
+    """Units and Queues: the order each queue order serves."""
+    return script_output("docs/snippets/pages/resources.py")[:-1]
+
+
+def resources_shrink() -> List[str]:
+    """Units and Queues: the capacity and the units in use after a capacity drop."""
+    return script_output("docs/snippets/pages/resources.py")[-1:]
 
 
 def holder_readings() -> List[str]:
     """Stores and Containers: the readings before and after the stock count."""
-    lines = yaml_records("docs/snippets/yaml/stores_containers.yaml")
+    lines = yaml_records(
+        "docs/snippets/full/stores-and-containers/stores_containers.yaml"
+    )
     keep = (
         "containers.stock.level'",
         "containers.stock.getters_waiting'",
@@ -61,7 +59,7 @@ def holder_readings() -> List[str]:
 
 def gift_flow() -> List[str]:
     """Task Flow: the finished events of gifts-5, backordered once, then wrapped."""
-    lines = event_lines(yaml_records("docs/snippets/yaml/task_flow.yaml"))
+    lines = event_lines(yaml_records("docs/snippets/full/task-flow/task_flow.yaml"))
     return [
         line
         for line in lines
@@ -99,7 +97,7 @@ def refused_expressions() -> List[str]:
 
 def statistics_final() -> List[str]:
     """Statistics: the statistics published at the end of the run."""
-    lines = stat_lines(yaml_records("docs/snippets/yaml/statistics.yaml"))
+    lines = stat_lines(yaml_records("docs/snippets/full/statistics/levels.yaml"))
     return [line for line in lines if fields(line)["sim_ts"] == 120]
 
 
@@ -117,7 +115,7 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "task-values": task_values,
     "holder-readings": holder_readings,
     "resources-printed": resources_printed,
+    "resources-shrink": resources_shrink,
     "task-events": task_events,
     "invalid-parameters": invalid_parameters,
-    "refused-update": refused_update,
 }

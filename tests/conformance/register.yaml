@@ -48,7 +48,7 @@
     - tests/conformance/test_yaml_only.py::test_v1_a_negative_service_time_fails_the_run
     - tests/conformance/test_c1_timed_wait.py::test_a_constant_arrival_keeps_integer_times
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_single_branch_wait_goes_on_in_the_step_its_event_is_processed
-  page: user-guide/tasks-and-processes/tasks.md#a-timed-step
+  page: build-a-model/tasks-and-routes/tasks.md#a-timed-step
 
 - id: C1
   inventory: [SP-V1]
@@ -56,12 +56,12 @@
   description: "One task fires a named signal with a value, and every task waiting for it wakes up and reads that value."
   simpy: "`simpy.events.Event.succeed(value)`"
   yaml: "`signals: [restocked]`, `signal: restocked` on the firing task and `wait: {signal: restocked}`; `wait: {suspend: true}` and `resume: {task, where, value, limit}` wake instances that no signal names"
-  builder: "`add_signal`, `@app.task(signal=...)`, `wait={\"signal\": ...}`, or `context.signal(name).fire(value)`"
+  builder: "`add_signal`, `@app.task(signal=...)`, `wait=Wait(signal=...)`, or `context.signal(name).fire(value)`"
   low_level: "`Signal(env, name)`: `yield signal.wait()` and `signal.fire(value)`"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_signal_event_success_and_value
     - tests/conformance/test_yaml_only.py::test_i4_suspend_waits_for_a_resume_that_names_the_task
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C1
   inventory: [SP-V2]
@@ -73,7 +73,7 @@
   low_level: "`signal.fail(reason)`; waiters receive `SignalFailed`"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_signal_event_failure
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C1
   inventory: [SP-P1]
@@ -81,7 +81,7 @@
   description: "A task starts a child flow, such as an inspection, and waits until it ends."
   simpy: "`yield env.process(child())`"
   yaml: "`wait: {task: inspect}`"
-  builder: "`wait={\"task\": \"inspect\"}`, or `yield context.call(\"inspect\")`"
+  builder: "`wait=Wait(task=\"inspect\")`, or `yield context.call(\"inspect\")`"
   low_level: "`yield env.process(child())`"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_start_and_wait_for_a_process
@@ -97,7 +97,7 @@
     - tests/conformance/test_yaml_only.py::test_on_entries_read_the_names_of_their_task
     - tests/conformance/test_yaml_only.py::test_a_wait_on_running_ends_when_the_instances_end
     - tests/conformance/test_yaml_only.py::test_y6_set_args_and_arg_are_local_to_each_process
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C1
   inventory: [SP-P2]
@@ -109,7 +109,7 @@
   low_level: "`value = yield env.process(child())`"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_process_return_value
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C1
   inventory: [SP-P3]
@@ -124,7 +124,7 @@
     - tests/conformance/test_c1_process_interaction.py::test_c1_process_failure_handled_by_on_fail
     - tests/conformance/test_builder_additions.py::test_builder_on_fail_catches_a_raise
     - tests/conformance/test_yaml_only.py::test_m3_a_failed_flow_goes_on_when_on_fail_names_a_task
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
   differences: "By default (`on_unhandled_failure` is `stop`) a failure no task waits for stops the run, matching SimPy and the low-level API, where an exception nobody handles stops the run; under `on_unhandled_failure` of `continue` it ends the entity's flow in YAML and the builder, publishes `failed` and is counted, and the run goes on."
 
 - id: C1
@@ -137,7 +137,7 @@
   low_level: "the same attributes of SimPy events and `Signal`"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_event_inspection
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C1
   inventory: [SP-P4]
@@ -150,7 +150,7 @@
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_process_inspection
     - tests/conformance/test_c1_process_interaction.py::test_c1_process_is_alive_across_a_next_chain
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C1
   inventory: [SP-K4]
@@ -158,11 +158,11 @@
   description: "A task waits until a condition on the model's state holds, such as stock reaching 5."
   simpy: "a loop over a fresh \"changed\" event"
   yaml: "`wait: {condition: level.stock >= 5}`"
-  builder: "`wait={\"condition\": \"level.stock >= 5\"}`"
+  builder: "`wait=Wait(condition=\"level.stock >= 5\")`"
   low_level: "`env.watch_changes(check)`, or a SimPy loop"
   checks:
     - tests/conformance/test_c1_process_interaction.py::test_c1_wait_for_a_shared_condition
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C2
   inventory: [SP-V9, SP-C1, SP-C3, SP-E7]
@@ -170,7 +170,7 @@
   description: "A task waits for whichever of several events happens first, such as a delivery or a time limit."
   simpy: "`simpy.events.AnyOf`, `a | b`"
   yaml: "`wait: {any: {stock: {signal: restocked}, limit: {timeout: 3}}}`"
-  builder: "`wait={\"any\": {...}}`"
+  builder: "`wait=Wait(any={...})`"
   low_level: "`yield a | b`"
   checks:
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_wait_for_one_event
@@ -181,8 +181,8 @@
     - tests/conformance/test_yaml_only.py::test_m4_initial_entities_start_before_the_run
     - tests/conformance/test_yaml_only.py::test_losing_timeout_can_be_waited_for_again
     - tests/conformance/test_yaml_only.py::test_y4_a_child_reads_a_handle_of_its_parent_and_a_group_is_made_now
-  page: how-to/modelling/wait-for-one-or-all.md#wait-for-the-first
-  differences: "Losing signal, timeout and condition branches are dropped when the wait ends; losing child flows keep running, as SimPy leaves processes running. A request branch not yet granted when the wait ends is cancelled; a SimPy `with` block held over the rest of the task leaves it queued."
+  page: build-a-model/waiting-and-signals/wait-for-one-or-all.md#wait-for-the-first
+  differences: "When the first branch has happened, the task goes on. The other branches that waited for a signal, a time or a condition end then. A child flow that has not finished runs on, as a process does in SimPy. A request that has not been granted is taken back. In SimPy it stays in the queue when the rest of the process stands inside its `with` block."
 
 - id: C2
   inventory: [SP-C2, SP-C4]
@@ -190,7 +190,7 @@
   description: "A task waits until every one of several events has happened."
   simpy: "`simpy.events.AllOf`, `a & b`"
   yaml: "`wait: {all: {...}}`"
-  builder: "`wait={\"all\": {...}}`"
+  builder: "`wait=Wait(all={...})`"
   low_level: "`yield a & b`"
   checks:
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_wait_for_all_events
@@ -199,13 +199,11 @@
     - tests/conformance/test_yaml_only.py::test_y3_a_when_group_is_done_when_its_expression_holds
     - tests/conformance/test_yaml_only.py::test_y3_each_child_flow_of_a_number_returns_its_value
     - tests/conformance/test_yaml_only.py::test_y3_each_request_of_a_computed_number_keeps_the_first_unit
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_11_runs_as_its_simpy_program
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_11_runs_at_other_sizes
     - tests/conformance/test_yaml_only.py::test_every_known_case_of_batch_11_runs_or_shares_or_has_its_own_test
-  page: how-to/modelling/wait-for-one-or-all.md#wait-for-all
+  page: build-a-model/waiting-and-signals/wait-for-one-or-all.md#wait-for-all
 
 - id: C3
-  inventory: [SP-P8, SP-P12]
+  inventory: [SP-P8]
   operation: Interrupt while waiting
   description: "Another task or a scenario step interrupts a task while it is still in a queue."
   simpy: "`simpy.Process.interrupt` while the process waits for a request"
@@ -218,7 +216,7 @@
     - tests/conformance/test_c3_interrupts.py::test_interrupt_reaches_an_instance_of_this_step
     - tests/conformance/test_yaml_only.py::test_i10_a_wait_for_a_handle_goes_on_with_the_same_event_after_an_interrupt
     - tests/conformance/test_yaml_only.py::test_y4_a_child_flow_is_a_handle_that_can_be_read_interrupted_and_waited_for
-  page: learn/shop-logic/interruptions.md#interrupt-a-task
+  page: learn/shop-logic/interruptions.md#interrupt-from-another-task
   differences: "A task's own `spawn:` and `interrupt:` keys run in a fixed order, interrupt first, so one task cannot interrupt the instance it spawns with them. List a `spawn` and then an `interrupt` in `on:`, which run in the order written, or use `context.spawn` and `context.interrupt`."
 
 - id: C3
@@ -254,10 +252,8 @@
     - tests/conformance/test_yaml_only.py::test_a_request_asked_again_under_restart_and_interrupted_goes_to_the_back
     - tests/conformance/test_yaml_only.py::test_an_interrupt_of_a_suspended_instance_follows_on_interrupt
     - tests/conformance/test_yaml_only.py::test_an_interrupted_holder_leaves_no_unit_or_request_with_a_breakdown_or_a_release
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_9_runs_as_its_simpy_program
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_9_runs_at_other_sizes
     - tests/conformance/test_yaml_only.py::test_every_known_case_of_batch_9_runs_or_names_the_key_it_waits_for
-  page: learn/shop-logic/interruptions.md#resume-restart-or-abandon
+  page: learn/shop-logic/interruptions.md#handle-the-interrupted-order
 
 - id: C3
   inventory: [SP-Q4, SP-Q5]
@@ -277,7 +273,7 @@
     - tests/conformance/test_yaml_only.py::test_a_seized_unit_that_a_preemption_takes_before_the_task_looked_is_asked_for_again
     - tests/conformance/test_yaml_only.py::test_h1_preempting_a_unit_that_an_ended_flow_holds_fails_the_requesting_flow
     - tests/conformance/test_yaml_only.py::test_y8_a_computed_preempt_flag_is_read_for_each_request
-  page: user-guide/resources/priority-and-preemption.md#preemption
+  page: build-a-model/resources-and-queues/priority-and-urgent-orders.md#preemption
 
 - id: C3
   inventory: [SP-Q6]
@@ -291,7 +287,7 @@
     - tests/conformance/test_c3_interrupts.py::test_c3_preemption_cause
     - tests/conformance/test_c3_interrupts.py::test_c3_preemption_record_shape
     - tests/conformance/test_c3_interrupts.py::test_c3_preemption_by_a_process_that_is_not_a_task
-  page: user-guide/resources/priority-and-preemption.md#preemption
+  page: build-a-model/resources-and-queues/priority-and-urgent-orders.md#preemption
 
 - id: C4
   inventory: [SP-S1]
@@ -308,11 +304,9 @@
     - tests/conformance/test_yaml_only.py::test_unit_states_grant
     - tests/conformance/test_yaml_only.py::test_unit_states_loss_in_any_and_release_of_a_queued_request
     - tests/conformance/test_yaml_only.py::test_unit_states_release_of_held_and_of_ended_requests
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_8_runs_as_its_simpy_program
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_8_runs_at_other_sizes
     - tests/conformance/test_yaml_only.py::test_known_case_of_batch_8_document_equals_the_docs_snippet
     - tests/conformance/test_yaml_only.py::test_every_known_case_of_batch_8_runs_in_a_document_that_a_case_runs
-  page: user-guide/resources/units-and-queues.md#declare-a-resource
+  page: build-a-model/resources-and-queues/units-and-queues.md#declare-a-resource
 
 - id: C4
   inventory: [SP-Q1, SP-Q3]
@@ -330,7 +324,7 @@
     - tests/conformance/test_yaml_only.py::test_y8_a_request_mapping_that_names_no_priority_or_preempt_is_simpys_request
     - tests/conformance/test_yaml_only.py::test_y8_a_request_mapping_beside_a_name_does_not_take_the_task_priority
     - tests/conformance/test_yaml_only.py::test_y8_a_request_mapping_may_preempt_in_a_task_that_may_not
-  page: user-guide/resources/priority-and-preemption.md#task-priority
+  page: build-a-model/resources-and-queues/priority-and-urgent-orders.md#task-priority
   differences: Equal priorities are served first in, first out, as in SimPy; desflow also offers `fifo` and `lifo` queues, under which a request's priority is ignored.
 
 - id: C4
@@ -348,7 +342,7 @@
     - tests/conformance/test_yaml_only.py::test_unit_states_cancel_of_a_queued_request_and_release_after_it
     - tests/conformance/test_yaml_only.py::test_unit_states_cancel_of_a_request_that_left_the_line_fails_the_run
     - tests/conformance/test_yaml_only.py::test_y4_cancel_of_a_get_and_of_a_put_and_a_get_granted_before_the_cancel
-  page: user-guide/resources/units-and-queues.md#cancel-and-release
+  page: build-a-model/resources-and-queues/units-and-queues.md#grant-cancel-and-release
 
 - id: C4
   inventory: [SP-S9]
@@ -361,7 +355,7 @@
   checks:
     - tests/conformance/test_c4_resources.py::test_c4_cancel_after_a_grant
     - tests/conformance/test_yaml_only.py::test_h9_a_cancel_after_the_grant_keeps_the_unit_until_the_release
-  page: user-guide/resources/units-and-queues.md#cancel-and-release
+  page: build-a-model/resources-and-queues/units-and-queues.md#grant-cancel-and-release
 
 - id: C4
   inventory: [SP-S12]
@@ -381,7 +375,7 @@
     - tests/conformance/test_yaml_only.py::test_h5_opposite_orders_of_seize_load_with_a_warning_and_run_as_simpy
     - tests/conformance/test_yaml_only.py::test_unit_states_task_end_and_flow_end
     - tests/conformance/test_yaml_only.py::test_y4_an_opened_request_is_ahead_of_a_seize_of_the_same_resource
-  page: user-guide/resources/several-resources.md#several-resources
+  page: build-a-model/resources-and-queues/hold-several-resources.md#request-several-resources
   differences: A model whose tasks acquire two resources in opposite orders gets a warning when it is built, because those tasks could each wait for ever; it runs as SimPy runs it. Two requests under one `all` wait are made together, so another task that acquires the two one after the other, in either order, gets the warning too. A task that keeps a unit for a task that requests it in its wait is refused, because the wait would queue behind the unit it keeps.
 
 - id: C4
@@ -395,7 +389,7 @@
   checks:
     - tests/conformance/test_c4_resources.py::test_c4_default_capacity
     - tests/conformance/test_c4_resources.py::test_c4_resource_with_no_capacity_limit
-  page: user-guide/resources/units-and-queues.md#declare-a-resource
+  page: build-a-model/resources-and-queues/units-and-queues.md#declare-a-resource
 
 - id: C4
   inventory: [SP-S4, SP-S5, SP-S6]
@@ -412,7 +406,7 @@
     - tests/conformance/test_yaml_only.py::test_st_r11_users_and_queue_read_by_look
     - tests/conformance/test_yaml_only.py::test_y7_running_waiting_held_peek_and_list_forms
     - tests/conformance/test_yaml_only.py::test_y5_list_mapping_and_function_forms
-  page: user-guide/resources/units-and-queues.md#read-the-queue-and-users
+  page: build-a-model/resources-and-queues/units-and-queues.md#read-the-queue-and-users
   differences: "A `lifo` queue serves the newest request first, which SimPy has no counterpart of."
 
 - id: C4
@@ -425,7 +419,7 @@
   low_level: "`resource.release(request)` returns a `DynamicRelease` whose `request` is the request"
   checks:
     - tests/conformance/test_c4_resources.py::test_c4_release_event
-  page: user-guide/resources/units-and-queues.md#cancel-and-release
+  page: build-a-model/resources-and-queues/units-and-queues.md#grant-cancel-and-release
 
 - id: C4
   inventory: [SP-S11]
@@ -437,7 +431,7 @@
   low_level: "`request.usage_since`"
   checks:
     - tests/conformance/test_c4_resources.py::test_c4_usage_since
-  page: user-guide/resources/units-and-queues.md#read-the-queue-and-users
+  page: build-a-model/resources-and-queues/units-and-queues.md#read-the-queue-and-users
 
 - id: C4
   inventory: [SP-Q2]
@@ -449,7 +443,7 @@
   low_level: "`request()` with no priority"
   checks:
     - tests/conformance/test_c4_resources.py::test_c4_default_priority
-  page: user-guide/resources/priority-and-preemption.md#task-priority
+  page: build-a-model/resources-and-queues/priority-and-urgent-orders.md#task-priority
 
 - id: C4
   inventory: [SP-Q7]
@@ -470,7 +464,7 @@
     - tests/conformance/test_c7_patience.py::test_c7_a_interrupt_while_a_preempted_request_waits_leaves_no_stale_request
     - tests/conformance/test_c7_patience.py::test_c7_a_preempted_request_wait_reneges_when_the_patience_runs_out
     - tests/conformance/test_c7_patience.py::test_c7_a_preempted_request_wait_targets_the_resource_while_it_asks_again
-  page: learn/shop-logic/patience.md#refuse-to-join
+  page: learn/shop-logic/patience.md#limit-the-queue
   differences: "A task whose first resource refuses it publishes `balked` with the resource before it publishes `queued`, which SimPy has no counterpart of."
 
 - id: C4
@@ -479,7 +473,7 @@
   description: "A resource of your own class changes when a request is granted, how the waiting line is kept and what a request or release does."
   simpy: "`resources.resource.PreemptiveResource`"
   yaml: "`type: !python module.Class` on the resource; for a queue order and a preemption rule, `queue: {rank, ties}` and `preempt: {when, victim}`"
-  builder: "`add_resource(..., type=Class)`, or `queue={...}` and `preempt={...}`"
+  builder: "`add_resource(..., type=Class)`, or `queue=QueueOrder(...)` and `preempt=PreemptRule(...)`"
   low_level: "a subclass of `ResourceBase`, built as `Class(env, sim_id, name)`"
   checks:
     - tests/conformance/test_c4_resources.py::test_c4_custom_resource_type
@@ -489,7 +483,7 @@
     - tests/conformance/test_yaml_only.py::test_m5_victim_rule_picks_the_holder_with_the_largest_value
     - tests/conformance/test_yaml_only.py::test_on_change_publishes_the_reading_after_each_call_as_simpy_records_it
     - tests/conformance/test_yaml_only.py::test_trace_publishes_each_event_the_run_processes_as_simpy_steps_it
-  page: user-guide/resources/custom-resource-types.md#custom-resource-types
+  page: build-a-model/custom-logic-in-code/custom-resource-types.md#custom-resource-types
 
 - id: C5
   inventory: [SP-T1]
@@ -497,13 +491,13 @@
   description: "A task adds an item to a store, and waits when the store is full."
   simpy: "`simpy.resources.store.Store.put`"
   yaml: "`put: {store: parcels}` on a task"
-  builder: "`@app.task(put={\"store\": \"parcels\"})`"
+  builder: "`@app.task(put=Transfer(store=\"parcels\"))`"
   low_level: "`yield parcels.put(item)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_store_put
     - tests/conformance/test_c5_inventory.py::test_c5_a_default_put_goes_on_in_the_step_the_put_event_is_processed
     - tests/conformance/test_yaml_only.py::test_v12_put_item_and_the_bare_item_name
-  page: user-guide/model-parts/stores-and-containers.md#take-and-add
+  page: build-a-model/stock/stores-and-containers.md#take-and-add
 
 - id: C5
   inventory: [SP-T2]
@@ -511,11 +505,11 @@
   description: "A task takes an item from a store, and waits when the store is empty."
   simpy: "`simpy.resources.store.Store.get`"
   yaml: "`get: {store: parcels}` on a task"
-  builder: "`@app.task(get={\"store\": \"parcels\"})`"
+  builder: "`@app.task(get=Transfer(store=\"parcels\"))`"
   low_level: "`item = yield parcels.get()`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_store_get
-  page: user-guide/model-parts/stores-and-containers.md#take-and-add
+  page: build-a-model/stock/stores-and-containers.md#take-and-add
 
 - id: C5
   inventory: [SP-B4, SP-T3]
@@ -523,12 +517,12 @@
   description: "When items are added and taken at the same moment, waiting tasks are served in the same order as in SimPy."
   simpy: "`simpy.resources.store.Store`, one waiting get granted per trigger"
   yaml: "`get: {store: parcels}` and `put: {store: parcels}` on tasks"
-  builder: "`@app.task(get={\"store\": \"parcels\"})`"
+  builder: "`@app.task(get=Transfer(store=\"parcels\"))`"
   low_level: "`yield parcels.put(item)`, `item = yield parcels.get()`"
   checks:
     - tests/conformance/test_c5_store_order.py::test_c5_equal_time_puts_and_gets_follow_simpy_store
     - tests/conformance/test_c5_store_order.py::test_c5_equal_time_puts_and_gets_as_tasks
-  page: user-guide/model-parts/stores-and-containers.md#take-and-add
+  page: build-a-model/stock/stores-and-containers.md#take-and-add
   differences: "While a get with a filter waits, the store grants as SimPy's `FilterStore` does, looking at every waiting get each time. Once no filtered get waits, it grants one get per trigger, as `Store` does, where `FilterStore` goes on to the next. With filtered and unfiltered gets in one queue, gets at the same instant can therefore resume in a different order than in `FilterStore`; each get receives the same item."
 
 - id: C5
@@ -537,11 +531,11 @@
   description: "A task adds an amount to a container, such as boxes to stock, and waits when there is no room."
   simpy: "`simpy.resources.container.Container.put`"
   yaml: "`put: {container: stock, amount: 2}` on a task"
-  builder: "`@app.task(put={\"container\": \"stock\", \"amount\": 2})`"
+  builder: "`@app.task(put=Transfer(container=\"stock\", amount=2))`"
   low_level: "`yield stock.put(2)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_quantity_put
-  page: learn/shop-logic/stock.md#take-and-restock
+  page: learn/shop-logic/stock.md#refill-the-container
 
 - id: C5
   inventory: [SP-K2]
@@ -549,11 +543,11 @@
   description: "A task takes an amount from a container, and waits until there is enough."
   simpy: "`simpy.resources.container.Container.get`"
   yaml: "`get: {container: stock, amount: 1}` on a task"
-  builder: "`@app.task(get={\"container\": \"stock\", \"amount\": 1})`"
+  builder: "`@app.task(get=Transfer(container=\"stock\", amount=1))`"
   low_level: "`yield stock.get(1)`"
   checks:
     - tests/conformance/test_c5_bounded.py::test_c5_bounded_quantity_get
-  page: learn/shop-logic/stock.md#take-and-restock
+  page: learn/shop-logic/stock.md#take-a-box-for-each-order
 
 - id: C5
   inventory: [SP-T7]
@@ -561,7 +555,7 @@
   description: "Items in a store come out by priority, the lowest number first, instead of in the order they went in."
   simpy: "`simpy.resources.store.PriorityStore`"
   yaml: "`stores.<name>.priority: true` and a `put` with `priority`; `get_queue` and `put_queue` of a store or container rank the waiting gets and puts by an expression"
-  builder: "`add_store(..., priority=True)` and `put={\"store\": ..., \"priority\": ...}`"
+  builder: "`add_store(..., priority=True)` and `put=Transfer(store=..., priority=...)`"
   low_level: "`DynamicStore(..., priority=True)` with `simpy.PriorityItem`"
   checks:
     - tests/conformance/test_c5_priority_store.py::test_c5_priority_item_storage
@@ -569,7 +563,7 @@
     - tests/conformance/test_yaml_only.py::test_y12_waiting_gets_of_a_store_follow_the_rank
     - tests/conformance/test_yaml_only.py::test_y12_waiting_puts_of_a_store_follow_the_rank
     - tests/conformance/test_yaml_only.py::test_y12_a_container_get_that_cannot_be_met_stops_the_scan
-  page: user-guide/model-parts/stores-and-containers.md#start-with-items-and-serve-by-priority
+  page: build-a-model/stock/stores-and-containers.md#start-with-items-and-serve-by-priority
 
 - id: C5
   inventory: [SP-T9]
@@ -577,13 +571,13 @@
   description: "A task takes only an item that matches a condition, such as a parcel for its own area."
   simpy: "`simpy.resources.store.FilterStore.get(filter)`"
   yaml: "`get: {store: parcels, filter: item.area == attr.area}`"
-  builder: "`get={\"store\": \"parcels\", \"filter\": ...}`, a condition or a function of the item"
+  builder: "`get=Transfer(store=\"parcels\", filter=...)`, a condition or a function of the item"
   low_level: "`parcels.get(filter=lambda item: ...)`"
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_filtered_retrieval
     - tests/conformance/test_builder_additions.py::test_filter_takes_the_entity_by_name
     - tests/conformance/test_builder_additions.py::test_filter_of_one_parameter_is_called_with_the_item
-  page: user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting
+  page: build-a-model/stock/stores-and-containers.md#pick-an-item-or-give-up-waiting
   differences: A priority store takes no filter, because SimPy has no store that both ranks and filters.
 
 - id: C5
@@ -592,11 +586,11 @@
   description: "A task stops waiting for an item, for example when its patience runs out."
   simpy: "`simpy.resources.base.Get.cancel()`"
   yaml: "`patience` on a task with a store `get`"
-  builder: "`@app.task(get={\"store\": ...}, patience=...)`"
+  builder: "`@app.task(get=Transfer(store=...), patience=...)`"
   low_level: "`get.cancel()`"
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_cancel_store_get
-  page: user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting
+  page: build-a-model/stock/stores-and-containers.md#pick-an-item-or-give-up-waiting
 
 - id: C5
   inventory: []
@@ -604,11 +598,11 @@
   description: "A task stops waiting for an amount from a container."
   simpy: "`simpy.resources.base.Get.cancel()`"
   yaml: "`patience` on a task with a container `get`"
-  builder: "`@app.task(get={\"container\": ...}, patience=...)`"
+  builder: "`@app.task(get=Transfer(container=...), patience=...)`"
   low_level: "`get.cancel()`"
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_cancel_quantity_get
-  page: user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting
+  page: build-a-model/stock/stores-and-containers.md#pick-an-item-or-give-up-waiting
 
 - id: C5
   inventory: []
@@ -620,7 +614,7 @@
   low_level: "`put.cancel()`"
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_cancel_store_put
-  page: user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting
+  page: build-a-model/stock/stores-and-containers.md#pick-an-item-or-give-up-waiting
 
 - id: C5
   inventory: []
@@ -633,7 +627,7 @@
   checks:
     - tests/conformance/test_c5_inventory.py::test_c5_cancel_quantity_put
     - tests/conformance/test_c5_inventory.py::test_c5_container_amounts_and_levels_keep_integers
-  page: user-guide/model-parts/stores-and-containers.md#pick-an-item-or-give-up-waiting
+  page: build-a-model/stock/stores-and-containers.md#pick-an-item-or-give-up-waiting
 
 - id: C5
   inventory: [SP-B2]
@@ -641,7 +635,7 @@
   description: "A condition reads how many puts or gets wait at a store or container, and is checked again when a waiter joins or leaves."
   simpy: "`resources.base.BaseResource.put_queue`, `.get_queue`"
   yaml: "`wait: {condition: putters.dock > 2}`, `getters.dock == 0`"
-  builder: "`wait={\"condition\": \"putters.dock > 2\"}`"
+  builder: "`wait=Wait(condition=\"putters.dock > 2\")`"
   low_level: "`dock.put_queue`, `dock.get_queue`"
   checks:
     - tests/conformance/test_c5_queues.py::test_c5_store_put_and_get_queues
@@ -649,7 +643,7 @@
     - tests/conformance/test_c5_queues.py::test_c5_queue_count_falls_when_a_waiter_leaves
     - tests/conformance/test_low_level_surface.py::test_queue_attributes_exist
     - tests/conformance/test_low_level_surface.py::test_isinstance_of_simpy_classes
-  page: user-guide/model-parts/stores-and-containers.md#registry-paths-readings-and-conditions
+  page: build-a-model/stock/advanced-stores.md#read-the-content
 
 - id: C5
   inventory: [SP-B5]
@@ -663,7 +657,7 @@
     - tests/conformance/test_c5_custom_types.py::test_c5_custom_store_type
     - tests/conformance/test_c5_custom_types.py::test_c5_custom_store_type_statistics
     - tests/conformance/test_c5_custom_types.py::test_c5_custom_container_type
-  page: user-guide/model-parts/stores-and-containers.md#custom-store-and-container-types
+  page: build-a-model/stock/advanced-stores.md#custom-store-types
 
 - id: C5
   inventory: [SP-B6]
@@ -676,7 +670,7 @@
   checks:
     - tests/conformance/test_c5_custom_types.py::test_c5_custom_queue_types
     - tests/conformance/test_c5_custom_types.py::test_c5_custom_container_broken_queue
-  page: user-guide/model-parts/stores-and-containers.md#custom-store-and-container-types
+  page: build-a-model/stock/advanced-stores.md#custom-store-types
 
 - id: C5
   inventory: [SP-B7]
@@ -688,7 +682,7 @@
   low_level: "`class MyStore(StoreBase): put = BoundClass(MyPut)`"
   checks:
     - tests/conformance/test_c5_custom_types.py::test_c5_custom_event_classes
-  page: user-guide/model-parts/stores-and-containers.md#custom-store-and-container-types
+  page: build-a-model/stock/advanced-stores.md#custom-store-types
 
 - id: C5
   inventory: [SP-B8]
@@ -696,14 +690,14 @@
   description: "A task makes a put or get and carries on at once, without waiting for it to be granted."
   simpy: "`resources.base.Put` without `yield`"
   yaml: "`put: {store: dock, wait: false}` on a task"
-  builder: "`put={\"store\": \"dock\", \"wait\": False}`"
+  builder: "`put=Transfer(store=\"dock\", wait=False)`"
   low_level: "`dock.put(item)` without `yield`"
   checks:
     - tests/conformance/test_c5_no_wait.py::test_c5_put_not_waited_for
     - tests/conformance/test_c5_no_wait.py::test_c5_get_not_waited_for
     - tests/conformance/test_c5_no_wait.py::test_c5_no_wait_puts_are_served_in_order
     - tests/conformance/test_c5_no_wait.py::test_c5_no_wait_put_ends_with_the_run
-  page: user-guide/model-parts/stores-and-containers.md#take-and-add
+  page: build-a-model/stock/stores-and-containers.md#take-and-add
 
 - id: C5
   inventory: [SP-K5]
@@ -715,7 +709,7 @@
   low_level: "`DynamicContainer(env, \"Dock\", \"tank\")`"
   checks:
     - tests/conformance/test_c5_unbounded.py::test_c5_container_with_no_capacity_limit
-  page: user-guide/model-parts/stores-and-containers.md#declare-them
+  page: build-a-model/stock/stores-and-containers.md#declare-them
 
 - id: C5
   inventory: [SP-T5]
@@ -723,14 +717,14 @@
   description: "A condition counts the items in a store or asks whether an item is in it."
   simpy: "`resources.store.Store.items`"
   yaml: "`count(parcels) > 3`, `payload.sku in items(shelf, item.sku)`"
-  builder: "`wait={\"condition\": \"count(parcels) > 3\"}`"
+  builder: "`wait=Wait(condition=\"count(parcels) > 3\")`"
   low_level: "`len(parcels.items)`, `sku in [i[\"sku\"] for i in shelf.items]`"
   checks:
     - tests/conformance/test_c5_store_items.py::test_c5_count_store_items
     - tests/conformance/test_c5_store_items.py::test_c5_item_in_store
     - tests/conformance/test_c5_store_items.py::test_c5_item_in_priority_store
     - tests/conformance/test_c5_store_items.py::test_c5_item_in_empty_store
-  page: user-guide/model-parts/stores-and-containers.md#registry-paths-readings-and-conditions
+  page: build-a-model/stock/advanced-stores.md#read-the-content
 
 - id: C5
   inventory: [SP-T6]
@@ -742,7 +736,7 @@
   low_level: "`DynamicStore(env, \"Shop\", \"parcels\")`"
   checks:
     - tests/conformance/test_c5_unbounded.py::test_c5_store_with_no_capacity_limit
-  page: user-guide/model-parts/stores-and-containers.md#declare-them
+  page: build-a-model/stock/stores-and-containers.md#declare-them
 
 - id: C5
   inventory: [SP-T8]
@@ -750,13 +744,13 @@
   description: "A priority store ranks items by a number, a string, a tuple or any value that can be ordered."
   simpy: "`resources.store.PriorityItem`"
   yaml: "`put: {store: queue, priority: [1, urgent]}`"
-  builder: "`put={\"store\": \"queue\", \"priority\": (1, \"urgent\")}`"
+  builder: "`put=Transfer(store=\"queue\", priority=(1, \"urgent\"))`"
   low_level: "`simpy.PriorityItem((1, \"urgent\"), item)`"
   checks:
     - tests/conformance/test_c5_priority_store.py::test_c5_priority_item_storage_any_orderable_type
     - tests/conformance/test_c5_priority_store.py::test_c5_priority_yaml_list_literal
     - tests/conformance/test_c5_priority_store.py::test_c5_priority_mixed_types_raise_type_error
-  page: user-guide/model-parts/stores-and-containers.md#start-with-items-and-serve-by-priority
+  page: build-a-model/stock/stores-and-containers.md#start-with-items-and-serve-by-priority
 
 - id: C6
   inventory: [SP-E1]
@@ -768,7 +762,7 @@
   low_level: "`DynamicRealtimeEnvironment(initial_time=100)`"
   checks:
     - tests/conformance/test_c6_run_control.py::test_c6_initial_time
-  page: user-guide/time-and-pacing/run-length.md#initial-time
+  page: build-a-model/time-and-run-control/start-end-and-warm-up.md#initial-time
 
 - id: C6
   inventory: [SP-B1]
@@ -786,7 +780,7 @@
     - tests/conformance/test_yaml_only.py::test_y1_a_signal_family_wakes_the_waiter_of_its_key
     - tests/conformance/test_yaml_only.py::test_y2_the_member_with_the_lowest_value_is_taken_at_the_step
     - tests/conformance/test_yaml_only.py::test_y2_a_list_of_names_takes_the_one_the_key_gives
-  page: user-guide/time-and-pacing/run-length.md#initial-time
+  page: build-a-model/resources-and-queues/units-and-queues.md#declare-a-resource
 
 - id: C6
   inventory: [SP-K3, SP-T4]
@@ -801,7 +795,7 @@
     - tests/conformance/test_low_level_surface.py::test_items_setter
     - tests/conformance/test_low_level_surface.py::test_items_setter_serves_a_waiting_get_at_the_next_put
     - tests/conformance/test_yaml_only.py::test_st_r17_container_queues_read_by_look
-  page: user-guide/model-parts/stores-and-containers.md#start-with-items-and-serve-by-priority
+  page: build-a-model/stock/stores-and-containers.md#start-with-items-and-serve-by-priority
 
 - id: C6
   inventory: []
@@ -813,7 +807,7 @@
   low_level: the values a process is started with
   checks:
     - tests/conformance/test_c6_initial_state.py::test_c6_initial_entity_state
-  page: user-guide/model-parts/task-flow.md#attributes
+  page: build-a-model/tasks-and-routes/task-flow-routing-rework.md#attributes-of-an-entity
 
 - id: C6
   inventory: [SP-E11]
@@ -829,7 +823,7 @@
     - tests/conformance/test_c6_end_conditions.py::test_no_until_ends_with_ingress
     - tests/conformance/test_c6_end_conditions.py::test_no_until_with_a_stop_that_never_fires
     - tests/conformance/test_c6_end_conditions.py::test_no_until_with_a_stop_that_fires_at_the_last_event
-  page: user-guide/time-and-pacing/run-length.md#run-length_1
+  page: build-a-model/time-and-run-control/start-end-and-warm-up.md#end-after-a-time
 
 - id: C6
   inventory: [SP-E12]
@@ -843,7 +837,7 @@
     - tests/conformance/test_c6_run_control.py::test_c6_stop_at_a_time
     - tests/conformance/test_yaml_only.py::test_cv_040_run_segments_with_a_look
     - tests/conformance/test_yaml_only.py::test_cv_040_run_segments_every
-  page: user-guide/time-and-pacing/run-length.md#run-length_1
+  page: build-a-model/time-and-run-control/start-end-and-warm-up.md#end-after-a-time
 
 - id: C7
   inventory: [SP-S13]
@@ -869,7 +863,7 @@
     - tests/conformance/test_c7_patience.py::test_c7_reneging_tie_timeout_scheduled_before_the_grant
     - tests/conformance/test_c7_patience.py::test_c7_reneged_request_leaves_the_queue
     - tests/conformance/test_c7_patience.py::test_c7_patience_pauses_during_service
-  page: learn/shop-logic/patience.md#leave-after-a-wait
+  page: learn/shop-logic/patience.md#renege-after-a-wait
 
 - id: C7
   inventory: [SP-S14]
@@ -882,7 +876,7 @@
   checks:
     - tests/conformance/test_c7_patience.py::test_c7_balking
     - tests/conformance/test_c7_patience.py::test_c7_a_balk_condition_gives_back_the_unit_the_task_kept
-  page: learn/shop-logic/patience.md#refuse-to-join
+  page: learn/shop-logic/patience.md#limit-the-queue
 
 - id: C6
   inventory: [SP-E13]
@@ -890,12 +884,12 @@
   description: "The run ends when a given event happens, such as a closing signal, even before its end time."
   simpy: "`simpy.core.Environment.run(until=event)`"
   yaml: "`run.stop: {signal: closing}` beside `run.until`"
-  builder: "`app.run(until=..., stop={\"signal\": \"closing\"})`, a signal's name, or a function returning an event"
+  builder: "`app.run(until=..., stop=Stop(signal=\"closing\"))`, a signal's name, or a function returning an event"
   low_level: "`env.run(until=event)`"
   checks:
     - tests/conformance/test_c6_end_conditions.py::test_c6_stop_at_an_event
     - tests/conformance/test_c6_end_conditions.py::test_c6_stop_at_an_event_at_the_same_instant_as_until
-  page: user-guide/time-and-pacing/run-length.md#stop-early
+  page: build-a-model/time-and-run-control/start-end-and-warm-up.md#stop-early
   differences: When the stop and `until` fall at the same time, `until` ends the run first, as SimPy's own `until` would.
 
 - id: C6
@@ -904,11 +898,11 @@
   description: "The run ends as soon as a condition on the model's state holds."
   simpy: "`env.run(until=event)` with a process that succeeds the event when the condition holds"
   yaml: "`run.stop: {condition: level.stock >= 5}`"
-  builder: "`app.run(until=..., stop={\"condition\": \"...\"})`"
+  builder: "`app.run(until=..., stop=Stop(condition=\"...\"))`"
   low_level: "`env.watch_changes(check)` and `env.run(until=event)`"
   checks:
     - tests/conformance/test_c6_end_conditions.py::test_c6_explicit_stop_condition
-  page: user-guide/time-and-pacing/run-length.md#stop-early
+  page: build-a-model/time-and-run-control/start-end-and-warm-up.md#stop-early
 
 - id: C6
   inventory: []
@@ -921,7 +915,7 @@
   checks:
     - tests/conformance/test_c6_end_conditions.py::test_c6_stop_arrivals_and_drain
     - tests/conformance/test_c6_end_conditions.py::test_c6_stop_arrivals_and_drain_with_a_limit
-  page: user-guide/time-and-pacing/run-length.md#drain
+  page: build-a-model/time-and-run-control/start-end-and-warm-up.md#drain
 
 - id: C6
   inventory: [SP-E9]
@@ -936,7 +930,7 @@
     - tests/conformance/test_c6_run_control.py::test_step_count_equals_simpy
     - tests/conformance/test_yaml_only.py::test_cv_032_and_cv_034_run_steps_reads_peek_and_step
     - tests/conformance/test_yaml_only.py::test_gd_e3_peek_and_step_in_a_loop
-  page: user-guide/time-and-pacing/run-length.md#step-and-peek
+  page: build-a-model/time-and-run-control/drive-a-run-from-python.md#step-and-peek
   differences: "`run.steps` publishes the step count and the clock after each step of a run; stepping a model by hand is for a script, which steps the context from `from_yaml` as it steps a builder context."
 
 - id: C6
@@ -949,7 +943,7 @@
   low_level: "`env.peek()`"
   checks:
     - tests/conformance/test_c6_end_conditions.py::test_c6_inspect_next_event_time
-  page: user-guide/time-and-pacing/run-length.md#step-and-peek
+  page: build-a-model/time-and-run-control/drive-a-run-from-python.md#step-and-peek
 
 - id: C6
   inventory: [SP-E10]
@@ -967,7 +961,7 @@
     - tests/conformance/test_c6_end_conditions.py::test_c6_run_after_steps_gives_the_records_of_one_run
     - tests/conformance/test_c6_end_conditions.py::test_c6_finish_after_steps_that_reached_until
     - tests/conformance/test_c6_end_conditions.py::test_c6_finish_after_steps_to_until_with_statistics_due_there
-  page: user-guide/time-and-pacing/run-length.md#step-and-peek
+  page: build-a-model/time-and-run-control/drive-a-run-from-python.md#step-and-peek
   differences: "With only desflow's own events left, `step()` raises `EmptySchedule` and `peek()` gives infinity, but the queue is not empty: `run()` and `finish()` with an `until` still process those events, and a run with no `until` ends when only they are left."
 
 - id: C6
@@ -980,7 +974,7 @@
   low_level: "`env.run(until=event)`"
   checks:
     - tests/conformance/test_c6_end_conditions.py::test_c6_run_value
-  page: user-guide/time-and-pacing/run-length.md#stop-early
+  page: build-a-model/time-and-run-control/start-end-and-warm-up.md#stop-early
 
 - id: S1
   inventory: []
@@ -988,16 +982,14 @@
   description: "A resource fails from time to time and is repaired, interrupting the work it was doing."
   simpy: "a repair process holding the machine on a `PreemptiveResource`"
   yaml: "`resources.<name>.breakdown: {time_to_failure, repair, work, clock}`"
-  builder: "`add_breakdown(resource, time_to_failure={...}, repair={...}, work=..., clock=...)`"
+  builder: "`add_breakdown(resource, time_to_failure=DistributionConfig(...), repair=DistributionConfig(...), work=..., clock=...)`"
   low_level: "`run_breakdowns(env, resource, sampler, work=..., clock=...)`"
   checks:
     - tests/conformance/test_s1_breakdowns.py::test_s1_failure_during_service
     - tests/conformance/test_s1_breakdowns.py::test_s1_failure_during_service_work_finishes
     - tests/conformance/test_s1_breakdowns.py::test_s1_planned_change_during_repair
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_10_runs_as_its_simpy_program
-    - tests/conformance/test_yaml_only.py::test_known_case_of_batch_10_runs_at_other_sizes
     - tests/conformance/test_yaml_only.py::test_every_known_case_of_batch_10_runs_or_names_the_key_it_waits_for
-  page: how-to/modelling/breakdowns.md#steps
+  page: build-a-model/resources-and-queues/model-breakdowns.md#give-the-resource-a-breakdown
   differences: "The resource is down on a calendar clock, from the failure to the repair, even while it waits for the work in service to finish with `work: finish`."
 
 - id: S2
@@ -1010,7 +1002,7 @@
   low_level: "`run_scenario(env, steps, until=...)`"
   checks:
     - tests/conformance/test_s2_schedules.py::test_s2_step_at_an_arrival_time
-  page: how-to/modelling/time-varying-arrivals.md#boundaries
+  page: build-a-model/when-things-happen/scenarios-and-incidents.md#write-a-scenario
   differences: A step applies before every other event at its time, so the arrival gap drawn then uses the new value.
 
 - id: S3
@@ -1039,7 +1031,7 @@
   low_level: "`env.now`"
   checks:
     - tests/conformance/test_c6_run_control.py::test_c6_current_time
-  page: user-guide/time-and-pacing/index.md#read-the-current-time
+  page: build-a-model/time-and-run-control/index.md#read-the-current-time
 
 - id: C1
   inventory: [SP-E3, SP-P5, SP-P6]
@@ -1057,7 +1049,7 @@
     - tests/conformance/test_c1_process_interaction.py::test_c1_active_process_is_the_same_process_across_a_next_chain
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_target_during_a_single_branch_wait_is_the_event_waited_on
     - tests/conformance/test_yaml_only.py::test_m6_flow_name_is_the_first_task_of_the_process
-  page: user-guide/tasks-and-processes/processes.md#how-it-works
+  page: build-a-model/custom-logic-in-code/processes.md#what-a-process-can-do
 
 - id: C1
   inventory: [SP-E4]
@@ -1091,7 +1083,7 @@
     - tests/conformance/test_yaml_only.py::test_a7_spawn_count_reads_the_names_of_the_process
     - tests/conformance/test_yaml_only.py::test_a5_a_source_with_count_or_keys_obeys_active_and_deactivate
     - tests/conformance/test_yaml_only.py::test_a3_a_group_of_zero_draws_no_attribute
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#start-a-flow-without-waiting
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#start-a-process-without-waiting
 
 - id: C6
   inventory: [SP-E5]
@@ -1107,7 +1099,7 @@
     - tests/conformance/test_c1_events.py::test_c1_an_on_fire_with_after_or_urgent_is_scheduled_in_the_step_its_task_ends
     - tests/conformance/test_c6_environment.py::test_c6_fire_with_after_is_not_counted_by_a_drain
     - tests/conformance/test_c6_environment.py::test_c6_fire_twice_with_after_is_refused_as_a_one_shot_signal
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#actions-when-an-event-happens
+  page: build-a-model/waiting-and-signals/actions-on-events.md#actions-at-the-end-of-a-task
 
 - id: C6
   inventory: [SP-E6]
@@ -1121,7 +1113,7 @@
     - tests/conformance/test_c6_environment.py::test_c6_fire_with_urgent_and_after
     - tests/conformance/test_c6_environment.py::test_c6_fire_urgent_and_after_need_a_one_shot_signal
     - tests/conformance/test_yaml_only.py::test_y10_events_at_one_time_run_by_priority_then_by_creation
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#actions-when-an-event-happens
+  page: build-a-model/waiting-and-signals/actions-on-events.md#actions-at-the-end-of-a-task
 
 - id: C6
   inventory: [SP-E15, SP-E16]
@@ -1141,7 +1133,7 @@
     - tests/conformance/test_c6_end_conditions.py::test_c6_finish_raises_a_failed_stop_that_advance_reached
     - tests/conformance/test_c6_end_conditions.py::test_c6_advance_to_events_adds_one_internal_event_to_the_queue
     - tests/conformance/test_c6_pacing.py::test_c6_resume_pacing
-  page: user-guide/time-and-pacing/run-length.md#run-in-segments
+  page: build-a-model/time-and-run-control/drive-a-run-from-python.md#run-in-segments
 
 - id: C6
   inventory: [SP-E17]
@@ -1154,7 +1146,7 @@
   checks:
     - tests/conformance/test_c6_environment.py::test_c6_environment_subclass
     - tests/conformance/test_c6_environment.py::test_c6_environment_subclass_in_run
-  page: user-guide/writing-a-model/blueprints.md#run-on-your-own-environment
+  page: build-a-model/custom-logic-in-code/call-python-from-yaml.md#use-your-own-environment
 
 - id: C6
   inventory: [SP-R1]
@@ -1166,7 +1158,7 @@
   low_level: "`DynamicRealtimeEnvironment(factor=)`"
   checks:
     - tests/conformance/test_c6_pacing.py::test_c6_real_time_factor
-  page: user-guide/time-and-pacing/clocks-and-pacing.md#factor
+  page: run-live/speed-and-pacing.md#factor
 
 
 - id: C6
@@ -1179,7 +1171,7 @@
   low_level: "`DynamicRealtimeEnvironment(strict=True)`"
   checks:
     - tests/conformance/test_c6_pacing.py::test_c6_strict_raises_when_behind
-  page: user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing
+  page: run-live/speed-and-pacing.md#strict-pacing
 
 - id: C6
   inventory: [SP-R3]
@@ -1194,7 +1186,7 @@
     - tests/conformance/test_c6_pacing.py::test_explicit_strict_at_factor_zero_raises
     - tests/conformance/test_c6_pacing.py::test_forced_factor_zero_ignores_strict
     - tests/conformance/test_c6_pacing.py::test_c6_go_live_under_strict_raises_nothing
-  page: user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing
+  page: run-live/speed-and-pacing.md#strict-pacing
 
 - id: C6
   inventory: [SP-R4]
@@ -1208,7 +1200,7 @@
     - tests/conformance/test_c6_pacing.py::test_c6_sync_catches_up
     - tests/conformance/test_yaml_only.py::test_cv_099_run_sync_calls_sync_where_it_is_asked
     - tests/conformance/test_yaml_only.py::test_st_rt6_sync_is_called_as_the_run_starts
-  page: user-guide/time-and-pacing/clocks-and-pacing.md#strict-pacing
+  page: run-live/speed-and-pacing.md#strict-pacing
 
 - id: C1
   inventory: [SP-V3]
@@ -1221,7 +1213,7 @@
   checks:
     - tests/conformance/test_c1_events.py::test_c1_one_shot_event
     - tests/conformance/test_c1_events.py::test_c1_one_shot_event_fired_twice
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#one-shot-signals
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#one-time-and-repeating-signals
 
 - id: C1
   inventory: [SP-V4, SP-V5, SP-V6]
@@ -1244,7 +1236,7 @@
     - tests/conformance/test_c1_events.py::test_c1_drain_waits_for_a_signals_on_actions
     - tests/conformance/test_c1_events.py::test_c1_drain_waits_through_a_balking_next
     - tests/conformance/test_c1_events.py::test_c1_drain_waits_through_a_chain_of_firings
-    - tests/conformance/test_c1_events.py::test_c1_process_signal_fire_is_not_counted
+    - tests/conformance/test_c1_events.py::test_c1_drain_waits_for_the_task_of_a_signal_a_process_fires
     - tests/conformance/test_c1_events.py::test_c1_on_spawn_upstream_after_each_end
     - tests/conformance/test_c1_events.py::test_c1_on_sets_a_flag_the_next_task_of_another_entity_reads_in_that_step
     - tests/conformance/test_c1_events.py::test_c1_an_on_spawn_asks_for_the_unit_in_the_step_its_task_ends
@@ -1264,7 +1256,7 @@
     - tests/conformance/test_c1_events.py::test_c1_an_on_action_that_raises_in_a_root_task_stops_the_run
     - tests/conformance/test_c1_events.py::test_c1_an_on_path_that_does_not_exist_is_refused_before_the_run
     - tests/conformance/test_c1_events.py::test_c1_losing_child_flow_fire_after_left_is_not_counted
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#actions-when-an-event-happens
+  page: build-a-model/waiting-and-signals/actions-on-events.md#actions-at-the-end-of-a-task
 
 - id: C1
   inventory: [SP-V7]
@@ -1278,7 +1270,7 @@
     - tests/conformance/test_c1_events.py::test_c1_failure_nobody_handles
     - tests/conformance/test_c1_events.py::test_c1_failure_nobody_handles_continue
     - tests/conformance/test_c1_events.py::test_c1_failure_nobody_handles_losing_child_flow
-  page: user-guide/tasks-and-processes/failures.md#failures
+  page: build-a-model/tasks-and-routes/failures-and-errors.md#unhandled-failures
 
 - id: C1
   inventory: [SP-V11]
@@ -1291,7 +1283,7 @@
   checks:
     - tests/conformance/test_c1_events.py::test_c1_timeout_value
     - tests/conformance/test_yaml_only.py::test_v3_computed_values_in_a_write_a_cause_and_a_timeout_value
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C1
   inventory: [SP-P7]
@@ -1310,7 +1302,7 @@
     - tests/conformance/test_c1_processes.py::test_c1_wait_for_a_process_that_it_spawned
     - tests/conformance/test_c1_processes.py::test_c1_wait_for_a_process_abandoned_in_a_child_flow
     - tests/conformance/test_yaml_only.py::test_m7_whole_flow_waits_for_the_flows_the_task_belongs_to
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#wait-signals-and-child-flows
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#wait-conditions
 
 - id: C2
   inventory: [SP-C5]
@@ -1318,13 +1310,13 @@
   description: "A wait nests `any`, `all` and `at_least` to any depth, as SimPy's conditions combine with `&` and `|`."
   simpy: "`events.Condition`, `&`, `|`"
   yaml: "`wait: {all: {look: {task: inspect}, either: {any: {...}}}}`"
-  builder: "`wait={\"all\": {...}}` with nested groups"
+  builder: "`wait=Wait(all={...})` with nested groups"
   low_level: "`yield (a | b) & c`"
   checks:
     - tests/conformance/test_c2_conditions.py::test_c2_nested_and_mixed_conditions
     - tests/conformance/test_c2_conditions.py::test_c2_nested_condition_with_a_failing_member
     - tests/conformance/test_c2_conditions.py::test_c2_nested_condition_holds_leaves_of_an_untriggered_group
-  page: how-to/modelling/wait-for-one-or-all.md#nest-any-and-all
+  page: build-a-model/waiting-and-signals/wait-for-one-or-all.md#nest-any-and-all
 
 - id: C2
   inventory: [SP-C6]
@@ -1332,7 +1324,7 @@
   description: "`at_least: n` of several branches is done when `n` of them are, as SimPy's `Condition` with a count rule."
   simpy: "`events.Condition(env, evaluate, events)`"
   yaml: "`wait: {at_least: 2, of: {...}}`"
-  builder: "`wait={\"at_least\": 2, \"of\": {...}}`"
+  builder: "`wait=Wait(at_least=2, of={...})`"
   low_level: "`Condition(env, lambda evs, c: c >= 2, [...])`"
   checks:
     - tests/conformance/test_c2_conditions.py::test_c2_condition_with_a_custom_rule
@@ -1341,7 +1333,7 @@
     - tests/conformance/test_c2_conditions.py::test_c2_custom_rule_with_a_failing_member
     - tests/conformance/test_yaml_only.py::test_v11_wait_when_over_the_events_done
     - tests/conformance/test_yaml_only.py::test_v11_a_when_group_cancels_the_requests_that_lose
-  page: how-to/modelling/wait-for-one-or-all.md#wait-for-some-of-them
+  page: build-a-model/waiting-and-signals/wait-for-one-or-all.md#wait-for-some-of-them
 
 - id: C2
   inventory: [SP-C7]
@@ -1349,11 +1341,11 @@
   description: "An empty `any` or `all` is accepted and succeeds at once with an empty value, as SimPy does."
   simpy: "`events.AnyOf(env, [])`, `events.AllOf(env, [])`"
   yaml: "`wait: {any: {}}` or `wait: {all: {}}`"
-  builder: "`wait={\"any\": {}}`"
+  builder: "`wait=Wait(any={})`"
   low_level: "`env.any_of([])`"
   checks:
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_c2_condition_over_no_events
-  page: how-to/modelling/wait-for-one-or-all.md#wait-for-nothing
+  page: build-a-model/waiting-and-signals/wait-for-one-or-all.md#wait-for-all
 
 - id: C2
   inventory: [SP-C8]
@@ -1361,7 +1353,7 @@
   description: "A `request`, `get` or `put` can be a wait branch; a won request holds its unit through the service, and a losing branch is cancelled."
   simpy: "`resources.base.Put`, `resources.base.Get`, `events.AnyOf`"
   yaml: "`wait: {request: packers}`, `wait: {get: {store: parcels}}`, `wait: {put: {store: ...}}`"
-  builder: "`wait={\"request\": \"packers\"}` or `wait={\"get\": {...}}`"
+  builder: "`wait=Wait(request=\"packers\")` or `wait=Wait(get=Transfer(...))`"
   low_level: "`yield req | env.timeout(3)`"
   checks:
     - tests/conformance/test_c2_conditions.py::test_c2_request_as_a_wait_branch
@@ -1375,7 +1367,7 @@
     - tests/conformance/test_c2_conditions.py::test_c2_abandon_during_a_wait_with_a_won_branch_is_clean
     - tests/conformance/test_c2_conditions.py::test_c2_request_wait_branch_reacquired_after_a_preemption
     - tests/conformance/test_c2_wait_for_one_or_all.py::test_grant_at_the_wait_end_is_not_kept
-  page: how-to/modelling/wait-for-one-or-all.md#wait-for-a-unit-an-item-or-room
+  page: build-a-model/waiting-and-signals/wait-for-one-or-all.md#wait-for-a-unit-an-item-or-room
 
 - id: C1
   inventory: [SP-U1]
@@ -1383,13 +1375,13 @@
   description: "A spawn with `after` starts the new entity that long after the task finishes, as SimPy's `start_delayed`."
   simpy: "`util.start_delayed`"
   yaml: "`spawn: {task: courier, after: 3 s}`"
-  builder: "`spawn={\"task\", \"after\"}`, or `context.spawn(generator, delay=3)`"
+  builder: "`spawn=Spawn(task=..., after=...)`, or `context.spawn(generator, delay=3)`"
   low_level: "`simpy.util.start_delayed(env, generator, 3)`"
   checks:
     - tests/conformance/test_c1_processes.py::test_c1_start_a_process_after_a_delay
     - tests/conformance/test_c1_processes.py::test_c1_start_a_process_after_a_delay_at_a_tie
     - tests/conformance/test_c1_processes.py::test_c1_start_a_process_after_a_delay_refuses_zero
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#start-a-flow-without-waiting
+  page: build-a-model/waiting-and-signals/signals-and-waiting.md#start-a-process-without-waiting
 
 - id: C1
   inventory: [SP-U2]
@@ -1403,9 +1395,9 @@
     - tests/conformance/test_c1_processes.py::test_c1_be_told_when_an_event_happens
     - tests/conformance/test_c1_processes.py::test_c1_be_told_when_an_event_happens_after_the_subscriber_ended
     - tests/conformance/test_c1_process_interaction.py::test_c1_subscribe_interrupts_the_next_task_after_a_hand_on
-  page: user-guide/tasks-and-processes/signals-and-waiting.md#be-told-when-a-flow-ends
+  page: build-a-model/waiting-and-signals/actions-on-events.md#end-of-a-flow
 
-# Differences kept by design, approved by the owner: Capacity 0 on 18 Oct 2026.
+# Differences kept by design. Capacity 0 was approved by the owner on 18 Oct 2026.
 
 - id: D
   inventory: [SP-S3]
@@ -1417,3 +1409,14 @@
   low_level: "`DynamicResource(env, ..., current_cap=0)`"
   checks: []
   differences: "A resource, store or container may have a capacity of 0, at the start or later, because its capacity changes during a run: a shift with no packers, a shelf that is closed. At capacity 0 a resource grants no request, and a store or container accepts no put, until the capacity rises; a get still takes what a store or container holds."
+
+- id: D
+  inventory: [SP-P12]
+  status: difference
+  operation: Wait again after an interrupt
+  simpy: "`yield request` again after `simpy.Interrupt`"
+  yaml: "`on_interrupt: resume` on the task"
+  builder: "`@app.task(on_interrupt=\"resume\")`"
+  low_level: "`yield request` again after `simpy.Interrupt`, as in SimPy"
+  checks: []
+  differences: "In YAML and the builder, a task that is interrupted in the queue of a resource asks for it again, at the back of the line, where a SimPy process keeps its place. A task that waits for anything else, such as a time or another task, goes on with the same wait. To keep the place in the queue, write the task as a SimPy process: the low-level API gives SimPy's order."

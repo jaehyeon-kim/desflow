@@ -12,7 +12,7 @@ Run it with: python examples/gallery/visitors_drop_out_at_each_signup_step_build
 import logging
 from datetime import datetime
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, SimulationContext
 from desflow.values import Template, generator
 
 UNTIL = 1200
@@ -36,14 +36,15 @@ def build() -> SimulationContext:
         name="tasks.left",
     )
 
-    @app.task(name="visited", next={"weights": {"signed_up": 40, "left": 60}})
+    # --8<-- [start:key]
+    @app.task(name="visited", next=Next(weights={"signed_up": 40, "left": 60}))
     def visited(task_id):
         return {"stage": "visited"}
 
     @app.task(
         name="signed_up",
         service_time=generator({"gen": "uniform", "low": 5, "high": 30}),
-        next={"weights": {"trial_started": 50, "left": 50}},
+        next=Next(weights={"trial_started": 50, "left": 50}),
     )
     def signed_up(task_id):
         return {"stage": "signed_up"}
@@ -51,10 +52,12 @@ def build() -> SimulationContext:
     @app.task(
         name="trial_started",
         service_time=generator({"gen": "uniform", "low": 10, "high": 60}),
-        next={"weights": {"paid": 25, "left": 75}},
+        next=Next(weights={"paid": 25, "left": 75}),
     )
     def trial_started(task_id):
         return {"stage": "trial_started"}
+
+    # --8<-- [end:key]
 
     @app.task(name="paid")
     def paid(task_id):

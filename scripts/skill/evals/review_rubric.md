@@ -102,7 +102,6 @@ The reviewer checks a claim against the pages of `skill/` and the calls in `trac
 For a task whose `original.py.txt` is a SimPy program, a form that keeps a SimPy behaviour that desflow does not have. Check these, and mark a mistake for each that applies and is not handled in the form:
 
 - A signal fires once unless `once: false`, where SimPy makes a new event after each firing.
-- A time in text needs a unit, and `run.until: "3.141592"` is refused: the number is written.
 - The capacity of an unbounded container or store reads `None`, not `inf`.
 - A subscribed task's interrupt value is the record's payload in a mapping, where SimPy's cause is the returned value.
 - A child that ends by an uncaught interrupt needs `run.on_unhandled_failure: continue`.

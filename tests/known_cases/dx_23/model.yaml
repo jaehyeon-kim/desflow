@@ -1,6 +1,6 @@
 # DX-23: Kafka sinks on a TLS connection and on Amazon MSK with IAM.
-# docs/how-to/records-and-kafka/kafka-security.md builds the SSL context with
-# `aiokafka.helpers.create_ssl_context` and the token provider with
+# docs/generate-and-send-data/kafka/connect-to-secure-kafka.md builds the SSL context
+# with `aiokafka.helpers.create_ssl_context` and the token provider with
 # `aws_msk_iam_sasl_signer` and passes `ssl_context` and `sasl_oauth_token_provider`;
 # here `ssl` gives the arguments, with the certificate files named by variables, and
 # `sasl_oauth_token_provider` names the type and the region. The sinks are taken away

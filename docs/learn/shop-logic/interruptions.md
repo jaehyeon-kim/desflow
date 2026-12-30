@@ -1,29 +1,14 @@
 # Interruptions
 
-A quarter of the shop's orders are express, as in [Priorities](priorities.md), but now an express order does not wait for the regular order being packed: it takes the packer at once. This page asks: **what remains of a regular order's packing when an express order takes its packer, and which way of carrying on keeps regular orders waiting least?**
+With [Priorities](priorities.md) an express order goes to the front of the line, but it still waits until the order on the bench is finished. Now it does not even wait for that: the packer puts the regular order aside and packs the express order at once.
 
-- **Decision:** which of three policies a regular order follows when it loses the packer.
-- **Measures:** the number of preemptions, the mean wait of regular orders, and the orders packed and lost.
-- **Runs:** three runs of the hour, one for each policy, each with the seed 42.
-- **Assumptions:** both kinds of order arrive at random, and every order takes the same time to pack.
-
-## What You Will Learn
-
-This page shows how to:
-
-- let express orders take the packer from regular ones;
-- choose what a preempted order does: resume, restart or abandon;
-- interrupt the orders in the shop from outside.
-
-## What You Add
-
-This page adds a packer that can be **preempted**, as [Preemption](#preemption) explains, and an `on_interrupt` policy on regular orders: `resume`, `restart` or `abandon`. It also recalls the regular orders once: every regular order in the shop receives an interrupt and follows its policy, and the packer stays available. Under `resume` and `restart` a recalled order queues for the packer again with the same priority, so it waits behind the express orders and behind the regular orders that queued again before it. Under `abandon` it is lost. [Model Breakdowns](../../how-to/modelling/breakdowns.md) shows a packer that is out of use for a time. The shop is the one from Priorities: one packer and 1.5 seconds of packing. A regular order arrives every 2.22 seconds on average (`rate: 0.45`), and an express order every 6.67 seconds (`rate: 0.15`).
+The order that was put aside can be treated in three ways. This page tries each and compares what they cost.
 
 ---
 
-## Preemption
+## Preempt the Packer
 
-Priority so far decided only who goes next. **Preemption** also stops the work in progress. In SimPy, a request may find every unit of a `PreemptiveResource` busy. A lower priority value is more urgent. When the request is more urgent than a process holding a unit, the resource takes the unit from the least urgent holder, the one with the highest priority value, and that process receives an `Interrupt`. In desflow it is `preempt: true` on a resource whose queue is `priority`. Save the files from [Full Files](#full-files) in one folder and run the commands there:
+Taking a worker away from work in progress is called **preemption**. The queue already serves by priority. Add `preempt: true`:
 
 === "YAML"
 
@@ -51,72 +36,23 @@ Priority so far decided only who goes next. **Preemption** also stops the work i
     ),
     ```
 
-    [`preempt=True`](../../simpy/index.md#resources) gives the resource SimPy's preemption, and the process that holds a unit [receives an interrupt](../../simpy/index.md#interrupts) when it is preempted. The code below uses three more SimPy names:
+    [`preempt=True`](../../reference/simpy/simpy-compatibility.md#resources) gives the resource SimPy's preemption, and the process that holds a unit [receives an interrupt](../../reference/simpy/simpy-compatibility.md#interrupts) when it is preempted. The code below uses three more SimPy names:
 
     - [`release(request)`](https://simpy.readthedocs.io/en/4.1.2/api_reference/simpy.resources.html#simpy.resources.resource.Resource.release) gives back the unit a request holds;
     - [`env.active_process`](https://simpy.readthedocs.io/en/4.1.2/api_reference/simpy.core.html#simpy.core.Environment.active_process) is the process that is running now;
     - [`request.cancel()`](https://simpy.readthedocs.io/en/4.1.2/api_reference/simpy.resources.html#simpy.resources.base.Put.cancel) takes a request that has not been granted out of the queue.
 
-Equal priorities do not preempt, so one express order does not take the packer from another.
+Only a more urgent order can take the packer. One express order does not push out another.
 
 ---
 
-## Resume, Restart or Abandon
+## Handle the Interrupted Order
 
-A preempted or interrupted task stops waiting for anything. A preemption takes its packer, so it gives that up. A plain `interrupt` leaves a packer it already holds with it, as a SimPy process that keeps its request does. A packer it was still waiting for depends on how the task asks for it. With `resource:`, the request goes back to the end of the line. With `seize` or a `request` in a wait, the request keeps its place under `resume`, and asks again at the back of the line under `restart`. A packer granted at the instant of the interrupt stays held. A breakdown takes the unit too. Its `on_interrupt` then says what it does:
+`on_interrupt` on the regular task says what an order does when it loses the packer:
 
-- `resume`, the default: it goes on at once with a packer it still holds, or queues again and, once it has the packer back, packs for the time it had left;
-- `restart`: it does the same but packs for a new time, drawn from the same seeded stream, as if the work were spoiled;
-- `abandon`: it gives back every unit and ends, and its flow with it, unless `on_interrupt_next` names a task to go to. A task that names a task which asks for the packer again queues behind the orders already waiting.
-
-A task can also do work of its own when the interrupt arrives, without giving up its place in the flow. `on_interrupt_run` names a task that runs as a child flow of the same entity after each interrupt or preemption under `resume` or `restart`. The task then goes on with the time it had left, or with a new time under `restart`. An interrupt that arrives while the child runs reaches the child, and a child that fails fails the task. `on_interrupt_run` is refused with `abandon`, with `resource` and with a `request` in a wait, because it is for work that holds no unit of its own.
-
-An order that is abandoned when it loses its packer, and goes to be packed by hand:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/task_endings.yaml:interrupt-next"
-    # An order that loses its packer to a rush order is packed by hand instead
-    on_interrupt: abandon
-    on_interrupt_next: pack_by_hand
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/pages/interrupt_next.py:builder"
-    @app.task(
-        service_id="packing",
-        resource_id="packers",
-        priority=1,
-        # An order that loses its packer to a rush order is packed by hand instead
-        on_interrupt="abandon",
-        on_interrupt_next="pack_by_hand",
-    )
-    def pack(task_id: int):
-        return {"event_type": "packed"}
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/pages/interrupt_next.py:low-level"
-    def pack(env, sampler, packers, counts):
-        request = packers.request(priority=1)
-        try:
-            yield request
-            yield env.timeout(
-                sampler.sample(env.registry.get_config("Shop.service.packing"))
-            )
-            counts["packed"] += 1
-        except simpy.Interrupt:
-            # An order that loses its packer to a rush order is packed by hand instead
-            yield from pack_by_hand(env, sampler, counts)
-        finally:
-            packers.release(request)
-    ```
-
-    In the low-level API the process catches the `Interrupt` and packs by hand with `yield from`, in the same process.
-
-The task publishes `preempted` (or `interrupted`) when it loses the packer, and `resumed` when it is served again, also when it never gave the packer up. A preempted request is marked as preempted, so the packer is never given back to it by mistake. If the order that lost the packer has already ended, the preemption fails the flow that asked, with SimPy's `RuntimeError`. A `seize` unit is asked for again under `resume` and `restart`. A `preempted` record names the express order that took the packer (`preempted_by`, its entity key) and the time the regular order had held it (`usage_since`). In a blueprint, a task that `on_interrupt_next` names reads the same facts as `cause.by`, `cause.usage_since` and `cause.left` (the service time that was left). An expression reads who holds a unit and who waits as `held(packers)` and `waiting(packers)`, lists with each entity and its `rank` and `time`:
+- **`resume`**: it waits for the packer again, then finishes the packing time that was left. This is what you get if you say nothing.
+- **`restart`**: it waits again and is packed from the beginning, as if the work were spoiled.
+- **`abandon`**: it is given up and leaves the shop.
 
 === "YAML"
 
@@ -130,7 +66,7 @@ The task publishes `preempted` (or `interrupted`) when it loses the packer, and 
       payload: {event_type: order_packed}
     ```
 
-    `${POLICY:-resume}` reads the environment variable `POLICY`, so `POLICY=restart desflow run interruptions.yaml` runs the second policy.
+    `${POLICY:-resume}` reads the environment variable `POLICY`, so `desflow run interruptions.yaml --var POLICY=restart` runs the second policy.
 
 === "Builder"
 
@@ -229,36 +165,13 @@ The task publishes `preempted` (or `interrupted`) when it loses the packer, and 
         env.stats.flow_finished(arrival)
     ```
 
-    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A preempted process, or one whose request still waits, cancels its request and requests the packer again. An interrupted process that holds the packer keeps its request. `on_interrupt` writes that loop for you. SimPy delivers an interrupt as an `URGENT` event, which [End Conditions](../first-model/end-conditions.md#close-the-doors-then-finish) explains.
-
-The statistics count each `preempted`, `interrupted` and `resumed`. A resumed order's wait is the sum of its waits, and its packing time is the total time it was packed:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/interruptions.yaml:watch"
-    # Counts of preemptions and resumptions, and the mean wait and service, at the end
-    stats: {level: typical, interval: 1 h}
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/interruptions.py:watch"
-    # Counts of preemptions and resumptions, and the mean wait and service, at the end
-    .with_stats("typical", interval=3600)
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/interruptions_low_level.py:watch"
-    # Counts of preemptions and resumptions, and the mean wait and service, at the end
-    env.setup_stats("Shop", "typical", interval=3600)
-    ```
+    The process catches `simpy.Interrupt`. For a preemption, its cause is SimPy's `Preempted`. A preempted process, or one whose request still waits, cancels its request and requests the packer again. An interrupted process that holds the packer keeps its request. `on_interrupt` writes that loop for you. SimPy delivers an interrupt as an `URGENT` event, which [SimPy Compatibility](../../reference/simpy/simpy-compatibility.md#interrupts) explains.
 
 ---
 
-## Interrupt a Task
+## Interrupt from Another Task
 
-Preemption is one source of interrupts, and a model can send others. An `interrupt` names a task. Every instance of that task that is running, waiting or being served receives an interrupt with the given `cause`, and follows its `on_interrupt`. A `where` condition, such as `attr.order == 3`, is read in the scope of each instance, and limits the interrupt to the instances for which it holds. It reads what the instance's own expressions read. `wait.<branch>.done` is false until the instance's wait has ended. Here a recall at 31 minutes interrupts every regular order:
+An express order is not the only thing that can interrupt work. A model can do it at any moment. Here the shop recalls a product after 31 minutes, and every regular order in the shop is interrupted, whether it is waiting or being packed. Each then follows its `on_interrupt`:
 
 === "YAML"
 
@@ -299,21 +212,36 @@ Preemption is one source of interrupts, and a model can send others. An `interru
 
     `process.interrupt(cause)` is SimPy's. The model keeps its own list of the processes it may interrupt.
 
+A `where` condition limits an interrupt to some of the orders. For a packer who falls ill or a machine that stops, use a breakdown instead, as [Model Breakdowns](../../build-a-model/resources-and-queues/model-breakdowns.md) shows.
+
 ---
 
-## What You Get and Why
+## Compare the Three Rules
 
-What remains of a regular order's packing when an express order takes its packer? Each figure here comes from one run of the hour with the seed 42.
+The statistics count the interruptions:
 
-- With `resume`, the time it had left remains. After **349** preemptions, regular orders wait **8.17 seconds** on average.
-- With `restart`, nothing remains: each preempted order packs again from the start. Preemptions rise to **389**, and the mean wait rises more than fivefold to **44.11 seconds**.
-- With `abandon`, the order is lost. **313** orders are lost, 311 to preemption and 2 to the recall at 31 minutes. The **1,328** packed orders wait only **3.64 seconds** on average, because every interrupted order leaves the queue.
+=== "YAML"
 
-The recall at 31 minutes reaches every regular order in the shop at that moment: 3 under `resume`, 24 under `restart`, whose longer queue holds more orders, and 2 under `abandon`:
+    ```yaml title="docs/snippets/yaml/interruptions.yaml:watch"
+    # Counts of preemptions and resumptions, and the mean wait and service, at the end
+    stats: {level: typical, interval: 1 h}
+    ```
 
-![Mean wait of regular orders: resume 8.17 s with 1640 packed; restart 44.11 s with 1640 packed; abandon 3.64 s with 1328 packed](../../assets/charts/interruption-policies.png)
+=== "Builder"
 
-Each tab prints all three policies: the orders packed, preempted and recalled (`interrupted`), the mean wait and the mean packing time.
+    ```python title="docs/snippets/tutorials/interruptions.py:watch"
+    # Counts of preemptions and resumptions, and the mean wait and service, at the end
+    .with_stats("typical", interval=3600)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/tutorials/interruptions_low_level.py:watch"
+    # Counts of preemptions and resumptions, and the mean wait and service, at the end
+    env.setup_stats("Shop", "typical", interval=3600)
+    ```
+
+Save the files from [Full Files](#full-files) in one folder, and run the hour with each answer:
 
 === "YAML"
 
@@ -369,13 +297,31 @@ Each tab prints all three policies: the orders packed, preempted and recalled (`
     abandon: 311 preempted, 2 recalled, 1328 packed, mean wait  3.64 s, mean packing 1.50 s
     ```
 
-Under `restart` the packer spends part of its time on packing that is thrown away, so it does more work for the same orders. The mean time packed rises from 1.50 to 1.67 seconds, and the load nears what one packer can do. Waits then grow fast, as [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains. `resume` loses no work, so its waits are close to those of plain priority. `abandon` looks best only because the mean leaves out the orders it lost. So report the count of lost orders beside its mean wait. The decision is `resume`: it loses no order and its mean wait, 8.17 seconds, is the lowest of the two policies that keep every order. [Priority and Preemption](../../user-guide/resources/priority-and-preemption.md#preemption) describes preemption, and [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) the task's steps.
+| | Regular orders packed | Lost | Mean wait |
+|---|---|---|---|
+| `resume` | 1,640 | 0 | **8.17 seconds** |
+| `restart` | 1,640 | 0 | 44.11 seconds |
+| `abandon` | 1,328 | 313 | 3.64 seconds |
+
+![Mean wait of regular orders: resume 8.17 s with 1640 packed; restart 44.11 s with 1640 packed; abandon 3.64 s with 1328 packed](../../assets/charts/interruption-policies.png)
+
+**`resume` is the best of the three here.** It loses no order and no work, so the wait is only a little longer than with priority alone.
+
+`restart` makes orders wait five times as long. Every interruption throws work away: a regular order now takes 1.67 seconds of packing on average in place of 1.5. That is only 11% more, but this packer was already busy 90% of the time and has almost no time left for it. [Waits Near Full Use](../concepts/queueing-basics.md#waits-near-full-use) shows how fast waits grow then.
+
+`abandon` seems to have the shortest wait. But 313 orders were lost, and the mean leaves them out. As in [Patience](patience.md), compare waits only together with the number of orders lost.
+
+In a real shop you may not be free to choose. A half-packed box can wait, and a parcel that is half sealed perhaps cannot. Ask what truly happens to the work, and model that.
+
+---
 
 ## Key Takeaways
 
-- Preemption gives an urgent task the resource at once, and the task it takes it from must wait.
-- `resume` loses no work. `restart` throws work away and adds load, so waits grow fast near full use.
-- `abandon` looks best only because the mean leaves out the lost orders, so report their count beside it.
+- `preempt: true` lets urgent work take a worker at once.
+- `on_interrupt` decides what the interrupted work does: go on, start again or give up.
+- Work that has to start again is expensive when the resource is busy.
+
+[Priority and Urgent Orders](../../build-a-model/resources-and-queues/priority-and-urgent-orders.md#preemption) has the exact rules, and shows how an interrupted order can go on to another task.
 
 ---
 

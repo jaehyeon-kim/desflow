@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from desflow.connectors._schema_registry.errors import (
+    Refusals,
     SchemaRegistryError,
     SchemaVersionPendingError,
     SerializationError,
@@ -64,13 +65,15 @@ class GlueRegistryClient:
         self._lock = threading.Lock()
         self._versions: dict[tuple[str, str, str], UUID] = {}
         self._schemas: dict[UUID, dict[str, str]] = {}
+        self._refusals = Refusals()
 
     def version_for(self, schema_name: str, definition: str, data_format: str) -> UUID:
         """Finds the version of a schema with this definition, registering it if new.
 
         The call is made once for each schema name, definition and data format. A
-        failed call is not cached, so the next call repeats it. A schema that does
-        not exist is created with the BACKWARD compatibility mode.
+        refusal is kept for a minute, and any other failed call is repeated by the
+        next one. A schema that does not exist is created with the BACKWARD
+        compatibility mode.
 
         Args:
             schema_name (str): The Glue schema name, such as `orders-value`.
@@ -88,8 +91,11 @@ class GlueRegistryClient:
         key = (schema_name, definition, data_format)
         with self._lock:
             if key not in self._versions:
-                self._versions[key] = self._find_or_register(
-                    schema_name, definition, data_format
+                self._versions[key] = self._refusals.ask(
+                    key,
+                    lambda: self._find_or_register(
+                        schema_name, definition, data_format
+                    ),
                 )
             return self._versions[key]
 

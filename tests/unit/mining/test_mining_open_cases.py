@@ -234,7 +234,7 @@ def test_more_in_service_than_the_hour_has_starts_with_as_many(tmp_path):
     pool = found.pools.of["a"]
     assert found.blueprint["resources"][pool] == {"current_cap": 2, "max_cap": 2}
     step = {
-        "at": "0 s",
+        "at": 0,
         "path": f"Discovered.resources.{pool}.current_cap",
         "value": 1,
     }
@@ -363,3 +363,24 @@ def test_a_case_that_never_began_in_a_run_has_no_end():
     begin = START.timestamp()
     ends = with_ends(OpenCases(begin, timezone.utc, tuple(cases)), runs).ends
     assert ends == {"a": (begin + 600,), "b": (begin + 1200,), "c": (), "d": ()}
+
+
+def test_a_service_under_way_counts_neither_its_pauses_nor_the_closed_hours():
+    from desflow.mining import Activity, EventLog
+    from desflow.mining.open_cases import cut
+
+    begin = START.timestamp()
+    done = Activity("1", "a", begin + 60, start=begin)
+    paused = Activity(
+        "2", "a", begin + 9000, start=begin, pauses=((begin + 600, begin + 1800),)
+    )
+    left = cut(EventLog((done, paused)), begin + 3600).done.activities
+    [open_one] = [each for each in left if each.case == "2"]
+    assert open_one.pauses == ((begin + 600, begin + 1800),)
+    # A later pause was not known then, and one under way had only begun
+    [begun] = [
+        each
+        for each in cut(EventLog((done, paused)), begin + 900).done.activities
+        if each.case == "2"
+    ]
+    assert begun.pauses == ((begin + 600, begin + 900),)

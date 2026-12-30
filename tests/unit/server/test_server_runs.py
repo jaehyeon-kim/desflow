@@ -145,6 +145,52 @@ def test_an_ended_run_keeps_its_telemetry_log_and_records(api, packers, work_dir
     assert (first["path"], first["new_value"]) == (CAPACITY, 2)
 
 
+def test_an_ended_run_gives_the_way_of_every_entity(api, packers):
+    api.upload("packers", packers)
+    run_id = api.start("packers", until=500, seed=1)
+    assert api.until(run_id, "finished", "failed")["status"] == "finished"
+
+    found = api("GET", f"/runs/{run_id}/movements", 200).json()
+    assert (found["start"], found["end"], found["complete"]) == (0, 500, True)
+    records = api("GET", f"/runs/{run_id}/records?types=event", 200).json()
+    seen = {one["data"]["key"] for one in records}
+    assert {one["key"] for one in found["entities"]} == seen
+    first = found["entities"][0]
+    (step,) = first["steps"]
+    # The times are those of the entity's records
+    times = [r["data"]["sim_ts"] for r in records if r["data"]["key"] == first["key"]]
+    assert (step["start"], step["end"]) == (min(times), max(times))
+    assert first["status"] == step["status"] == "finished"
+    assert step["phases"][-1][0] == "service"
+    # What still waits at the end is there too
+    assert found["entities"][-1]["status"] == "unfinished"
+    # Units are busy when an entity is served, at every change
+    for at, busy, units, waiting in found["resources"]["packers"]:
+        phases = [
+            (name, start <= at < end)
+            for one in found["entities"]
+            for each in one["steps"]
+            for name, start, end in each["phases"]
+        ]
+        assert busy == phases.count(("service", True)) <= units
+        assert waiting == phases.count(("wait", True))
+
+
+def test_the_movements_of_a_run_stop_at_their_limit():
+    from desflow.server.child import movements
+
+    record = movements.Movements()
+    visit = {"visit": 1, "key": "a", "arrival": "orders", "status": "finished"}
+    visit |= {"phases": [], "start": 0.0}
+    more = [
+        record.on_visit({**visit, "task": "pack", "end": float(n)})
+        for n in range(movements.MOST_STEPS)
+    ]
+    assert more == [True] * (movements.MOST_STEPS - 1) + [False]
+    document = record.document(1e9)
+    assert not document["complete"] and document["end"] == movements.MOST_STEPS - 1
+
+
 def test_a_change_of_one_key_is_stored_small_and_shown_whole(api):
     api.upload("keyed", {"main.yaml": KEYED.encode()})
     run_id = api.start("keyed", until=50)
@@ -446,3 +492,106 @@ def test_the_login_is_needed(api, packers):
         ("Origin", "http://localhost", 404),
     ):
         api("POST", "/runs", status, headers={name: value}, json={"simulation": "x"})
+
+
+def test_a_change_without_the_login_is_refused_before_its_body_is_read(api):
+    """Else anyone could fill the memory of the server."""
+    read = []
+
+    async def ask(method, path):
+        sent = []
+
+        async def receive():
+            read.append(path)
+            return {"type": "http.request", "body": b"x" * 1000, "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": f"/api/v1{path}",
+            "raw_path": f"/api/v1{path}".encode(),
+            "root_path": "",
+            "query_string": b"",
+            "headers": [
+                (b"host", b"localhost"),
+                (b"content-type", b"application/json"),
+            ],
+            "client": ("127.0.0.1", 1),
+            "server": ("localhost", 80),
+        }
+        await api.client.app(scope, receive, send)
+        return sent[0]["status"], dict(sent[0]["headers"])
+
+    for method, path in (("POST", "/runs"), ("PUT", "/sims/x"), ("PATCH", "/runs/x")):
+        status, headers = api.client.portal.call(ask, method, path)
+        assert status == 401
+        assert headers[b"www-authenticate"] == b"Basic"
+    assert read == []
+
+
+def test_only_a_named_web_site_can_use_the_rest_api(serving):
+    site = "https://docs.example.com"
+    asks = {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+    }
+    allow = "access-control-allow-origin"
+    with serving(DESFLOW_ALLOWED_ORIGINS=f"{site}, http://127.0.0.1:8113") as client:
+        api = Caller(client)
+        for origin, status, change in (
+            (site, 200, 404),
+            ("http://127.0.0.1:8113", 200, 404),
+            ("https://example.com", 400, 403),
+            (f"{site}.evil.com", 400, 403),
+            ("null", 400, 403),
+        ):
+            named = origin if status == 200 else None
+            sent = {"Origin": origin, "Sec-Fetch-Site": "cross-site"}
+            # The browser's question carries no login
+            asked = client.options("/api/v1/runs", headers={**sent, **asks})
+            assert (asked.status_code, asked.headers.get(allow)) == (status, named)
+            body = {"simulation": "x"}
+            made = api("POST", "/runs", change, headers=sent, json=body)
+            assert made.headers.get(allow) == named
+            # A page can read that the login is wrong
+            refused = api("GET", "/sims", 401, auth=None, headers=sent)
+            assert refused.headers.get(allow) == named
+            # The MCP tools stay closed to every site
+            tools = client.post("/mcp", headers=sent, auth=LOGIN, json={})
+            assert tools.status_code == 403 and allow not in tools.headers
+    with serving() as client:
+        asked = client.options("/api/v1/runs", headers={"Origin": site, **asks})
+        assert asked.status_code == 405 and allow not in asked.headers
+
+
+def test_movements_that_cannot_be_written_are_kept_for_the_next_try(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from desflow.server import runner
+
+    live = SimpleNamespace(history=lambda: {"series": {}}, movements={"entities": [1]})
+    child = SimpleNamespace(run_id="r1", live=live)
+    host = SimpleNamespace(work_dir=lambda run_id: tmp_path / run_id)
+    encode = runner.protocol.encode
+
+    def full(message):
+        if "entities" in message:
+            raise OSError("no space left")
+        return encode(message)
+
+    monkeypatch.setattr(runner.protocol, "encode", full)
+    with pytest.raises(OSError):
+        runner.Runner._keep_history(host, child)
+    assert live.movements == {"entities": [1]}
+    monkeypatch.setattr(runner.protocol, "encode", encode)
+    runner.Runner._keep_history(host, child)
+    assert live.movements is None
+    assert (tmp_path / "r1" / runner.MOVEMENTS_FILE).is_file()

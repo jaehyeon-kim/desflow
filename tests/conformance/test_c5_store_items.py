@@ -317,7 +317,7 @@ def test_c5_item_in_priority_store(tmp_path):
 
 
 def test_c5_item_in_empty_store(tmp_path):
-    """An empty store holds no sku, so every receipt is `new` and `count` is 0."""
+    """An empty store holds no sku, so every receipt is `new`."""
     skus = ["A", "B"]
     expected = [(1.0, "new"), (2.0, "new")]
     assert _reference_membership(skus, []) == ["new", "new"]

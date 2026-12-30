@@ -6,7 +6,7 @@ from typing import Annotated, Any, Dict
 from fastapi import APIRouter, Depends, Response
 
 from desflow.server import views
-from desflow.server.auth import Credentials, get_server, signed_in
+from desflow.server.auth import Credentials, get_server, may_enter
 from desflow.server.context import Server
 
 router = APIRouter(tags=["health"])
@@ -23,6 +23,6 @@ async def health(
     found = await views.get_health(server)
     if not found.ok:
         response.status_code = 503
-    if signed_in(server.settings, credentials):
+    if await may_enter(server.settings, credentials):
         return found.model_dump(mode="json")
     return {"status": "ok" if found.ok else "error"}

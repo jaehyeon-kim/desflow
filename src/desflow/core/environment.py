@@ -4,13 +4,15 @@ import functools
 import logging
 import math
 import queue
+import sys
 import threading
 import time
+import types
 from dataclasses import dataclass, field
 from decimal import Decimal
 from datetime import datetime, timedelta, tzinfo
 from datetime import timezone as dt_timezone
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Set
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Set
 from typing import Tuple, Union
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -24,11 +26,14 @@ from simpy.events import URGENT
 from simpy.core import EmptySchedule
 
 from desflow.config import DEFAULT_STATS_INTERVAL, UNHANDLED_FAILURE_POLICIES
+from desflow.connectors._retry import OUTAGE_SECONDS
 from desflow.connectors.ingress.base import KeyedChange, StreamMessage, stream_of
 from desflow.internal import (
     InternalEvent,
     InternalProcess,
     InternalTimeout,
+    is_change,
+    is_move,
     is_internal,
 )
 from desflow.core.faults import FaultStage, SinkFaults
@@ -37,7 +42,7 @@ from desflow.core.registry import SimulationRegistry
 from desflow.core.rules import checked_datetime
 from desflow.core.sinks import Sink
 from desflow.core.statistics import Statistics
-from desflow.core.visits import Visits
+from desflow.core.visits import ObservedVisits, SharedVisits, Visits
 from desflow.core.decisions import Decision, DecisionDesk, Source
 from desflow.core.streams import MessageStream, NextMessage, pace_problem
 from desflow.utils import (
@@ -62,7 +67,7 @@ def resolve_zone(name: Optional[str], start: Optional[datetime] = None) -> tzinf
     The time zone a run writes its timestamps in.
 
     Args:
-        name: An IANA time zone name, such as `UTC` or `Australia/Melbourne`.
+        name: An IANA time zone name, such as `UTC` or `Australia/Sydney`.
         start: The run's `logical_start_time`, whose zone applies when no name is
             given.
 
@@ -78,7 +83,7 @@ def resolve_zone(name: Optional[str], start: Optional[datetime] = None) -> tzinf
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError(
                 f"timezone {name!r} is not an IANA time zone name; use a name such "
-                f"as UTC, Europe/London or Australia/Melbourne"
+                f"as UTC, Europe/London or Australia/Sydney"
             ) from None
     if start is not None and start.tzinfo is not None:
         return start.tzinfo
@@ -113,7 +118,7 @@ def in_zone(moment: datetime, zone: tzinfo) -> datetime:
     return moment.replace(tzinfo=zone) if moment.tzinfo is None else moment
 
 
-def _jsonable(value: Any) -> Any:
+def _jsonable(value: Any, made: bool = False) -> Any:
     """Serializes `value` exactly as `model_dump(mode="json")` did in 0.12.0.
 
     Two `to_jsonable_python` defaults disagree with the model dump, so both are set
@@ -125,8 +130,26 @@ def _jsonable(value: Any) -> Any:
     `inf_nan_mode` reaches only plain values. A Pydantic model, at any depth, writes its
     own fields with its own settings and keeps a NaN as a float (pydantic 2.12), so a
     value that holds anything but plain values is cleaned once more. A flat mapping of
-    plain values, the usual payload, skips that pass.
+    plain values skips that pass.
+
+    A flat mapping whose values are of exactly the plain types and finite, the usual
+    payload, is a JSON value as it is, so it is only copied, and with `made`, for a
+    value that nothing else holds, not even that.
     """
+    if type(value) is dict:
+        for part in value.values():
+            kind = type(part)
+            if kind is str or kind is int:
+                continue
+            if kind is float:
+                # Only infinity and NaN less themselves are not 0
+                if part - part != 0.0:
+                    break
+            elif kind not in _EXACTLY_PLAIN:
+                break
+        else:
+            if _good_keys.issuperset(value) or _has_good_keys(value):
+                return value if made else value.copy()
     value = _numpy_to_python(value)
     result = to_jsonable_python(value, by_alias=False, inf_nan_mode="null")
     if isinstance(value, dict) and all(isinstance(v, _PLAIN) for v in value.values()):
@@ -135,6 +158,21 @@ def _jsonable(value: Any) -> Any:
 
 
 _PLAIN = (str, int, float, bool, type(None))
+_EXACTLY_PLAIN = frozenset(_PLAIN)
+# The names of the fields of payloads so far, which are valid text. The records of a run
+# have the same few again and again
+_good_keys: Set[str] = set()
+_MOST_GOOD_KEYS = 10_000
+
+
+def _has_good_keys(value: Dict[Any, Any]) -> bool:
+    """Whether every key is ASCII text, which is noted for the next record. Any other key
+    is left to `to_jsonable_python`, which refuses or changes it."""
+    if not all(type(key) is str and key.isascii() for key in value):
+        return False
+    if len(_good_keys) + len(value) <= _MOST_GOOD_KEYS:
+        _good_keys.update(value)
+    return True
 
 
 def _numpy_to_python(value: Any) -> Any:
@@ -183,6 +221,9 @@ _STARVED_FLUSHES_BEFORE_WARNING = 20
 # How long teardown waits for the ingress thread to cancel its connectors and end
 _INGRESS_STOP_SECONDS = 5.0
 _EGRESS_STOP_SECONDS = 5.0
+# How often teardown looks whether the sinks have written what waits. A longer step makes
+# every run end later than it has to
+_DRAIN_LOOK_SECONDS = 0.005
 
 
 class RegistryMixIn:
@@ -443,7 +484,13 @@ class IngressMixIn:
                 loop.close()
 
     def _ingress_monitor(self):
-        """Internal: A SimPy process that checks the thread-safe queue for new data."""
+        """Internal: A SimPy process that checks the thread-safe queue for new data.
+
+        A paced run checks it every 0.1 simulated seconds. A run without pacing passes
+        thousands of them in a moment in which no message can arrive, so there the time
+        between two checks doubles while they come too soon after one another.
+        """
+        wait, checked = _INGRESS_SECONDS, time.monotonic()
         while True:
             while True:
                 try:
@@ -466,7 +513,19 @@ class IngressMixIn:
             if self._streams and self._go_live_sim_time is None:  # type: ignore[attr-defined]
                 for stream in self._streams.values():
                     stream.deliver()
-            yield self.internal_timeout(0.1)  # type: ignore[attr-defined]
+            now, last = time.monotonic(), checked
+            checked = now
+            if self.factor:  # type: ignore[attr-defined]
+                wait = _INGRESS_SECONDS
+            elif now - last < _INGRESS_REAL_SECONDS:
+                wait = min(wait * 2, _MOST_INGRESS_SECONDS)
+            else:
+                wait = max(wait / 2, _INGRESS_SECONDS)
+            if self._go_live_sim_time is not None:  # type: ignore[attr-defined]
+                # The first check after the switch to real time is not late
+                left = self._go_live_sim_time - self.now  # type: ignore[attr-defined]
+                wait = max(min(wait, left), _INGRESS_SECONDS)
+            yield self.internal_timeout(wait)  # type: ignore[attr-defined]
 
     def _apply_keyed(self, item: KeyedChange) -> None:
         """Applies a change of one key. A path that holds no mapping takes the value as
@@ -528,6 +587,10 @@ class IngressMixIn:
                 )
 
 
+# The records that may wait for a sink, whatever the size of its batches
+_MOST_WAITING_RECORDS = 1_000_000
+
+
 class _Batches(queue.Queue):
     """A sink's queue of batches that knows whether the sink holds a batch it has not
     written yet.
@@ -537,20 +600,46 @@ class _Batches(queue.Queue):
     until the sink asks again, whether that ask finds a batch or finds the queue
     empty. The take is counted under the queue's own lock, in `_get`, so `drained`
     never sees a batch that has left the queue and is not yet counted.
+
+    It is full with `maxsize` batches, and with fewer when they hold more records than
+    that many batches of the default size, or than a million. One batch always fits.
     """
 
     def __init__(self, maxsize: int = 0) -> None:
         super().__init__(maxsize)
+        self.records = 0
+        self.most_records = max(_MOST_WAITING_RECORDS, maxsize * 500)
         self.in_hand = False
+        # The records of the batch taken last
+        self.taken = 0
 
     def get(self, block: bool = True, timeout: Optional[float] = None) -> Any:
         # The sink asks again, so the batch it took before is written.
         self.in_hand = False
         return super().get(block, timeout)
 
+    def put(self, item: Any, block: bool = True, timeout: Optional[float] = None):
+        until = None if timeout is None else time.monotonic() + timeout
+        with self.not_full:
+            # Only the run puts batches, so none comes between this and the put below
+            while self._qsize() and self.records + len(item) > self.most_records:
+                left = None if until is None else until - time.monotonic()
+                if not block or (left is not None and left <= 0):
+                    raise queue.Full
+                self.not_full.wait(left)
+        if until is not None:
+            timeout = max(0.0, until - time.monotonic())
+        super().put(item, block, timeout)
+
+    def _put(self, item: Any) -> None:
+        super()._put(item)
+        self.records += len(item)
+
     def _get(self) -> Any:
         item = super()._get()
+        self.records -= len(item)
         self.in_hand = True
+        self.taken = len(item)
         return item
 
     def drained(self) -> bool:
@@ -575,6 +664,10 @@ class _SinkRun:
         starvation_warned: Whether the warning that the batch size never governs
             has been logged.
         stage: The sink's delivery faults, or None.
+        failed: Whether the sink stopped with an error, or did not finish a write
+            before the run ended.
+        error: The error the sink stopped with, or None.
+        dropped: The records of the batch a sink held when it stopped with an error.
     """
 
     sink: Sink
@@ -584,11 +677,141 @@ class _SinkRun:
     starved_totals: int = 0
     starvation_warned: bool = False
     stage: Optional[FaultStage] = None
+    failed: bool = False
+    # Whether the sink's task has ended, with or without an error
+    ended: bool = False
+    error: Optional[BaseException] = None
+    dropped: int = 0
 
     @property
     def visits(self) -> bool:
         """Whether the sink takes the records of visits, and no event."""
         return getattr(self.sink.provider, "takes_visits", False)
+
+    def note_failure(self, task: Any) -> None:
+        """Notes that the sink's task stopped with an error, and counts the batch it
+        had taken, which no sink writes after that."""
+        self.ended = True
+        if task.cancelled() or task.exception() is None:
+            return
+        self.error = task.exception()
+        self.failed = True
+        if isinstance(self.batches, _Batches) and self.batches.in_hand:
+            self.dropped = self.batches.taken
+
+    def stopped(self) -> RuntimeError:
+        """The error that ends a run whose sink stopped with an error."""
+        name = type(self.sink.provider).__name__
+        error = RuntimeError(f"{name} stopped with an error: {self.error}")
+        error.__cause__ = self.error
+        return error
+
+    def writes(self) -> bool:
+        """Whether a sink that keeps no `active_tasks` still holds a batch: it asks for
+        the next one only when it has written the last."""
+        return (
+            not self.ended
+            and not hasattr(self.sink.provider, "active_tasks")
+            and isinstance(self.batches, _Batches)
+            and self.batches.in_hand
+        )
+
+    def lost(self) -> int:
+        """The records of the run that the sink should have written and did not: what
+        it counted itself, and what still waits for it after the teardown."""
+        with self.batches.mutex:
+            waiting = sum(len(batch) for batch in self.batches.queue)
+        held = len(self.stage.held) if self.stage is not None else 0
+        counted = getattr(self.sink.provider, "lost_records", 0)
+        return counted + self.dropped + waiting + len(self.buffer) + held
+
+
+# The milliseconds of a timestamp, as text
+_MILLIS = [f".{number:03d}" for number in range(1000)]
+
+
+class _Minute:
+    """The timestamps of one minute of a run, up to the second, in the run's zone.
+
+    Args:
+        start: The logical time at simulation time 0.
+        zone: The run's zone.
+        seconds: A second of the minute, counted from `start` without its fraction.
+
+    Attributes:
+        first: The first second it holds, counted as `seconds` is.
+        end: The first second after it.
+        texts: The date and time of each second.
+        offset: The zone's offset, which follows the milliseconds.
+        start: The logical time it was made for.
+    """
+
+    __slots__ = ("first", "end", "texts", "offset", "start")
+
+    def __init__(self, start: datetime, zone: tzinfo, seconds: int) -> None:
+        base = in_zone(start, zone).replace(microsecond=0).astimezone(dt_timezone.utc)
+
+        def text(second: int) -> str:
+            moment = (base + timedelta(seconds=second)).astimezone(zone)
+            return moment.isoformat(timespec="seconds")
+
+        self.start = start
+        now = text(seconds)
+        # The date and time take the first 19 characters; an offset follows
+        first = seconds - int(now[17:19])
+        try:
+            head, tail = text(first), text(first + 59)
+        except OverflowError:  # at the first or the last minute a date can have
+            head = tail = ""
+        if head[:17] == now[:17] == tail[:17] and head[19:] == now[19:] == tail[19:]:
+            self.first, self.end = first, first + 60
+            self.texts = [f"{now[:17]}{second:02d}" for second in range(60)]
+        else:  # the zone's offset changes within the minute
+            self.first, self.end, self.texts = seconds, seconds + 1, [now[:19]]
+        self.offset = now[19:]
+
+
+# The simulated seconds between two checks of the ingress. In a run without pacing they
+# grow up to the last number while two checks are less than the second apart in real time
+_INGRESS_SECONDS = 0.1
+_INGRESS_REAL_SECONDS = 0.001
+_MOST_INGRESS_SECONDS = 60.0
+# How long a thread may run on while another waits for its turn, in seconds, in a run
+# that goes as fast as it can. Python's 0.005 is longer than most writes of a sink take
+_SWITCH_SECONDS = 0.0005
+_switch_lock = threading.Lock()
+# The runs that ask for it now, and the time that was set before the first
+_switch_runs = 0
+_switch_before = 0.0
+
+
+@contextlib.contextmanager
+def _quick_switches() -> Iterator[None]:
+    """Gives a sink its turn sooner while an unpaced run goes on.
+
+    A write to a file or a socket lets other threads run, and the sink then waits for its
+    turn again. A model that never waits keeps it for the whole switch interval, so a
+    sink with many small writes falls behind, and the run waits for it at the end.
+
+    The interval holds for the whole Python process. It is put back when the last such
+    run ends, unless the program has set another in between, and one that the program set
+    lower is left as it is.
+    """
+    global _switch_runs, _switch_before
+    with _switch_lock:
+        if not _switch_runs:
+            _switch_before = sys.getswitchinterval()
+            if _switch_before > _SWITCH_SECONDS:
+                sys.setswitchinterval(_SWITCH_SECONDS)
+        _switch_runs += 1
+    try:
+        yield
+    finally:
+        with _switch_lock:
+            _switch_runs -= 1
+            ours = math.isclose(sys.getswitchinterval(), _SWITCH_SECONDS, rel_tol=0.01)
+            if not _switch_runs and ours:
+                sys.setswitchinterval(_switch_before)
 
 
 class EgressMixIn:
@@ -603,8 +826,16 @@ class EgressMixIn:
     # The program that hosts the run, and the time its records start at
     _observer: Optional[RunObserver] = None
     _observed_from: float = -math.inf
-    # The visits of entities, when a sink takes them
+    # The visits of entities, when a sink or the run's observer takes them
     visits: Optional[Visits] = None
+    # The sinks an event goes to with nothing to ask first, each with its place and
+    # its batch size; None while a sink, an observer or a visit has something to ask
+    _direct: Optional[List[Tuple["_SinkRun", int, int]]] = None
+    # The sink of `_direct` when it is the only one, for the flows of `builder/plain.py`
+    _only: Optional[Tuple["_SinkRun", int, int]] = None
+    # The last record's time and text, and the texts of the minute it is in
+    _last_timestamp: Optional[Tuple[float, datetime, str]] = None
+    _timestamp_cache: Optional["_Minute"] = None
     # True while a change is made whose own ground-truth record follows
     labels_change = False
     # True while a record is published that sinks receive during the warm-up too
@@ -694,9 +925,7 @@ class EgressMixIn:
                 or a number of seconds above 0 (an interval), as `add_egress` and
                 `with_batching` refuse it.
 
-        Each provider gets its own queue. They previously shared one, so several
-        providers competed for batches instead of each receiving them, and a run with
-        two sinks wrote part of the data to each with no error and exit code 0.
+        Each provider has a queue of its own, so each receives every batch.
         """
         batch_size = checked_count(batch_size, "egress batch_size")
         flush_interval = checked_interval(flush_interval, "egress flush_interval")
@@ -762,13 +991,37 @@ class EgressMixIn:
                     self, functools.partial(self._buffer, index), warmup or 0.0
                 )
         if any(run.visits for run in self._egress_sinks):
-            self.visits = Visits(self)  # type: ignore[arg-type]
-            self.stats.visits = self.visits  # type: ignore[attr-defined]
+            self._tell_visits(Visits(self))  # type: ignore[arg-type]
         self._egress_loop: Optional[asyncio.AbstractEventLoop] = (
             None  # Store loop reference
         )
 
+        direct = self._direct = self._direct_sinks()
+        self._only = direct[0] if direct is not None and len(direct) == 1 else None
+
         self._start_egress(len(providers))
+
+    def _direct_sinks(self) -> Optional[List[Tuple[_SinkRun, int, int]]]:
+        """What `_direct` holds for the sinks of the run."""
+        if self._observer is not None or self.visits is not None:
+            return None
+        found = []
+        for index, run in enumerate(self._egress_sinks):
+            sink = run.sink
+            if sink.label or sink.trace:
+                continue  # it takes no event
+            if sink.predicate is not None or run.stage is not None or not sink.envelope:
+                return None
+            found.append((run, index, sink.batch_size))
+        return found  # type: ignore[return-value]
+
+    def _tell_visits(self, listener: Visits) -> None:
+        """Has a listener told of the visits of entities, beside one that is told."""
+        self._direct = self._only = None
+        if self.visits is not None:
+            listener = SharedVisits([self.visits, listener])
+        self.visits = listener
+        self.stats.visits = listener  # type: ignore[attr-defined]
 
     def _load_provider_libraries(self, providers: List[Any]) -> None:
         """Loads each provider's client library, before any egress attribute is set."""
@@ -889,6 +1142,8 @@ class EgressMixIn:
         # this run active.
         for run in self._egress_sinks:
             run.sink.provider._ending = False
+            run.sink.provider._answered = run.sink.provider._away = False
+            run.sink.provider.lost_records = 0
         # Start the background thread for the providers
         self._egress_thread = threading.Thread(
             target=self._run_egress_loop, daemon=True
@@ -1032,10 +1287,13 @@ class EgressMixIn:
         ]
         for run, task in zip(self._egress_sinks, tasks):
             task.add_done_callback(_report_stopped("Egress", run.sink.provider))
+            task.add_done_callback(run.note_failure)
 
         try:
             # Run the loop until teardown() calls loop.stop()
-            loop.run_forever()
+            paced = getattr(self, "factor", 1.0)
+            with contextlib.nullcontext() if paced else _quick_switches():
+                loop.run_forever()
         finally:
             # Cancel all pending tasks
             for task in tasks:
@@ -1118,7 +1376,8 @@ class EgressMixIn:
         The queue is bounded, so a sink that cannot keep up slows the simulation
         rather than accumulating a backlog. A sink that has stopped consuming
         altogether would otherwise block here forever, so the wait is capped and
-        the failure is raised instead of hidden.
+        the failure is raised instead of hidden. A sink that stopped with an error
+        takes nothing more, so the first flush after it raises.
         """
         if index is None:
             # A sink that has stopped consuming must not keep the sinks after it from
@@ -1140,23 +1399,38 @@ class EgressMixIn:
             return
 
         logger.debug("Flushing %d events to egress provider %d.", len(batch), index)
-        stall_limit = getattr(self, "egress_drain_stall_seconds", 30.0)
-
         # The predicate was applied on the way in, so the buffer already holds only
         # what this provider takes.
-        try:
-            run.batches.put(batch, timeout=stall_limit)
-        except queue.Full:
+        started = time.monotonic()
+        while True:
+            # Nothing takes a batch from the queue of a sink that stopped with an error
+            if run.failed:
+                raise run.stopped()
+            left = self._stall_limit(run) - (time.monotonic() - started)
+            try:
+                run.batches.put(batch, timeout=min(max(left, 0.0), 1.0))
+                break
+            except queue.Full:
+                if left > 0:
+                    continue
             logger.error(
-                "An egress queue has been full for %.1fs, so that sink has stopped "
-                "consuming. Stopping rather than discarding events.",
-                stall_limit,
+                "The queue of %s is full, and the sink has stopped consuming. "
+                "Stopping rather than discarding events.",
+                type(run.sink.provider).__name__,
             )
             raise RuntimeError(
                 "Egress queue full: the sink stopped consuming events"
             ) from None
 
         run.buffer = []
+
+    def _stall_limit(self, *runs: _SinkRun) -> float:
+        """How long sinks may take nothing before the run stops waiting: longer while
+        one of them tries again to reach a service that has answered before."""
+        limit = getattr(self, "egress_drain_stall_seconds", 30.0)
+        if any(getattr(run.sink.provider, "_away", False) for run in runs):
+            return max(limit, OUTAGE_SECONDS)
+        return limit
 
     def _append_record(
         self,
@@ -1179,6 +1453,7 @@ class EgressMixIn:
         is_label = record["stream_type"] == "label"
         is_trace = record["stream_type"] == "trace"
         is_visit = record["stream_type"] == "visit"
+        failure: Optional[RuntimeError] = None
         observer = self._observer
         if observer is not None and not is_trace and not is_visit:
             if record["sim_ts"] >= self._observed_from:
@@ -1208,10 +1483,16 @@ class EgressMixIn:
                 continue
             # A decision's record is never faulted, because a log that lacks one
             # cannot repeat a run
-            if run.stage is not None and not self._keep_in_warmup:
-                run.stage.receive(record)
-            else:
-                self._buffer(index, record)
+            try:
+                if run.stage is not None and not self._keep_in_warmup:
+                    run.stage.receive(record)
+                else:
+                    self._buffer(index, record)
+            except RuntimeError as error:
+                # The sinks after one that stopped still get the record
+                failure = failure or error
+        if failure is not None:
+            raise failure
 
     def _buffer(self, index: int, record: Dict[str, Any]) -> None:
         """Internal: puts a record into one provider's buffer, and sends the buffer
@@ -1224,8 +1505,7 @@ class EgressMixIn:
     def publish_telemetry(self, path_id: str, value: Any):
         """Publishes a low-volume telemetry metric (e.g., utilization, queue length).
 
-        Telemetry shares the main event buffer to ensure efficient batching for
-        high-throughput file storage (like Parquet or S3). Nothing happens when no
+        It goes to the sinks in the same batches as the events. Nothing happens when no
         egress is set up.
 
         Args:
@@ -1264,6 +1544,7 @@ class EgressMixIn:
         instance: Any = None,
         key: Any = None,
         lifecycle: bool = False,
+        made: bool = False,
     ):
         """
         Buffers a high-volume discrete event (e.g., a task starting or finishing).
@@ -1286,8 +1567,11 @@ class EgressMixIn:
                 task's `key_field` gives the message key this way.
             lifecycle (bool, optional): True for a task's `queued` or `started`
                 record, which a provider with `envelope` off does not receive.
+            made (bool, optional): True for a value made for this record alone, which
+                nothing changes later, so it is not copied.
         """
-        if not hasattr(self, "_egress_sinks"):
+        direct = self._direct
+        if direct is None and not hasattr(self, "_egress_sinks"):
             return  # Fail silently if no egress is configured
 
         # Built directly rather than through EventPayload.model_dump(mode="json").
@@ -1305,22 +1589,95 @@ class EgressMixIn:
         # schema and is what the Avro and documentation paths describe.
         if key is not None:
             event_key = key
-        self._append_record(
-            {
-                "stream_type": "event",
-                "sim_ts": float(self.now),  # type: ignore[attr-defined]
-                "timestamp": self._get_iso_timestamp(self.start_datetime, self.now),  # type: ignore[attr-defined]
-                "key": (
-                    event_key
-                    if type(event_key) is str
-                    else _KEY_ADAPTER.validate_python(event_key)
-                ),
-                "task": task,
-                "instance": instance,
-                "value": _jsonable(value),
-            },
-            lifecycle,
+        now = self._now  # type: ignore[attr-defined]
+        last = self._last_timestamp
+        # Several records of one instant have one text
+        stamp = (
+            last[2]
+            if last is not None and last[0] == now and last[1] is self.start_datetime  # type: ignore[attr-defined]
+            else self._get_iso_timestamp(self.start_datetime, now)  # type: ignore[attr-defined]
         )
+        record = {
+            "stream_type": "event",
+            "sim_ts": now if type(now) is float else float(now),
+            "timestamp": stamp,
+            "key": (
+                event_key
+                if type(event_key) is str
+                else _KEY_ADAPTER.validate_python(event_key)
+            ),
+            "task": task,
+            "instance": instance,
+            "value": _jsonable(value, made),
+        }
+        if direct is None:
+            self._append_record(record, lifecycle)
+            return
+        try:
+            for run, index, size in direct:
+                buffer = run.buffer
+                buffer.append(record)
+                if len(buffer) >= size:
+                    self._flush_buffer(index)
+        except RuntimeError:
+            # The sinks after one that stopped still get the record
+            for later, position, _ in direct:
+                if position > index:
+                    later.buffer.append(record)
+            raise
+
+    def publish_known(
+        self,
+        event_key: str,
+        value: Dict[str, Any],
+        task: str,
+        instance: Any,
+        lifecycle: bool = False,
+    ) -> None:
+        """`publish_event` for a value that is the same in many records, such as the
+        status of a task. It is a mapping of plain values, which the caller has made sure
+        of, so it is copied and not looked at.
+
+        Args:
+            event_key: The record's key.
+            value: The mapping.
+            task: The name of the task the event belongs to.
+            instance: The task's instance id.
+            lifecycle: True for a task's `queued` or `started` record.
+        """
+        direct = self._direct
+        if direct is None or type(event_key) is not str:
+            self.publish_event(event_key, value, task, instance, None, lifecycle)
+            return
+        now = self._now  # type: ignore[attr-defined]
+        last = self._last_timestamp
+        # Several records of one instant have one text
+        stamp = (
+            last[2]
+            if last is not None and last[0] == now and last[1] is self.start_datetime  # type: ignore[attr-defined]
+            else self._get_iso_timestamp(self.start_datetime, now)  # type: ignore[attr-defined]
+        )
+        record = {
+            "stream_type": "event",
+            "sim_ts": now if type(now) is float else float(now),
+            "timestamp": stamp,
+            "key": event_key,
+            "task": task,
+            "instance": instance,
+            "value": value.copy(),
+        }
+        try:
+            for run, index, size in direct:
+                buffer = run.buffer
+                buffer.append(record)
+                if len(buffer) >= size:
+                    self._flush_buffer(index)
+        except RuntimeError:
+            # The sinks after one that stopped still get the record
+            for later, position, _ in direct:
+                if position > index:
+                    later.buffer.append(record)
+            raise
 
     def publish_decision(
         self, key: str, value: Dict[str, Any], task: Optional[str], instance: Any
@@ -1394,32 +1751,34 @@ class EgressMixIn:
         with its offset: `(start_time.astimezone(UTC) + timedelta(seconds=sim_now))
         .astimezone(zone).isoformat(timespec="milliseconds")`. A start without a
         zone is read in the run's zone, as the environment reads one. The text is
-        built cheaply: the date and
-        time up to the second, and the offset after it, are formatted once per
-        second of the clock and kept, and only the milliseconds are added for each
-        record.
+        built cheaply: the texts of the seconds of a minute are formatted once and
+        kept (`_Minute`), and only the milliseconds are added for each record.
         """
+        last = self._last_timestamp
+        if last is not None and last[0] == sim_now and last[1] is start_time:
+            return last[2]
         # timedelta(seconds=x) splits x into whole seconds and a fraction, and rounds
         # the fraction to microseconds, half to even; this does the same
-        whole = math.trunc(sim_now)
-        micros = whole * 1_000_000 + round((sim_now - whole) * 1_000_000)
-        seconds, micro = divmod(start_time.microsecond + micros, 1_000_000)
-        cache = self.__dict__.get("_timestamp_cache")
-        if cache is None or cache[0] != seconds or cache[1] is not start_time:
+        second = int(sim_now)
+        micro = start_time.microsecond + round((sim_now - second) * 1_000_000)
+        if not 0 <= micro < 1_000_000:
+            second, micro = second + micro // 1_000_000, micro % 1_000_000
+        cache = self._timestamp_cache
+        if (
+            cache is None
+            or not cache.first <= second < cache.end
+            or cache.start is not start_time
+        ):
             zone = self.__dict__.get("zone") or start_time.tzinfo or dt_timezone.utc
-            base = in_zone(start_time, zone).replace(microsecond=0)
-            utc = base.astimezone(dt_timezone.utc) + timedelta(seconds=seconds)
-            moment = utc.astimezone(zone)
-            text = moment.isoformat(timespec="seconds")
-            # The date and time take the first 19 characters; an offset follows
-            cache = (seconds, start_time, text[:19], text[19:])
-            self._timestamp_cache: Tuple[int, datetime, str, str] = cache
-        return f"{cache[2]}.{micro // 1000:03d}{cache[3]}"
+            cache = self._timestamp_cache = _Minute(start_time, zone, second)
+        text = cache.texts[second - cache.first] + _MILLIS[micro // 1000] + cache.offset
+        self._last_timestamp = (sim_now, start_time, text)
+        return text
 
     def flush_egress(self) -> None:
         """Sends the records published so far and waits until each sink has written its own.
 
-        A run publishes to a buffer, and each sink writes from its own thread, so a sink
+        A run publishes to a buffer, and the sinks write from another thread, so a sink
         can still be writing records of a time the simulation has passed. Call this
         between two segments of a run, such as after `SimulationContext.advance()`,
         when something outside the run must see every record of the segment before the
@@ -1427,22 +1786,30 @@ class EgressMixIn:
         of the sink. The sinks keep running, and the run goes on as before. A Kafka sink
         has written a record when the broker has confirmed it. A sink is done with a
         batch when it asks its queue for the next one, whether the write succeeded or
-        was logged as failed.
+        was logged as failed. A record that a delivery fault delays is not waited for:
+        it is sent at its later simulation time.
 
         Raises:
-            RuntimeError: If a sink writes nothing for `egress_drain_stall_seconds`
-                (30 by default) while it still has records to write.
+            RuntimeError: If a sink stopped with an error, or writes nothing for
+                `egress_drain_stall_seconds` (30 by default), while it still has
+                records to write. The other sinks have written theirs in the first
+                case.
         """
         if not hasattr(self, "_egress_sinks"):
             return
-        self._flush_buffer()
-        stall_limit = getattr(self, "egress_drain_stall_seconds", 30.0)
+        failure: Optional[RuntimeError] = None
+        try:
+            self._flush_buffer()
+        except RuntimeError as error:
+            if not any(run.failed for run in self._egress_sinks):
+                raise
+            failure = error  # raised once the other sinks have written
 
         def waiting() -> int:
             return sum(
                 run.batches.qsize() + (0 if run.batches.drained() else 1)
                 for run in self._egress_sinks
-                if isinstance(run.batches, _Batches)
+                if isinstance(run.batches, _Batches) and not run.failed
             )
 
         remaining, requests = waiting(), self._sink_tasks()
@@ -1452,7 +1819,9 @@ class EgressMixIn:
             current, tasks = waiting(), self._sink_tasks()
             if current < remaining or tasks < requests:
                 last_progress = time.time()
-            elif time.time() - last_progress > stall_limit:
+            elif time.time() - last_progress > (
+                stall_limit := self._stall_limit(*self._egress_sinks)
+            ):
                 stalled = [
                     type(run.sink.provider).__name__
                     for run in self._egress_sinks
@@ -1463,22 +1832,62 @@ class EgressMixIn:
                     f"{', '.join(stalled)} still has records to write"
                 )
             remaining, requests = current, tasks
+        if failure is not None:
+            raise failure
+        for run in self._egress_sinks:
+            # One that stopped after the flush
+            if (
+                run.failed
+                and isinstance(run.batches, _Batches)
+                and not run.batches.drained()
+            ):
+                raise run.stopped()
 
     def _sink_tasks(self) -> int:
         """Counts the writes the sinks have begun and not finished.
 
         A batch can take many writes, such as one HTTP request for each record, so a
-        fall in the count is progress while the queue stays as long as it was.
+        fall in the count is progress while the queue stays as long as it was. A sink
+        that stopped with an error finishes none.
         """
         return sum(
             getattr(run.sink.provider, "active_tasks", 0)
             for run in getattr(self, "_egress_sinks", [])
+            if not run.failed
         )
+
+    @property
+    def lost_records(self) -> Dict[str, int]:
+        """The sinks that did not write every record, once the run has ended.
+
+        Read it after `run()`, `finish()` or `teardown()`, which wait for the sinks. A
+        record that a rule of the sink leaves out, such as one with no route, is not
+        lost.
+
+        Returns:
+            Dict[str, int]: The class name of each sink that lost records, with how
+                many. The number is 0 when a sink did not finish a write and how many
+                records that cost is not known. Empty when every sink wrote all it was
+                given.
+        """
+        lost: Dict[str, int] = {}
+        for run in getattr(self, "_egress_sinks", []):
+            count = run.lost()
+            if count or run.failed:
+                name = type(run.sink.provider).__name__
+                lost[name] = lost.get(name, 0) + count
+        return lost
 
     def teardown_egress(self):
         """Flushes final buffer contents and safely stops the egress event loop."""
         logger.info("Tearing down egress connectors, flushing final events...")
         if hasattr(self, "_egress_sinks"):
+            for run in self._egress_sinks:
+                # A sink whose service is down drops its backlog now, not one batch
+                # for every second of back-off. It is told before the last flush, which
+                # would wait for it otherwise
+                run.sink.provider._ending = True
+                run.sink.provider._away = False
             stages = [run.stage for run in self._egress_sinks if run.stage is not None]
             last: List[Callable[[], None]] = [stage.finish for stage in stages]
             if self.visits is not None:
@@ -1502,14 +1911,13 @@ class EgressMixIn:
         # backlog of any sink slower than the simulation, so the wait ends only when
         # the queue stops shrinking.
         if hasattr(self, "_egress_sinks"):
-            for run in self._egress_sinks:
-                # A sink whose service is down drops its backlog now, not one batch
-                # for every second of back-off
-                run.sink.provider._ending = True
             stall_limit = getattr(self, "egress_drain_stall_seconds", 30.0)
 
             def total_queued() -> int:
-                return sum(run.batches.qsize() for run in self._egress_sinks)
+                # What a sink that stopped with an error leaves is never taken
+                return sum(
+                    run.batches.qsize() for run in self._egress_sinks if not run.failed
+                )
 
             remaining, requests = total_queued(), self._sink_tasks()
             last_progress = time.time()
@@ -1518,7 +1926,7 @@ class EgressMixIn:
             # Every queue has to drain, so progress is measured on the total. One slow
             # sink no longer ends the wait for the others.
             while total_queued() > 0:
-                time.sleep(0.1)
+                time.sleep(_DRAIN_LOOK_SECONDS)
                 current, tasks = total_queued(), self._sink_tasks()
                 fell, requests = tasks < requests, tasks
                 if current < remaining or fell:
@@ -1530,18 +1938,19 @@ class EgressMixIn:
                     last_report = time.time()
                     logger.info("Draining egress queues, %d batches left.", current)
 
-            if total_queued() > 0:
+            left: Dict[str, int] = {}
+            for run in self._egress_sinks:
+                if waiting := run.batches.qsize():
+                    name = type(run.sink.provider).__name__
+                    left[name] = left.get(name, 0) + waiting
+            if left:
                 logger.warning(
                     "Egress queues stopped draining with %d batches left, so some final "
-                    "records are lost. A sink is not keeping up: %s",
-                    total_queued(),
-                    ", ".join(
-                        f"{type(run.sink.provider).__name__}={run.batches.qsize()}"
-                        for run in self._egress_sinks
-                        if run.batches.qsize()
-                    ),
+                    "records are lost. A sink has stopped or is not keeping up: %s",
+                    sum(left.values()),
+                    ", ".join(f"{name}={count}" for name, count in left.items()),
                 )
-            elif self._egress_sinks:
+            if self._egress_sinks and not total_queued():
                 # Give the final pyarrow operation a half-second to safely close the file
                 time.sleep(0.5)
 
@@ -1551,7 +1960,9 @@ class EgressMixIn:
         outstanding = None
         last_progress = time.time()
         while True:
-            active = self._sink_tasks()
+            active = self._sink_tasks() + sum(
+                run.writes() for run in getattr(self, "_egress_sinks", [])
+            )
             if active == 0:
                 break
             if outstanding is None or active < outstanding:
@@ -1561,8 +1972,11 @@ class EgressMixIn:
                 logger.warning(
                     "Egress providers stopped finishing tasks, %d still active.", active
                 )
+                for run in self._egress_sinks:
+                    if getattr(run.sink.provider, "active_tasks", 0) or run.writes():
+                        run.failed = True
                 break
-            time.sleep(0.1)
+            time.sleep(_DRAIN_LOOK_SECONDS)
 
         loop = getattr(self, "_egress_loop", None)
         if loop and loop.is_running():
@@ -1573,6 +1987,12 @@ class EgressMixIn:
             thread = getattr(self, "_egress_thread", None)
             if thread is not None:
                 thread.join(timeout=_EGRESS_STOP_SECONDS)
+                if thread.is_alive():
+                    logger.warning(
+                        "A sink was still closing %g seconds after the run, so what "
+                        "it writes when it closes may be missing.",
+                        _EGRESS_STOP_SECONDS,
+                    )
 
 
 def _after_warmup(
@@ -1763,11 +2183,11 @@ class DynamicRealtimeEnvironment(
     RealtimeEnvironment, RegistryMixIn, IngressMixIn, EgressMixIn, StatisticsMixIn
 ):
     """
-    The core simulation engine for `desflow`.
+    SimPy's `RealtimeEnvironment` with a registry of parameters, sinks, ingress and
+    statistics.
 
-    This environment extends SimPy's `RealtimeEnvironment` by incorporating
-    a centralized `SimulationRegistry` for dynamic state updates, and MixIns
-    for managing high-throughput asynchronous I/O with external systems.
+    A low-level model makes one itself. The builder API and YAML make it for you, and
+    give it as `context.env`.
 
     Attributes:
         start_datetime (datetime): The logical start time: `logical_start_time`, or the
@@ -1809,7 +2229,7 @@ class DynamicRealtimeEnvironment(
                 instant one simulated second takes one real second, so a backfill and a
                 live tail run in one process instead of two.
             timezone (str, optional): An IANA time zone name, such as
-                `Australia/Melbourne`, that timestamps are written in, with their
+                `Australia/Sydney`, that timestamps are written in, with their
                 offset. By default the zone of `logical_start_time`, or UTC. A
                 `logical_start_time` or `go_live_at` without an offset is read in it,
                 and the default start is now in it.
@@ -1820,7 +2240,7 @@ class DynamicRealtimeEnvironment(
 
         The clock runs in UTC, so a daylight-saving change in the zone never adds or
         drops simulation time. An instant at or before the start of the run makes the
-        whole run real time, which is the degenerate case of the same rule.
+        whole run real time.
 
         Raises:
             ValueError: If `factor` is not a finite number of 0 or more, `initial_time`
@@ -1840,6 +2260,8 @@ class DynamicRealtimeEnvironment(
         checked_datetime(logical_start_time, "logical_start_time")
         checked_datetime(go_live_at, "go_live_at")
         self.zone: tzinfo = resolve_zone(timezone, logical_start_time)
+        # Whether the model gives its start, which steps at a time of day need
+        self.start_is_given = logical_start_time is not None
         # The custom time, or the moment the script runs, in the run's zone
         self.start_datetime = (
             in_zone(logical_start_time, self.zone)
@@ -1860,12 +2282,19 @@ class DynamicRealtimeEnvironment(
         self._streamed = set()
         # True while `run()` is stepping, when `step()` processes every event
         self._in_run = False
+        # Whether `run()` processes the events and no trace lists them, so the number of
+        # events that do one piece of work is not seen
+        self.is_stepping = False
+        # The step `settle_step` put in place of `step`, or None
+        self._plain_step: Any = None
         # True while a run has no end of its own: `step()` then ends the run when
         # no model event is left
         self._until_none = False
         # Called once when no model event is left in a run that has an end of its own
         # to reach, so a drain with no limit ends when no entity can move
-        self._when_idle: Optional[Callable[[], None]] = None
+        self._when_idle: Optional[Callable[[], bool]] = None
+        # Whether an entity has moved since `_when_idle` last read and cleared this
+        self._moved = False
         # True while a run has an end of its own that `run()` does not see: set by
         # `SimulationContext` while it runs, as it sets `_until_none` itself, and by
         # `_run_low_level` of `analysis.models` while a model with a `stop` runs to
@@ -1898,9 +2327,13 @@ class DynamicRealtimeEnvironment(
                 receives no record from before its end, as a sink does not.
         """
         self._observer = observer
+        self._direct = self._only = None
         self._before_step = observer.before_step
+        self.settle_step()
         if warmup is not None:
             self._observed_from = self.now + warmup
+        if observer.on_visit is not None:
+            self._tell_visits(ObservedVisits(self, observer, self._observed_from))
         if not hasattr(self, "_egress_sinks"):
             # A model with no sinks still publishes to its observer, and has nothing
             # to flush or to watch when it goes live
@@ -1943,6 +2376,11 @@ class DynamicRealtimeEnvironment(
             self._change_watchers.remove(callback)
         if callback in self._queue_watchers:
             self._queue_watchers.remove(callback)
+
+    @property
+    def change_watchers(self) -> Sequence[Callable[[], None]]:
+        """Sequence[Callable[[], None]]: What `notify_change` calls, as it is at any time."""
+        return self._change_watchers
 
     def notify_change(self) -> None:
         """Calls every function `watch_changes` added. Resources, the registry and
@@ -2076,13 +2514,47 @@ class DynamicRealtimeEnvironment(
         Returns:
             float: A simulation time, or infinity.
         """
-        head = Environment.peek(self)
-        if not self._queue or not is_internal(self._queue[0][3]):
-            return head
-        return min(
-            (entry[0] for entry in self._queue if not is_internal(entry[3])),
-            default=math.inf,
-        )
+        events = self._queue
+        if not events:
+            return math.inf
+        if not is_internal(events[0][3]):
+            return events[0][0]
+        # The queue is a heap: what follows an entry is never due before it. So only
+        # the entries after one of desflow's own are looked at, and those are few
+        first, places = math.inf, [0]
+        while places:
+            place = places.pop()
+            due, _, _, event = events[place]
+            if due >= first:
+                continue
+            if is_internal(event):
+                after = 2 * place + 1
+                places.extend(range(after, min(after + 2, len(events))))
+            else:
+                first = due
+        return first
+
+    def settle_step(self) -> None:
+        """Has `run()` call SimPy's own step for each event while `step` would do nothing
+        else, and `step` again when that changes.
+
+        `run()` calls it as it begins and ends, and so does what switches on something
+        `step` looks at: an observer, the trace, or the end of a drain. A `step` that a
+        program put on the environment stays.
+        """
+        if self.__dict__.get("step") is not self._plain_step:
+            return
+        if (
+            self._in_run
+            and self._before_step is self._when_idle is self._go_live_sim_time is None
+            and not (self._until_none or self._factor or self.strict or self._trace_on)
+            and type(self).step is DynamicRealtimeEnvironment.step
+        ):
+            self._plain_step = types.MethodType(Environment.step, self)
+            self.step = self._plain_step  # type: ignore[method-assign]
+        elif self._plain_step is not None:
+            self._plain_step = None
+            del self.step
 
     def step(self) -> None:
         """Processes the next model event, after the events of desflow's own due before it.
@@ -2106,14 +2578,17 @@ class DynamicRealtimeEnvironment(
                 and math.isinf(self.peek())
                 and not self._ending()
                 and not self._awaits_messages()
+                and not self._change_is_due()
             ):
                 if self._until_none:
                     # A run with no end of its own ends when no model event is left,
                     # as SimPy's does; the events of desflow's own would go on for ever
                     raise EmptySchedule
-                if self._when_idle is not None:
-                    idle, self._when_idle = self._when_idle, None
-                    idle()
+                idle, self._when_idle = self._when_idle, None
+                if idle is not None and idle():
+                    self._when_idle = idle  # it asks to be called again
+            elif self._when_idle is not None and self._queue and not self._moved:
+                self._moved = is_move(self._queue[0][-1])
             if self._factor or self._go_live_sim_time is not None or self.strict:
                 self._step_event()
             else:
@@ -2124,9 +2599,33 @@ class DynamicRealtimeEnvironment(
                 Environment.step(self)
             return
         if math.isinf(self.peek()):
-            raise EmptySchedule
+            while self._change_is_due():
+                self._step_event()
+            if math.isinf(self.peek()):
+                raise EmptySchedule
         while is_internal(self._step_event()):
             pass
+
+    @property
+    def steps_are_unseen(self) -> bool:
+        """bool: Whether nothing of the model's own sees each step: no observer and no
+        subclass that overrides `step` or `schedule`."""
+        own = type(self)
+        return (
+            self._before_step is None
+            and self.visits is None
+            and self.__dict__.get("step") is self._plain_step
+            and own.step is DynamicRealtimeEnvironment.step
+            and own.schedule is DynamicRealtimeEnvironment.schedule
+        )
+
+    def _change_is_due(self) -> bool:
+        """Whether a registry change has not reached its resource yet. It is brought by
+        an event of desflow's own, and a new capacity can let waiting work go on, so a
+        run with no model event left is not at its end before that.
+
+        It is called only when no model event is left, and the queue is short then."""
+        return any(is_change(entry[-1]) for entry in self._queue)
 
     def run(self, until: Any = None) -> Any:
         """Runs to `until`, a time or an event, as SimPy's `run()` does.
@@ -2143,6 +2642,7 @@ class DynamicRealtimeEnvironment(
             Any: The value of the `until` event, or None for a time.
         """
         previous, self._in_run = self._in_run, True
+        self.is_stepping = not self._trace_on
         previous_open, previous_event = self._until_none, self._until_event
         if not self._end_is_set:
             # A run to an event ends with SimPy's RuntimeError when no model event is
@@ -2154,12 +2654,15 @@ class DynamicRealtimeEnvironment(
             )
             self._until_none = previous_open or until is None or to_an_event
         self._until_event = until if isinstance(until, Event) else previous_event
+        self.settle_step()
         try:
             return super().run(until)
         finally:
             self._in_run = previous
+            self.is_stepping = previous and not self._trace_on
             self._until_none = previous_open
             self._until_event = previous_event
+            self.settle_step()
 
     def _ending(self) -> bool:
         """Whether the event the run is going to is triggered and waits to be processed,
@@ -2257,6 +2760,8 @@ class DynamicRealtimeEnvironment(
             on: True to trace, False to stop.
         """
         self._trace_on = bool(on)
+        self.is_stepping = self._in_run and not on
+        self.settle_step()
 
     def _trace_head(self) -> None:
         """Publishes the `trace` record of the event `step` is about to process, unless
@@ -2289,14 +2794,14 @@ class DynamicRealtimeEnvironment(
         ingress and egress are cleanly stopped. Should be called in a `finally` block.
         """
         logger.info("Environment teardown initiated.")
-        if self._decisions is not None:
-            self._decisions.finish()
-        if self._observer is not None:
-            self._observer.on_close()
-        # The last publication of the built-in statistics, at the end of the run. When
-        # it raises, the flush and the thread stops still run, and the error still
-        # reaches the caller
+        # When a last step of the run raises, the flush and the thread stops still run,
+        # and the error still reaches the caller
         try:
+            if self._decisions is not None:
+                self._decisions.finish()
+            if self._observer is not None:
+                self._observer.on_close()
+            # The last publication of the built-in statistics, at the end of the run
             if self.stats.enabled:
                 self.stats.publish()
         finally:

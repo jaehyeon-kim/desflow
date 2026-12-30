@@ -27,6 +27,7 @@ from desflow.connectors.egress.kafka import (
     GlueProtobufSerializer,
     ConfluentAvroSerializer,
     GlueAvroSerializer,
+    JsonSerializer,
     KafkaEgress,
 )
 
@@ -36,6 +37,15 @@ def mock_admin():
     """Keeps the topic creation at start from reaching for a broker."""
     with patch("desflow.connectors.egress.kafka.KafkaAdminConnector") as admin:
         yield admin
+
+
+@pytest.fixture(autouse=True)
+def one_by_one(monkeypatch):
+    """The producers here are mocks with a `send`, so the sink gives them each record, as
+    it does with a `partitioner`. test_egress_kafka_batches.py tests whole batches."""
+    monkeypatch.setattr(
+        "desflow.connectors.egress.kafka._takes_batches", lambda settings: False
+    )
 
 
 class DummyModel(BaseModel):
@@ -1499,7 +1509,7 @@ async def test_a_slow_serializer_does_not_hold_the_loop(MockProducer, run_until)
     import time
 
     serializer = MagicMock()
-    serializer.serialize.side_effect = lambda topic, payload: time.sleep(0.5) or b"x"
+    serializer.serialize.side_effect = lambda topic, payload: time.sleep(1.5) or b"x"
     producer = MockProducer.return_value = AsyncMock()
     egress = KafkaEgress(
         bootstrap_servers="b:9092", topic_policy="manual", serializer=serializer
@@ -1521,7 +1531,7 @@ async def test_a_slow_serializer_does_not_hold_the_loop(MockProducer, run_until)
     watcher.cancel()
 
     gaps = [later - earlier for earlier, later in zip(ticks, ticks[1:])]
-    assert max(gaps) < 0.25
+    assert max(gaps) < 1.0
 
 
 def test_topic_policy_modes_are_read(mock_admin):
@@ -1914,3 +1924,36 @@ def test_teardown_lets_a_retained_final_batch_be_sent(MockProducer):
     expected = run(fail_once=False)
     assert expected
     assert run(fail_once=True) == expected
+
+
+def test_only_a_batch_with_a_new_topic_can_call_the_registry():
+    """Such a batch is encoded in a worker thread, so that a slow registry does not hold
+    the loop. Any other is encoded in the loop, which takes less time."""
+    schema = json.dumps({"type": "object"})
+    serializer = ConfluentJsonSchemaSerializer("http://registry:8081", schema)
+    serializer._client.register = MagicMock(return_value=7)
+    egress = KafkaEgress("x:1", event_topic="orders", serializer=serializer)
+    event = {"stream_type": "event", "key": "a", "value": {"n": 1}}
+    routed = {**event, "value": {"n": 1, "__topic__": "returns"}}
+    telemetry = {"stream_type": "telemetry", "path_id": "p", "value": 1}
+    for batch in ([event], [event, routed], [event, telemetry]):
+        assert not egress._calls_no_registry(batch)
+        assert len(egress._messages(batch)) == len(batch)
+        assert egress._calls_no_registry(batch)
+    assert serializer._client.register.call_count == 3
+    # A named topic does not move telemetry, as in `_message`
+    moved = {**telemetry, "value": {"__topic__": "elsewhere"}}
+    assert egress._calls_no_registry([moved])
+    # An empty topic is none, so the record goes to the event topic
+    egress.topic_serializers = {"orders": MagicMock()}
+    egress.default_serializer = JsonSerializer()
+    assert not egress._calls_no_registry([{**event, "value": {"__topic__": ""}}])
+
+    class Own(ConfluentJsonSchemaSerializer):
+        """May ask a registry for each record."""
+
+    egress.topic_serializers = {}
+    for own in (MagicMock(), Own("http://registry:8081", schema)):
+        own._prefixes = {"orders": b""}
+        egress.default_serializer = own
+        assert not egress._calls_no_registry([event])

@@ -44,6 +44,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
     service = env.registry.get_config("Shop.service.pack")
     service.stream = "service.pack"
 
+    # --8<-- [start:key]
     def order(key, task_id):
         path_id = "Shop.service.pack"
         env.stats.flow_started("orders")
@@ -82,6 +83,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             )
             env.stats.task_finished("order", task_id)
         env.stats.flow_finished("orders")
+
+    # --8<-- [end:key]
 
     def source():
         for number in itertools.count(1):

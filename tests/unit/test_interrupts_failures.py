@@ -278,7 +278,7 @@ run: {until: 10}
         app.task(
             name="park",
             wait={"suspend": True},
-        )(lambda task_id, **_kw: {"e": "woke"})
+        )(lambda task_id, wait: {"e": "woke", "x": wait["suspend"]["value"]})
         app.task(
             name="wake",
             resume={
@@ -292,9 +292,7 @@ run: {until: 10}
             lambda task_id, **_kw: {"e": "wake_on"}
         )
         got = marks(run_builder(app, 10))
-        assert [(t, k, e) for t, k, e, _ in got] == [
-            (t, k, e) for t, k, e, _ in expected
-        ]
+        assert got == expected
 
 
 # ------------------------------------------------------------- what a run does
@@ -377,7 +375,7 @@ run: {until: UNTIL}
     assert [(m[0], m[2]) for m in marks] == [(2.0, "left"), (5.0, "wake")]
     app = SimulationContext.from_yaml(_write(tmp_path, yaml.replace("UNTIL", "20")))
     run_builder(app, 20)
-    assert app._run.suspended.get("park", []) == []
+    assert not app._run.suspended.get("park")
 
 
 def _write(tmp_path: Path, text: str) -> Path:
@@ -399,7 +397,7 @@ run: {until: 10}
 """
     app = SimulationContext.from_yaml(_write(tmp_path, yaml))
     records = run_builder(app, 10)
-    assert app._run.suspended.get("park", []) == []
+    assert not app._run.suspended.get("park")
     statuses = [
         r["value"].get("status") for r in records if r["stream_type"] == "event"
     ]
@@ -1212,3 +1210,40 @@ def test_an_opened_get_whose_filter_fails_at_once_fails_the_task_not_the_run(tmp
     assert [t for t, v in events if v.get("status") == "failed"] == ["opener"]
     assert ("opener", {"e": "opened"}) not in events
     assert ("handler", {"e": "handled"}) in events
+
+
+def test_a_task_that_preempts_after_its_handler_is_named_as_the_one_that_did():
+    app = SimulationContext(sim_id="S", factor=0)
+    app.add_resource("r", 1, preempt=True, queue="priority")
+
+    @app.task(resource_id="r", service_time=20, priority=5)
+    def low(task_id):
+        return {"x": 1}
+
+    @app.task(seize="r", service_time=10, priority=1, on_interrupt_run="fix")
+    def boss(task_id):
+        return {"x": 2}
+
+    @app.task(resource_id="r", service_time=2, priority=0)
+    def top(task_id):
+        return {"x": 4}
+
+    @app.task(service_time=3)
+    def fix(task_id):
+        return {"x": 3}
+
+    @app.add_process
+    def start(context):
+        context.spawn(boss(1))
+        yield context.env.timeout(1)
+        context.spawn(top(1))  # boss loses the unit, runs `fix` and asks again
+        yield context.env.timeout(0.5)
+        context.spawn(low(1))
+
+    records = run_builder(app, 60, raises=True).records
+    found = {
+        r["key"]: r["value"]["preempted_by"]
+        for r in records
+        if r["stream_type"] == "event" and r["value"].get("status") == "preempted"
+    }
+    assert found == {"boss-1": "top-1", "low-1": "boss-1"}

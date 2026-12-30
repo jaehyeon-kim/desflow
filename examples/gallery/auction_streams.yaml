@@ -40,11 +40,13 @@ tasks:
       reserve: {gen: integer, bounds: [100, 1000]}
       expires: {gen: now, offset: 1 hour}
 
+  # --8<-- [start:key]
   bid:
     payload:
       auction: {gen: lookup, task: auction, path: auction_id}
       bidder: {gen: lookup, task: person, path: person_id}
       price: {gen: integer, bounds: [100, 2000]}
       bid_time: {gen: now}
+  # --8<-- [end:key]
 
 run: {until: 10 min}

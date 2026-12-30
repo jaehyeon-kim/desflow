@@ -45,13 +45,19 @@ def test_every_python_block_is_a_labelled_copy():
         text = page.read_text(encoding="utf-8")
         for match in _PYTHON_FENCE.finditer(text):
             label = match.group(1)
-            if 'title="examples/' not in label and 'title="docs/snippets/' not in label:
+            if not re.search(r'title="(examples|benchmarks|docs/snippets)/', label):
                 line = text.count("\n", 0, match.start()) + 1
                 unlabelled.append(f"{page.relative_to(ROOT)}:{line}")
     assert unlabelled == [], (
-        "Put this code in a file under examples/ or docs/snippets/ that a test runs, "
-        "and show it as a labelled copy: " + ", ".join(unlabelled)
+        "Put this code in a file under examples/, benchmarks/ or docs/snippets/ that a "
+        "test runs, and show it as a labelled copy: " + ", ".join(unlabelled)
     )
+
+
+def _run_as_a_form(name, tests):
+    """Whether a call of `_run_forms` runs the script."""
+    calls = re.findall(r"= _run_forms\((.*?)\n    \)", tests, re.S)
+    return any(f'"{name}"' in call for call in calls)
 
 
 def test_every_guide_script_has_a_test():
@@ -67,6 +73,9 @@ def test_every_guide_script_has_a_test():
         and not re.search(rf"^\s*from {script.stem} import ", tests, re.M)
         and not re.search(rf'run_path\(\s*str\(\w+ / "{script.name}"\)', tests)
         and not re.search(rf'"pytest",\s*"{script.name}"', tests)
+        and f'[sys.executable, GUIDES / "{script.name}"]' not in tests
+        and f'_python("{script.name}"' not in tests
+        and not _run_as_a_form(script.name, tests)
     ]
     assert untested == [], (
         "Add a test to tests/docs/test_docs_guides.py that runs and checks: "
@@ -89,6 +98,10 @@ def test_snippet_folders_are_all_run():
         "orchestrators",
         "integrations",
         "server",
+        "ci",
+        "cli",
+        "learn",
+        "full",
     }
     folders = {
         p.name for p in SNIPPETS.iterdir() if p.is_dir() and p.name != "__pycache__"

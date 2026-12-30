@@ -1,4 +1,4 @@
-"""The catalogs, sink and reader of the Write Iceberg Tables page.
+"""The catalogs, sink and reader of the Iceberg tables page.
 
 The builder and low-level forms of the shop import the catalog and the sink from this file:
 iceberg_tables.py and iceberg_tables_low_level.py. iceberg_tables.yaml reads the same

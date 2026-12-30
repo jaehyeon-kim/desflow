@@ -276,6 +276,7 @@ def test_a_file_sink_with_no_default_writes_routed_records_and_warns_for_the_res
 
 def test_a_blueprint_iceberg_egress_with_only_its_type_is_refused_at_load(tmp_path):
     kind = "Iceberg"
+    from desflow.blueprint import BlueprintError
     from desflow.builder.context import SimulationContext
 
     path = tmp_path / "m.yaml"
@@ -284,5 +285,5 @@ def test_a_blueprint_iceberg_egress_with_only_its_type_is_refused_at_load(tmp_pa
         f"egress: [{{type: {kind}}}]\n"
         "run: {until: 1}\n"
     )
-    with pytest.raises(Exception, match=r"egress|m\.yaml:2"):
+    with pytest.raises(BlueprintError, match=r"m\.yaml:2: Iceberg.*'catalog'"):
         SimulationContext.from_yaml(path)

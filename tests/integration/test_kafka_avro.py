@@ -15,6 +15,7 @@ import asyncio
 import json
 import queue
 import urllib.request
+import uuid
 
 import pytest
 from aiokafka import AIOKafkaConsumer
@@ -24,8 +25,6 @@ from desflow.connectors.egress.kafka import ConfluentAvroSerializer, KafkaEgress
 from desflow.connectors.ingress.kafka import ConfluentAvroDeserializer
 
 pytestmark = [pytest.mark.integration, pytest.mark.services]
-
-TOPIC = "test-avro-events"
 
 # KafkaEgress publishes the whole record minus `stream_type`, so the schema covers
 # the record's own keys rather than just the payload under `value`.
@@ -59,7 +58,7 @@ RECORD = {
 
 
 async def _publish_and_consume_raw(
-    bootstrap_servers: str, registry_url: str, group_id: str
+    bootstrap_servers: str, registry_url: str, topic: str
 ) -> bytes:
     """Publish one Avro record and return the bytes that land on the topic.
 
@@ -70,9 +69,9 @@ async def _publish_and_consume_raw(
     """
     egress = KafkaEgress(
         bootstrap_servers,
-        event_topic=TOPIC,
+        event_topic=topic,
         topic_serializers={
-            TOPIC: ConfluentAvroSerializer(registry_url, SCHEMA),
+            topic: ConfluentAvroSerializer(registry_url, SCHEMA),
         },
     )
 
@@ -80,10 +79,10 @@ async def _publish_and_consume_raw(
     q.put([RECORD])
 
     consumer = AIOKafkaConsumer(
-        TOPIC,
+        topic,
         bootstrap_servers=bootstrap_servers,
         auto_offset_reset="earliest",
-        group_id=group_id,
+        group_id=f"{topic}-group",
     )
     await consumer.start()
     task = asyncio.create_task(egress.run(q))
@@ -100,17 +99,17 @@ async def test_confluent_avro_registers_subject_and_frames_payload(
     kafka_container, schema_registry
 ):
     """The serializer registers `<topic>-value` and produces Confluent-framed bytes."""
+    # A topic of its own, so it reads no message of another test or run
+    topic = f"test-avro-events-{uuid.uuid4().hex[:8]}"
     KafkaAdminConnector(kafka_container).create_topics(
-        [{"name": TOPIC, "partitions": 1}]
+        [{"name": topic, "partitions": 1}]
     )
-    payload = await _publish_and_consume_raw(
-        kafka_container, schema_registry, "avro-framing-group"
-    )
+    payload = await _publish_and_consume_raw(kafka_container, schema_registry, topic)
 
     # The registry holds the subject under the default TopicNameStrategy.
     with urllib.request.urlopen(f"{schema_registry}/subjects", timeout=5) as response:
         subjects = json.loads(response.read())
-    assert f"{TOPIC}-value" in subjects
+    assert f"{topic}-value" in subjects
 
     # Confluent framing: magic byte 0, then the schema id as four big-endian bytes.
     assert payload[0] == 0
@@ -128,13 +127,13 @@ async def test_confluent_avro_registers_subject_and_frames_payload(
 @pytest.mark.asyncio
 async def test_confluent_avro_round_trip(kafka_container, schema_registry):
     """A record published through the serializer decodes back to what was sent."""
+    # A topic of its own, so it reads no message of another test or run
+    topic = f"test-avro-events-{uuid.uuid4().hex[:8]}"
     KafkaAdminConnector(kafka_container).create_topics(
-        [{"name": TOPIC, "partitions": 1}]
+        [{"name": topic, "partitions": 1}]
     )
-    payload = await _publish_and_consume_raw(
-        kafka_container, schema_registry, "avro-round-trip-group"
-    )
-    decoded = ConfluentAvroDeserializer(schema_registry).deserialize(TOPIC, payload)
+    payload = await _publish_and_consume_raw(kafka_container, schema_registry, topic)
+    decoded = ConfluentAvroDeserializer(schema_registry).deserialize(topic, payload)
 
     assert decoded["key"] == RECORD["key"]
     assert decoded["value"] == RECORD["value"]

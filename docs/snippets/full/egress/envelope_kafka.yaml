@@ -1,0 +1,26 @@
+# The value of each event alone, as the messages of a Kafka topic.
+#
+# Needs the kafka extra and a broker: odctl up kafka-lite.
+# Run it with: desflow run envelope_kafka.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  # --8<-- [start:envelope]
+  # The value of each event alone is the message: no telemetry, no queued or started
+  # record, and a null value is sent as a tombstone
+  - type: Kafka
+    config:
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+      event_topic: sim-orders
+    envelope: false
+  # --8<-- [end:envelope]
+
+arrivals:
+  orders: {dist: exponential, rate: 1, spawn: place_order}
+
+tasks:
+  place_order:
+    payload:
+      order_id: {gen: sequence}
+
+run: {until: 5}

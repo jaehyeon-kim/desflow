@@ -1,44 +1,18 @@
 # A Flow of Tasks
 
-Until now an order was one task: it was packed and left. A real order is picked from the shelves, packed and shipped. Sometimes an item is out of stock, and sometimes a parcel fails its check and is packed again. This page asks: **how do orders move through pick, pack and ship?**
+Until now an order was packed and that was all. A real order is picked from the shelves, packed and shipped. Sometimes the box is missing, and sometimes a parcel fails its check and is packed again. This page joins the tasks into a flow, and measures how much extra work the detours make.
 
-- **Decision:** how much work to plan for beyond one pick and one pack per order.
-- **Measures:** two shares: how many orders go to backorder, and how many parcels are packed again.
-- **Runs:** one run of an hour with the seed 42, from an order's arrival to its shipment, with the supplier modelled only as a delay.
-- **Assumptions:** orders arrive at random, each picking time is equally likely to be anywhere from 1 to 3 seconds, and packing always takes 1.5 seconds.
-
-## What You Will Learn
-
-This page shows how to:
-
-- chain tasks so an order is picked, packed and shipped;
-- route a share of the orders to backorder or back to packing;
-- carry an attribute, such as `express`, through the flow.
-
-## What You Add
-
-This page adds three tasks in a row: `pick_order`, `pack_order` and `ship_order`. It also adds a `backorder` delay for an order picked while the shelf of boxes from [Stock](stock.md) is empty, and an `express` attribute that each order carries. The shop is set up as follows:
-
-- It has two pickers and two packers.
-- A regular order arrives every 2.5 seconds on average (24 a minute, `rate: 0.4`), and an express order every 10 seconds (6 a minute, `rate: 0.1`).
-- A delivery of 53 boxes comes every 100 seconds, a little more than the orders take.
-- Picking time is `uniform` from 1 to 3 seconds only to keep the example short. [Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) explains why a real study fits a distribution to measured times instead, as [Choosing Inputs](../inputs/choosing-inputs.md) does.
-
-Look at the flow first:
+This is the flow:
 
 ![Arrivals spawn pick_order. When level.stock is 0 it leads to backorder, a timed step of 1 minute that sets backordered and leads back to pick_order. Otherwise it leads to pack_order, which takes a box from stock. pack_order leads to ship_order with weight 95, and back to itself with weight 5. ship_order ends the flow](../../assets/diagrams/shop-flow.png)
 
+The shop has two pickers and two packers, and 30 orders a minute. Each order needs a box from the shelf, which the model calls `stock`. A delivery brings 53 boxes every 100 seconds. [Stock](stock.md) shows how to write the shelf and the delivery. Here you need only two things: `get` takes a box, and waits when there is none, and `level.stock` is the number of boxes left.
+
 ---
 
-## Chain the Tasks
+## Send an Order to the Next Task
 
-Choosing where an entity goes next is called **routing**. In desflow a task names what follows it with `next`. [Tasks and Processes](../../user-guide/tasks-and-processes/index.md) describes tasks. `next` takes one of three forms:
-
-- a task name, which always leads there;
-- a list of `when` rules, each a condition and a task: the first rule that holds wins, and `default` catches the rest;
-- `weights`, which [Rework](#rework) shows.
-
-A task with no `next` ends the order's flow. Save the files from [Full Files](#full-files) in one folder and run the commands there.
+`next` names the task that follows. It can be a plain name, or a rule that looks at the state of the shop. Here an order goes to `backorder` when no box is left, and to `pack_order` otherwise:
 
 === "YAML"
 
@@ -63,10 +37,10 @@ A task with no `next` ends the order's flow. Save the files from [Full Files](#f
     @app.task(
         service_id="picking",
         resource_id="pickers",
-        next={
-            "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-            "default": "pack_order",
-        },
+        next=Next(
+            when=[Rule(condition="level.stock == 0", task="backorder")],
+            default="pack_order",
+        ),
     )
     def pick_order(task_id: int, context: SimulationContext):
         return {"event_type": "order_picked"}
@@ -77,10 +51,10 @@ A task with no `next` ends the order's flow. Save the files from [Full Files](#f
     ```python title="docs/snippets/tutorials/flow_of_tasks_low_level.py:chain"
     # The first rule that holds wins; default catches the rest
     "pick_order": Router(
-        {
-            "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-            "default": "pack_order",
-        }
+        Next(
+            when=[Rule(condition="level.stock == 0", task="backorder")],
+            default="pack_order",
+        )
     ),
     ```
 
@@ -97,17 +71,15 @@ A task with no `next` ends the order's flow. Save the files from [Full Files](#f
     yield from task(env, sampler, shop, following, entity, instance, counters)
     ```
 
-    In SimPy terms, `yield from` runs a generator inside the current process, so the next task is the next statement of one process. A process that started the next task with `env.process(...)` would begin it in a later step, and at a tie it would ask for a unit after the processes already started. [SimPy and desflow](../../simpy/index.md#processes-and-waiting-for-a-process) describes processes.
+    `yield from` runs the next task inside the same [process](../../reference/simpy/simpy-compatibility.md#processes).
 
-The rule reads `level.stock`, the level of the container `stock`, at the moment picking finishes. [Stores and Containers](../../user-guide/model-parts/stores-and-containers.md) describes containers. Each name in a condition says where its value comes from: `level.` for a store or container, `attr.` for the entity's attributes, `payload.` for the finished task's payload, and `registry["..."]` for a live parameter. [Task Flow](../../user-guide/model-parts/task-flow.md) lists everything a condition can use.
-
-Every event of every task carries the order's key, `orders-1`, so one order can be followed through its whole flow. `task` names the task, and `instance` numbers its runs. Each task has one counter, shared by its arrivals and by `next`, so a re-pick after a backorder gets a new id. In the full builder file the arrival loops take the id from `context.next_instance("pick_order")`, and the low-level file keeps one `counters` entry per task.
+`level.stock` is the number of boxes on the shelf at the moment the picking ends. The rules are read from the top and the first true one wins. A task without `next` is the end of the flow.
 
 ---
 
-## Out of Stock
+## Delay Without a Resource
 
-An order picked while the shelf is empty waits for the supplier for a minute, then is picked again. The wait uses no picker or packer, so `backorder` has a `service` and no `resource`: a **timed step**. It publishes `started` at once, with no `queued` event, waits the sampled time, and publishes its finished event:
+A missing box takes the supplier a minute. No worker is busy during that time, so the task has a `service` and no `resource`:
 
 === "YAML"
 
@@ -142,13 +114,13 @@ An order picked while the shelf is empty waits for the supplier for a minute, th
     SETS = {"backorder": {"backordered": 1}}
     ```
 
-`next: pick_order` sends the order back to an earlier task. A route back is allowed anywhere in a flow.
+Afterwards the order goes back to `pick_order`. A flow may go back to any earlier task.
 
 ---
 
-## Rework
+## Route at Random
 
-One parcel in 20 fails its check and is packed again. Sending work back to a task it has passed is called **rework**. `weights` chooses the next task at random, in proportion to the weights. A weight of infinity or `true` is refused when the blueprint loads. It draws from the routing task's own random number stream, `route.pack_order`. So a seeded run repeats, and the choice does not change any other draw:
+One parcel in 20 fails its check and is packed again. You do not know which one, only how often, so give `weights` in place of a rule. They count relative to each other, so 19 and 1 would do the same:
 
 === "YAML"
 
@@ -170,8 +142,8 @@ One parcel in 20 fails its check and is packed again. Sending work back to a tas
     @app.task(
         service_id="packing",
         resource_id="packers",
-        get={"container": "stock", "amount": 1},
-        next={"weights": {"ship_order": 95, "pack_order": 5}},
+        get=Transfer(container="stock", amount=1),
+        next=Next(weights={"ship_order": 95, "pack_order": 5}),
     )
     def pack_order(task_id: int, context: SimulationContext):
         return {"event_type": "order_packed"}
@@ -182,16 +154,18 @@ One parcel in 20 fails its check and is packed again. Sending work back to a tas
     ```python title="docs/snippets/tutorials/flow_of_tasks_low_level.py:rework"
     # One parcel in 20 fails its check and is packed again; the generator is set
     # in run below
-    "pack_order": Router({"weights": {"ship_order": 95, "pack_order": 5}}),
+    "pack_order": Router(Next(weights={"ship_order": 95, "pack_order": 5})),
     ```
 
     The low-level router needs a generator to draw from: `ROUTES["pack_order"].rng = sampler.generator("route.pack_order")` in `run`, the stream the builder uses.
 
+Sending work back like this is called **rework**. The choice follows the seed, so the same orders are packed twice on every run with that seed.
+
 ---
 
-## Carry Attributes
+## Attributes of an Order
 
-An order is an **entity** with **attributes**: values it carries from task to task, such as whether it is express. The arrival gives each new entity its starting attributes, and `set` on a task changes them when the task finishes, as `backorder` does with `backordered: 1`:
+An order can carry values of its own from task to task, called **attributes**. Here every order knows whether it is express:
 
 === "YAML"
 
@@ -227,7 +201,13 @@ An order is an **entity** with **attributes**: values it carries from task to ta
 
     `Entity(key, arrival, attributes)` is the order, created by the arrival process; the full file below shows it.
 
-Attributes are not published. A condition reads them as `attr.express`, and a payload includes them only when it names them. `ship_order` names `express` and `backordered`, so its finished event carries both. This is `orders-851`, which was picked while the shelf was empty, backordered, picked again and packed twice. Every tab prints its records to the terminal, so `grep` finds the order's lines:
+`set` changes an attribute on the way, as `backorder` does with `backordered: 1`. Rules can read it as `attr.express`. A payload shows it only when the task names it, as `ship_order` does in the full file with `attributes: [express, backordered]`. That task has no service and no resource, so it takes no time and only writes its record. An attribute that an order never got, such as `backordered` on most orders, is written there as `None`, or as `null` in JSON.
+
+---
+
+## Trace One Order
+
+Each record of an order has the same `key`, so you can pick out its whole way through the shop. Save the files from [Full Files](#full-files) in one folder and follow order 851:
 
 === "YAML"
 
@@ -247,205 +227,36 @@ Attributes are not published. A condition reads them as `attr.express`, and a pa
     python flow_of_tasks_low_level.py 2>&1 | grep orders-851
     ```
 
-<!-- records: one-order-flow -->
-```text
-[EVT] {'sim_ts': 2092.1809997632477, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1057, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'queued'}}
-[EVT] {'sim_ts': 2092.1809997632477, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1057, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'started'}}
-[EVT] {'sim_ts': 2094.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1057, 'value': {'event_type': 'order_picked'}}
-[EVT] {'sim_ts': 2094.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'backorder', 'instance': 0, 'value': {'path_id': 'Shop.service.supplying', 'sim_id': 'Shop', 'service': 'supplying', 'status': 'started'}}
-[EVT] {'sim_ts': 2154.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'backorder', 'instance': 0, 'value': {'event_type': 'order_backordered'}}
-[EVT] {'sim_ts': 2154.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1092, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'queued'}}
-[EVT] {'sim_ts': 2154.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1092, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'started'}}
-[EVT] {'sim_ts': 2156.282710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1092, 'value': {'event_type': 'order_picked'}}
-[EVT] {'sim_ts': 2156.282710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1139, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
-[EVT] {'sim_ts': 2156.282710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1139, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
-[EVT] {'sim_ts': 2157.782710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1139, 'value': {'event_type': 'order_packed'}}
-[EVT] {'sim_ts': 2157.782710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1142, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
-[EVT] {'sim_ts': 2158.3141197359328, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1142, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
-[EVT] {'sim_ts': 2159.8141197359328, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1142, 'value': {'event_type': 'order_packed'}}
-[EVT] {'sim_ts': 2159.8141197359328, 'timestamp': '...', 'key': 'orders-851', 'task': 'ship_order', 'instance': 1088, 'value': {'event_type': 'order_shipped', 'express': 0, 'backordered': 1}}
-```
-
 ![The events of orders-851 in order: pick_order, backorder, pick_order again, pack_order twice, and ship_order with express 0 and backordered 1, all under the key orders-851](../../assets/diagrams/entity-key-timeline.png)
 
----
+It was picked when no box was left, waited a minute, was picked again, and was packed twice. The records behind the picture:
 
-## Networks and Bottlenecks
+??? example "Records of orders-851"
 
-A shop with several tasks is a network: each task's rate comes from the tasks before it. This version of the shop checks every packed order with one checker, and sends one order in ten back to be packed again. A weight in `next.weights` is a number or an expression read when the task finishes, such as `attr.w`, `registry[...]`, `level.<store>` or `t`, with no bare name. The draw is one number from `route.<task>`. A result below 0, or text that is not a number, fails the run with the weight's name, and weights that add up to 0 fail the run. `desflow explain` makes the cumulative shares once, for numbers only, and gives no shares for expression weights:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/queues_network.yaml:network"
-    arrivals:
-      orders: {dist: exponential, rate: 1.6, spawn: pack_order}
-
-    services:
-      packing: {dist: constant, value: 1.5 s}
-      checking: {dist: exponential, rate: 2.5}  # 0.4 s on average
-
-    resources:
-      packers: {current_cap: 4, max_cap: 10}
-      checkers: {current_cap: 1, max_cap: 4}
-
-    tasks:
-      pack_order:
-        service: packing
-        resource: packers
-        payload: {event_type: order_packed}
-        next: check_order
-      check_order:
-        service: checking
-        resource: checkers
-        payload: {event_type: order_checked}
-        # Nine in ten pass; the tenth is packed again
-        next:
-          weights: {ship_order: 9, pack_order: 1}
-      ship_order:
-        payload: {event_type: order_shipped}
+    <!-- records: one-order-flow -->
+    ```text
+    [EVT] {'sim_ts': 2092.1809997632477, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1057, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'queued'}}
+    [EVT] {'sim_ts': 2092.1809997632477, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1057, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'started'}}
+    [EVT] {'sim_ts': 2094.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1057, 'value': {'event_type': 'order_picked'}}
+    [EVT] {'sim_ts': 2094.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'backorder', 'instance': 0, 'value': {'path_id': 'Shop.service.supplying', 'sim_id': 'Shop', 'service': 'supplying', 'status': 'started'}}
+    [EVT] {'sim_ts': 2154.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'backorder', 'instance': 0, 'value': {'event_type': 'order_backordered'}}
+    [EVT] {'sim_ts': 2154.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1092, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'queued'}}
+    [EVT] {'sim_ts': 2154.2512057061713, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1092, 'value': {'path_id': 'Shop.service.picking', 'sim_id': 'Shop', 'service': 'picking', 'status': 'started'}}
+    [EVT] {'sim_ts': 2156.282710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pick_order', 'instance': 1092, 'value': {'event_type': 'order_picked'}}
+    [EVT] {'sim_ts': 2156.282710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1139, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
+    [EVT] {'sim_ts': 2156.282710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1139, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
+    [EVT] {'sim_ts': 2157.782710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1139, 'value': {'event_type': 'order_packed'}}
+    [EVT] {'sim_ts': 2157.782710424913, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1142, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'queued'}}
+    [EVT] {'sim_ts': 2158.3141197359328, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1142, 'value': {'path_id': 'Shop.service.packing', 'sim_id': 'Shop', 'service': 'packing', 'status': 'started'}}
+    [EVT] {'sim_ts': 2159.8141197359328, 'timestamp': '...', 'key': 'orders-851', 'task': 'pack_order', 'instance': 1142, 'value': {'event_type': 'order_packed'}}
+    [EVT] {'sim_ts': 2159.8141197359328, 'timestamp': '...', 'key': 'orders-851', 'task': 'ship_order', 'instance': 1088, 'value': {'event_type': 'order_shipped', 'express': 0, 'backordered': 1}}
     ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/queues_and_capacity.py:network"
-    app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-    app.add_arrival("orders", dist="exponential", rate=1.6, spawn="pack_order")
-    app.add_service("packing", dist="constant", value=1.5)
-    app.add_service("checking", dist="exponential", rate=2.5)  # 0.4 s on average
-    app.add_resource("packers", current_cap=4, max_cap=10)
-    app.add_resource("checkers", current_cap=1, max_cap=4)
-
-    @app.task(service_id="packing", resource_id="packers", next="check_order")
-    def pack_order(task_id):
-        return {"event_type": "order_packed"}
-
-    # Nine in ten pass; the tenth is packed again
-    @app.task(
-        service_id="checking",
-        resource_id="checkers",
-        next={"weights": {"ship_order": 9, "pack_order": 1}},
-    )
-    def check_order(task_id):
-        return {"event_type": "order_checked"}
-
-    @app.task()
-    def ship_order(task_id):
-        return {"event_type": "order_shipped"}
-
-    # print(render_terminal(app.analyze())) prints what desflow explain prints
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/queues_and_capacity_low_level.py:network"
-    NETWORK = SimParameter(
-        sim_id="Shop",
-        arrival={"orders": DistributionConfig(dist="exponential", rate=1.6)},
-        service={
-            "packing": DistributionConfig(dist="constant", value=1.5),
-            # One check takes 0.4 s on average
-            "checking": DistributionConfig(dist="exponential", rate=2.5),
-        },
-        resources={
-            "packers": CapacityConfig(current_cap=4, max_cap=10),
-            "checkers": CapacityConfig(current_cap=1, max_cap=4),
-        },
-    )
-    # Each task's service and resource, and the task after it
-    STEPS = {
-        "pack_order": ("packing", "packers", Router("check_order")),
-        # Nine in ten pass; the tenth is packed again
-        "check_order": (
-            "checking",
-            "checkers",
-            Router({"weights": {"ship_order": 9, "pack_order": 1}}),
-        ),
-        "ship_order": (None, None, Router(None)),
-    }
-
-
-    def step(env, sampler, shop, name, entity, counters):
-        """One task of an order, then the task its router chooses."""
-        service, resource, router = STEPS[name]
-        task_id = next(counters[name])
-        if resource is None:
-            env.stats.task_finished(name, task_id)
-        else:
-            env.stats.task_queued(name, task_id)
-            with shop[resource].request() as request:
-                yield request
-                env.stats.task_started(name, task_id)
-                config = env.registry.get_config(f"Shop.service.{service}")
-                yield env.timeout(sampler.sample(config))
-            env.stats.task_finished(name, task_id)
-        following = router.choose(Upstream(task_id, entity, {}, {}), env)
-        if following is None:
-            env.stats.flow_finished("orders")
-        else:
-            yield from step(env, sampler, shop, following, entity, counters)
-    ```
-
-    `Router` is the object that chooses the task after a finished one, from the same `next` rule a blueprint uses: a name, `when` rules or `weights`. `Upstream` is what the finished task hands it: the instance id, the entity key, the entity's attributes and the payload. Here no condition reads them, so the router gets an empty `Upstream` with the entity. `counters` gives each task's instance numbers, counting from 0. `flow_finished` tells the statistics that the order has left the shop.
-
-    `desflow explain` does not support low-level models. It reads which arrival starts which task and which resource each task uses, and a low-level model does not declare those links: its SimPy code makes them as it runs.
-
-Every packed order is checked. Packing receives the new orders, 1.6 a second, and also the tenth of the checked orders that come back. Call the rate into packing x: then x = 1.6 + 0.1 × x, which gives x = 1.6 ÷ 0.9 = 1.778 orders a second. `desflow explain queues_network.yaml` solves this [flow balance](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck) for every task. This is its output without the hints at the end:
-
-<!-- records: queues-network -->
-```text
-Shop
-`-- orders (arrival, rate 1.6/s)
-    `-- spawn -> pack_order (task, rate 1.778/s)
-        +-- uses packers (resource)
-        `-- next (share 1) -> check_order (task, rate 1.778/s)
-            +-- uses checkers (resource)
-            +-- next (share 0.9) -> ship_order (task, rate 1.6/s)
-            |   `-- next (share 1) -> exit
-            `-- next (share 0.1) -> pack_order (again)
-Resources
-+----------------------------------------------------------+
-| resource |     λ |      μ | c |      ρ | Wq | L | status |
-|----------+-------+--------+---+--------+----+---+--------|
-| packers  | 1.778 | 0.6667 | 4 | 0.6667 |  - | - | OK     |
-| checkers | 1.778 |    2.5 | 1 | 0.7111 |  - | - | OK     |
-+----------------------------------------------------------+
-packers by units
-+-------------------------+
-|  c |      ρ | status    |
-|----+--------+-----------|
-|  1 |  2.667 | UNSTABLE  |
-|  2 |  1.333 | UNSTABLE  |
-|  3 | 0.8889 | CONGESTED |
-|  4 | 0.6667 | OK        |
-|  5 | 0.5333 | OK        |
-|  6 | 0.4444 | OK        |
-|  7 |  0.381 | OK        |
-|  8 | 0.3333 | OK        |
-|  9 | 0.2963 | OK        |
-| 10 | 0.2667 | OK        |
-+-------------------------+
-checkers by units
-+---------------------+
-| c |      ρ | status |
-|---+--------+--------|
-| 1 | 0.7111 | OK     |
-| 2 | 0.3556 | OK     |
-| 3 |  0.237 | OK     |
-| 4 | 0.1778 | OK     |
-+---------------------+
-Bottleneck: checkers
-Not estimated:
-  wait at packers: no closed formula for c > 1 with non-exponential times; run --verify to measure it
-  wait at checkers: its input is not one arrival or a Poisson flow, which Kingman's formula needs; run --verify to measure it
-```
-
-The four packers are at utilisation 0.667 and the checker at 0.711, the higher of the two, so the checker is the bottleneck. In the table by units, 3 packers would be at utilisation 0.889, above the checker. So with 3 packers the packers are the bottleneck, and a fourth packer moves the bottleneck to the checker. Relieving a bottleneck makes the next busiest resource the new one. `desflow explain` estimates neither wait here, and says why: four packers with constant packing have no closed formula, and the checker's input is the packers' output, which is neither one arrival nor a [Poisson](../concepts/queueing-basics.md#kendalls-notation) flow. `--verify`, in [Check Against Theory](../../how-to/analysis/check-against-theory.md), measures both.
 
 ---
 
-## What You Get and Why
+## Measure the Rework
 
-How do orders move through pick, pack and ship? Most go straight through, and a few go to backorder or are packed again. The run publishes the finished count of every task at the end, with `stats: basic` in the YAML file, `with_stats("basic", interval=3600)` in the Builder file and `env.setup_stats("Shop", "basic", interval=3600)` in the Low-level file. Each tab prints the four counts:
+At the end of the hour, count how often each task was done. The full file has the line `stats: {level: basic, interval: 1 h}`, which makes the run count:
 
 === "YAML"
 
@@ -486,24 +297,26 @@ How do orders move through pick, pack and ship? Most go straight through, and a 
     ship_order: 1812 finished
     ```
 
-The counts are:
+| Task | Done in the hour | Extra |
+|---|---|---|
+| `pick_order` | 2,011 | 198 were picked again after a backorder |
+| `backorder` | 198 | 9.8% of the picks |
+| `pack_order` | 1,904 | 92 more than were shipped |
+| `ship_order` | 1,812 | |
 
-| Task | Finished in the hour |
-|---|---|
-| `pick_order` | 2,011 |
-| `backorder` | 198 |
-| `pack_order` | 1,904 |
-| `ship_order` | 1,812 |
+**The shop shipped 1,812 orders and did 2,011 picks and 1,904 packs for them.** That is 11% more picks and 5% more packs than orders. If you plan the staff from the number of orders alone, you plan too few.
 
-**9.8% of picks led to backorder** (198 of 2,011), and **4.8% of parcels were packed again** (92 of 1,904 packs did not lead to a shipment). The weights set 5% for packing again, and this one run of the hour, with the seed 42, drew slightly fewer.
+You can work out the extra packing before a run. One parcel in 20 comes back, so an order is packed 1 ÷ 0.95 = 1.05 times on average. [Flow Balance](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck) explains this sum. For a flow with several detours, `desflow explain` does this sum for every task, as [desflow explain](../../cli/explain.md#read-a-network-of-tasks) shows.
 
-**[Flow balance](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck)** is the rule that, in a flow, each task's arrival rate follows from the rates into it and the routing weights. Every pack leads to a shipment with probability 0.95, so each order is packed 1 ÷ 0.95 = 1.05 times on average, and the packers see 5% more work than there are orders. A rework loop therefore raises [utilisation](../concepts/queueing-basics.md#utilisation), so it belongs in the load you work out before running. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) shows why waits grow quickly near full use. [Task Flow](../../user-guide/model-parts/task-flow.md) describes routing in full.
+---
 
 ## Key Takeaways
 
-- A task names the task that follows it, by a condition or by weights.
-- In a flow, each task's rate follows from the rates into it and the routing weights.
-- A rework loop adds work to the resources it returns to, so include it in the load you work out before running.
+- `next` joins tasks into a flow. It takes a name, rules or weights.
+- A task with a `service` and no `resource` is time that passes without a worker.
+- Detours add work. Count them when you decide how many people you need.
+
+[Task Flow, Routing, Rework](../../build-a-model/tasks-and-routes/task-flow-routing-rework.md) lists everything a rule can read. The picking time here is `uniform`, from 1 to 3 seconds, to keep the example short. For your own model, [choose it from data](../inputs/choosing-inputs.md).
 
 ---
 
@@ -601,7 +414,7 @@ The counts are:
 
         import logging
 
-        from desflow import ConsoleEgress, SimulationContext
+        from desflow import ConsoleEgress, Next, Rule, SimulationContext, Transfer
 
         logging.basicConfig(
             level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -631,10 +444,10 @@ The counts are:
         @app.task(
             service_id="picking",
             resource_id="pickers",
-            next={
-                "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-                "default": "pack_order",
-            },
+            next=Next(
+                when=[Rule(condition="level.stock == 0", task="backorder")],
+                default="pack_order",
+            ),
         )
         def pick_order(task_id: int, context: SimulationContext):
             return {"event_type": "order_picked"}
@@ -651,8 +464,8 @@ The counts are:
         @app.task(
             service_id="packing",
             resource_id="packers",
-            get={"container": "stock", "amount": 1},
-            next={"weights": {"ship_order": 95, "pack_order": 5}},
+            get=Transfer(container="stock", amount=1),
+            next=Next(weights={"ship_order": 95, "pack_order": 5}),
         )
         def pack_order(task_id: int, context: SimulationContext):
             return {"event_type": "order_packed"}
@@ -668,7 +481,7 @@ The counts are:
             }
 
 
-        @app.task(put={"container": "stock", "amount": 53})
+        @app.task(put=Transfer(container="stock", amount=53))
         def restock(task_id: int, context: SimulationContext):
             return {"event_type": "stock_delivered"}
 
@@ -718,7 +531,9 @@ The counts are:
             DynamicRealtimeEnvironment,
             DynamicResource,
             Entity,
+            Next,
             Router,
+            Rule,
             Sampler,
             SimParameter,
             Upstream,
@@ -766,15 +581,15 @@ The counts are:
         ROUTES = {
             # The first rule that holds wins; default catches the rest
             "pick_order": Router(
-                {
-                    "when": [{"condition": "level.stock == 0", "task": "backorder"}],
-                    "default": "pack_order",
-                }
+                Next(
+                    when=[Rule(condition="level.stock == 0", task="backorder")],
+                    default="pack_order",
+                )
             ),
             "backorder": Router("pick_order"),
             # One parcel in 20 fails its check and is packed again; the generator is set
             # in run below
-            "pack_order": Router({"weights": {"ship_order": 95, "pack_order": 5}}),
+            "pack_order": Router(Next(weights={"ship_order": 95, "pack_order": 5})),
             "ship_order": Router(None),
         }
         # Applied to the order's attributes when the step finishes

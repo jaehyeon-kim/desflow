@@ -1,4 +1,4 @@
-"""The SimPy constructs of the SimPy and desflow page, each on the packing shop.
+"""The examples of the SimPy Compatibility page, each on the packing shop.
 
 Every function is plain SimPy, with no desflow in it, and returns what the page shows.
 The checks at the end assert what the page states about each one, so a wrong sentence on

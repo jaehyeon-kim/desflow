@@ -2,14 +2,21 @@ import asyncio
 import importlib
 import logging
 import queue
+import threading
+import uuid
 from collections import Counter
 from collections.abc import Mapping
-from typing import Any, Callable, Dict, Optional, Tuple, Union
+from functools import partial
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from desflow.connectors._threads import run_in_daemon_thread
+from desflow.connectors.egress._ahead import WriteAhead
+from desflow.connectors.egress._flat_rows import FlatRows, flat_groups
+from desflow.connectors.egress.storage import is_temporary_store_error
 from desflow.connectors.egress.base import (
     BaseEgress,
     drop_reserved_keys,
+    fitting,
     group_rows,
     keep_keyed,
     load_arrow,
@@ -17,13 +24,22 @@ from desflow.connectors.egress.base import (
     warn_skipped,
     write_error,
     parse_iso_columns,
+    parse_iso_time,
     rows_table,
 )
 
 logger = logging.getLogger(__name__)
 
 
+_Groups = Dict[str, Union[FlatRows, List[dict]]]
+
 TABLE_POLICIES = ("create", "drop_and_create", "manual")
+
+# A lock for each catalog address. A SQL catalog creates its own tables when it is built,
+# and two sinks that build a new one at once would both create them
+_CATALOG_LOCKS: Dict[str, threading.Lock] = {}
+# How many seconds a sink waits for another one that builds the same catalog
+_CATALOG_WAIT = 30.0
 
 # PyIceberg's catalog types whose module, under `pyiceberg.catalog`, has another
 # name; every other type's module is named after the type
@@ -137,7 +153,7 @@ def _truncates(value: Any, kind: Any, pa: Any) -> bool:
     return False
 
 
-def _inferred_fields(records: list, known: Any, pa: Any) -> list:
+def _inferred_fields(records: Union[FlatRows, List[dict]], known: Any, pa: Any) -> list:
     """
     Returns the columns of `records`, as inferred, that a table can be created with.
 
@@ -145,16 +161,20 @@ def _inferred_fields(records: list, known: Any, pa: Any) -> list:
     type. A column that `known` has is left out.
 
     Args:
-        records (list): The rows of one table.
+        records (Union[FlatRows, List[dict]]): The rows of one table.
         known (Any): The names of the columns the table already has, or an empty list.
         pa (Any): Injected reference to the `pyarrow` module.
 
     Returns:
         list: The `pyarrow.Field` of each column to add.
     """
+    if isinstance(records, FlatRows):
+        table = records.table(pa)
+    else:
+        table = rows_table(records, pa)
     return [
         field
-        for field in rows_table(records, pa).schema
+        for field in table.schema
         if field.name not in known and not pa.types.is_null(field.type)
     ]
 
@@ -177,6 +197,8 @@ def _rows_to_table(records: list, schema: Any, pa: Any) -> Any:
             truncated.
     """
     for field in schema:
+        if not _can_truncate(field.type, pa):
+            continue
         for number, record in enumerate(records, start=1):
             if _truncates(record.get(field.name), field.type, pa):
                 raise ValueError(
@@ -189,6 +211,70 @@ def _rows_to_table(records: list, schema: Any, pa: Any) -> Any:
                     f"drop_and_create, then set it back to create"
                 )
     return pa.Table.from_pylist(records, schema=schema)
+
+
+def _can_truncate(kind: Any, pa: Any) -> bool:
+    """Tells whether `_truncates` can be True for a value of the Arrow type `kind`."""
+    types = pa.types
+    return (
+        types.is_integer(kind)
+        or types.is_struct(kind)
+        or types.is_list(kind)
+        or types.is_large_list(kind)
+    )
+
+
+def _flat_to_table(flat: FlatRows, schema: Any, inferred: bool, pa: Any) -> Any:
+    """
+    Builds the Arrow table of `_rows_to_table` a column at a time.
+
+    Args:
+        flat (FlatRows): The rows of one table.
+        schema (Any): The table's PyArrow schema.
+        inferred (bool): Whether the types of the columns were inferred for this batch,
+            so that a column which has its type already is not converted again.
+        pa (Any): Injected reference to the `pyarrow` module.
+
+    Returns:
+        Any: The `pyarrow.Table`, or None when a value does not fit its column, for
+            `_rows_to_table` to raise the error that names it.
+    """
+    try:
+        return _columns_to_table(flat, schema, inferred, pa)
+    except (pa.ArrowException, ValueError, TypeError, OverflowError):
+        return None
+
+
+def _columns_to_table(flat: FlatRows, schema: Any, inferred: bool, pa: Any) -> Any:
+    """Does the work of `_flat_to_table`, and raises for a value that does not fit."""
+    columns = flat.columns()
+    built = flat.table(pa) if inferred else None
+    times = _time_columns(schema, pa)
+    arrays = []
+    for field in schema:
+        values, kind = columns.get(field.name), field.type
+        if values is None:
+            arrays.append(pa.nulls(len(flat), type=kind))
+            continue
+        if built is not None:
+            array = built.column(field.name)
+            if array.type == kind:
+                arrays.append(array)
+                continue
+            if pa.types.is_string(array.type) and pa.types.is_large_string(kind):
+                arrays.append(array.cast(kind))
+                continue
+        if field.name in times:
+            values = [parse_iso_time(value, times[field.name]) for value in values]
+        elif _can_truncate(kind, pa):
+            # A whole number, a text and a null lose nothing
+            types = set(map(type, values))
+            if any(issubclass(each, (float, dict, list)) for each in types) and any(
+                _truncates(value, kind, pa) for value in values
+            ):
+                return None
+        arrays.append(pa.array(values, type=kind))
+    return pa.Table.from_arrays(arrays, schema=schema)
 
 
 def _is_bad_response(error: Exception) -> bool:
@@ -218,14 +304,58 @@ def _is_bad_response(error: Exception) -> bool:
     )
 
 
+def _is_temporary(error: Exception) -> bool:
+    """Whether a wait can fix a write: the catalog or the store was away or busy, or
+    another writer changed the table at the same time.
+
+    Args:
+        error: The error of the write.
+    """
+    import requests  # type: ignore[import-untyped]
+    from pyiceberg import exceptions
+
+    return (
+        isinstance(
+            error,
+            (
+                requests.ConnectionError,
+                requests.Timeout,
+                exceptions.ServiceUnavailableError,
+                exceptions.ServerError,
+                exceptions.TooManyRequestsError,
+                exceptions.CommitFailedException,
+                exceptions.CommitStateUnknownException,
+            ),
+        )
+        # SQLAlchemy's, from a catalog in a database
+        or any(kind.__name__ == "OperationalError" for kind in type(error).__mro__)
+        or is_temporary_store_error(error)
+    )
+
+
+# The snapshot property that names the batch of an append
+_MARK = "desflow.batch"
+
+
+def _is_committed(table: Any, mark: str) -> bool:
+    """Whether a snapshot of the table holds the batch that `mark` names, the newest
+    first."""
+    for snapshot in reversed(table.snapshots()):
+        summary = snapshot.summary
+        if summary is not None and summary.additional_properties.get(_MARK) == mark:
+            return True
+    return False
+
+
 class IcebergStorageEgress(BaseEgress):
     """
-    Apache Iceberg table writer for lakehouse ingestion patterns.
+    Writes the events of a run to Apache Iceberg tables.
 
     `ParquetStorageEgress` writes files and leaves registration to the caller. This
     connector appends straight into an Iceberg table instead, so one run can feed a
     stream sink and a queryable table in the same pass. Each flush of a provider's
-    buffer becomes exactly one Iceberg commit, which is why the buffer size matters:
+    buffer becomes one Iceberg commit, and flushes that wait for an earlier commit are
+    joined into one of up to 100,000 records. That is why the buffer size matters:
     every commit writes a manifest, a manifest list and a new `metadata.json`, and
     query planning degrades as the snapshot count grows. Give this provider a large
     `batch_size` on `add_egress` so the run produces a handful of snapshots rather
@@ -489,8 +619,9 @@ class IcebergStorageEgress(BaseEgress):
                 catalog `type`. No wait fixes it, so the task ends at once.
 
         Note:
-            The loop exits gracefully upon receiving an `asyncio.CancelledError`, so
-            the final commit has completed before shutdown returns.
+            The loop ends with an `asyncio.CancelledError`. Teardown waits for the
+            commit under way before it cancels the loop, unless the commit takes
+            longer than the stall limit.
         """
         try:
             import pyarrow as pa
@@ -500,7 +631,18 @@ class IcebergStorageEgress(BaseEgress):
             )
 
         self._start_run()
-        batches_processed = 0
+        ahead = WriteAhead(
+            self,
+            egress_queue,
+            self._prepare_batch,
+            lambda prepared: self._write_prepared(prepared, pa),
+            "Iceberg Writer",
+            "Committed",
+            logger,
+            in_thread=run_in_daemon_thread,
+            joins=self._joins,
+            join=self._join,
+        )
 
         try:
             # A setting that PyIceberg refuses, such as an unknown catalog type, is
@@ -509,35 +651,12 @@ class IcebergStorageEgress(BaseEgress):
             # REST client sets no time limit, and a catalog that never answers must not
             # keep the process from ending.
             await run_in_daemon_thread(self._check_catalog)
-            while True:
-                try:
-                    batch = egress_queue.get_nowait()
-                    written = 0
-                    with self._writing():
-                        try:
-                            written = await run_in_daemon_thread(
-                                self._write_batch, batch, pa
-                            )
-                        except Exception as exc:
-                            # A batch that fails is logged, and the sink goes on
-                            logger.error(f"Iceberg Writer: batch not written: {exc}")
-                    if not written:
-                        continue
-                    # Only what was written counts; log a heartbeat every 10
-                    batches_processed += written
-                    if batches_processed % 10 == 0:
-                        q_size = egress_queue.qsize()
-                        logger.info(
-                            f"Iceberg Writer: Committed {batches_processed} batches. "
-                            f"(~{q_size} batches waiting in queue)"
-                        )
-                except queue.Empty:
-                    await asyncio.sleep(0.1)
+            await ahead.run()
         except asyncio.CancelledError:
             # This triggers during env.teardown()
             logger.info(
                 f"IcebergStorageEgress shut down requested. "
-                f"Successfully committed {batches_processed} total snapshots."
+                f"Successfully committed {ahead.written} total snapshots."
             )
 
     def _check_catalog(self) -> None:
@@ -568,8 +687,8 @@ class IcebergStorageEgress(BaseEgress):
         """
         Groups a batch by target table and writes each group in one commit.
 
-        One write per table per batch is what keeps the commit count equal to the
-        flush count. Splitting a batch into several writes would multiply the
+        One write per table per batch keeps the commit count at or below the flush
+        count. Splitting a batch into several writes would multiply the
         metadata a reader has to walk through. A table in `upsert_keys` is upserted,
         after keeping only the last record per key, because PyIceberg rejects a
         batch with duplicate keys.
@@ -585,22 +704,66 @@ class IcebergStorageEgress(BaseEgress):
         with no namespace, or one with a null or missing upsert key. The other tables
         and records are written.
         """
-        # A table routes by __table__, and writes no other reserved key
-        batch = drop_reserved_keys(batch, self, keep=("__table__",))
-        skipped: Counter = Counter()
-        grouped_batches = group_rows(
-            batch,
-            self.table_router,
-            self.default_table,
-            self.envelope,
-            route_key="__table__",
-            require_route=self.default_table is None and self.table_router is None,
-            skipped=skipped,
-        )
+        return self._write_prepared(self._prepare_batch(batch), pa)
 
+    def _joins(self, prepared: Tuple[_Groups, Counter]) -> bool:
+        """Whether a batch may share a commit with the batches beside it: its tables are
+        loaded, and it brings no new column. The type of a new column comes from the
+        first batch that has it, so that batch is written alone."""
+        groups, _ = prepared
+        for identifier, records in groups.items():
+            if identifier not in self._tables or identifier not in self.schemas:
+                return False
+            if identifier in self._pinned:
+                continue
+            known = set(self.schemas[identifier].names)
+            if isinstance(records, FlatRows):
+                for name, values in records.columns().items():
+                    if name not in known and any(v is not None for v in values):
+                        return False
+            elif any(
+                name not in known and value is not None
+                for row in records
+                for name, value in row.items()
+            ):
+                return False
+        return True
+
+    @staticmethod
+    def _join(batches: List[Tuple[_Groups, Counter]]) -> Tuple[_Groups, Counter]:
+        """Makes one prepared batch of several, with the rows of each table in order."""
+        parts: Dict[str, list] = {}
+        skipped: Counter = Counter()
+        for groups, left_out in batches:
+            skipped.update(left_out)
+            for identifier, records in groups.items():
+                parts.setdefault(identifier, []).append(records)
+        joined: _Groups = {}
+        for identifier, given in parts.items():
+            if all(isinstance(records, FlatRows) for records in given):
+                joined[identifier] = FlatRows.joined(given)
+                continue
+            rows: List[dict] = []
+            for records in given:
+                rows += records.rows() if isinstance(records, FlatRows) else records
+            joined[identifier] = rows
+        return joined, skipped
+
+    def _write_prepared(self, prepared: Tuple[_Groups, Counter], pa: Any) -> int:
+        """
+        Writes each table's rows in one commit.
+
+        Args:
+            prepared (Tuple[_Groups, Counter]): What `_prepare_batch` returned.
+            pa (Any): Injected reference to the `pyarrow` module.
+
+        Returns:
+            int: The commits made, one per table written.
+        """
+        groups, skipped = prepared
         written = 0
         try:
-            for identifier, records in grouped_batches.items():
+            for identifier, records in groups.items():
                 if "." not in identifier:
                     # Only the records of this table are at fault
                     skipped["no_namespace"] += len(records)
@@ -610,28 +773,137 @@ class IcebergStorageEgress(BaseEgress):
                     )
                     continue
                 keys = self.upsert_keys.get(identifier)
-                if keys:
+                if keys and not isinstance(records, FlatRows):
                     records = keep_keyed(records, keys, skipped)
                     if not records:
                         continue
                 try:
-                    self._write_table(identifier, records, keys, pa)
+                    self._write_rows(identifier, records, keys, pa)
                 except Exception as exc:
                     # One batch the table refuses does not stop the sink
+                    rows = records.rows() if isinstance(records, FlatRows) else records
+                    error = write_error(exc, rows, self.schemas.get(identifier))
+                    good: List[dict] = []
+                    if isinstance(exc, (pa.ArrowException, ValueError, TypeError)):
+                        good = fitting(
+                            rows, partial(self._check_rows, identifier, pa=pa)
+                        )
+                    if len(good) == len(rows):
+                        good = []  # the fault is not in the value of a row
+                    if good:
+                        try:
+                            self._write_rows(identifier, good, keys, pa)
+                        except Exception as later:
+                            error = str(later)
+                            good = []
                     logger.error(
-                        f"Iceberg Writer: could not write {len(records)} rows to "
-                        f"{identifier}: {write_error(exc, records, self.schemas.get(identifier))}"
+                        f"Iceberg Writer: could not write {len(rows) - len(good)} rows "
+                        f"to {identifier}: {error}"
                     )
-                    continue
+                    self.lost_records += len(rows) - len(good)
+                    if not good:
+                        continue
                 written += 1
         finally:
             warn_skipped(self, skipped, "__table__")
         return written
 
-    def _write_table(
-        self, identifier: str, records: list, keys: Optional[list], pa: Any
+    def _write_rows(
+        self,
+        identifier: str,
+        records: Union[FlatRows, List[dict]],
+        keys: Optional[list],
+        pa: Any,
     ) -> None:
-        """Writes one table's rows in one commit, adding any new column first."""
+        """Writes one table's rows, and tries again while the catalog is away."""
+        self._write_until_done(
+            self._table_writer(identifier, records, keys, pa),
+            _is_temporary,
+            f"Iceberg Writer: could not write {len(records)} rows to {identifier}",
+        )
+
+    def _check_rows(self, identifier: str, rows: List[dict], pa: Any) -> None:
+        """Raises when a value of the rows does not fit the table, writing nothing."""
+        known = self.schemas.get(identifier)
+        fields = list(known) if known is not None else []
+        if identifier not in self._pinned:
+            fields += _inferred_fields(rows, [field.name for field in fields], pa)
+        schema = pa.schema(fields)
+        _rows_to_table(parse_iso_columns(rows, _time_columns(schema, pa)), schema, pa)
+
+    def _prepare_batch(self, batch: list) -> Tuple[_Groups, Counter]:
+        """
+        Groups a batch into the rows of each table, as columns where it can.
+
+        Args:
+            batch (list): The published records.
+
+        Returns:
+            Tuple[_Groups, Counter]: The rows per table identifier, and the records
+                skipped, by reason. The rows are `FlatRows` unless the batch needs
+                `group_rows`, as every batch of a router does, or the table is upserted.
+        """
+        skipped: Counter = Counter()
+        if self.table_router is None:
+            flat = flat_groups(batch, self, self.default_table, "__table__")
+            if flat is not None:
+                groups: _Groups = {}
+                for identifier, rows in flat.items():
+                    if self.upsert_keys.get(identifier):
+                        groups[identifier] = rows.rows()
+                        continue
+                    rows.keep_columns()
+                    groups[identifier] = rows
+                return groups, skipped
+        # A table routes by __table__, and writes no other reserved key
+        batch = drop_reserved_keys(batch, self, keep=("__table__",))
+        grouped = group_rows(
+            batch,
+            self.table_router,
+            self.default_table,
+            self.envelope,
+            route_key="__table__",
+            require_route=self.default_table is None and self.table_router is None,
+            skipped=skipped,
+        )
+        return dict(grouped), skipped
+
+    def _table_writer(
+        self,
+        identifier: str,
+        records: Union[FlatRows, List[dict]],
+        keys: Optional[list],
+        pa: Any,
+    ) -> Callable[[], None]:
+        """A function that writes one table's rows, and reads the table again before
+        each later try, because another writer may have changed it. A try whose answer
+        did not come may have been committed, so its mark is looked for first."""
+        tried = False
+        mark = uuid.uuid4().hex
+
+        def write() -> None:
+            nonlocal tried
+            table = self._tables.get(identifier)
+            if tried and table is not None:
+                table.refresh()
+                if not keys and _is_committed(table, mark):
+                    return
+            tried = True
+            self._write_table(identifier, records, keys, pa, mark)
+
+        return write
+
+    def _write_table(
+        self,
+        identifier: str,
+        records: Union[FlatRows, List[dict]],
+        keys: Optional[list],
+        pa: Any,
+        mark: str,
+    ) -> None:
+        """Writes one table's rows in one commit, adding any new column first. The
+        snapshot of an append holds `mark`."""
+        properties = {_MARK: mark}
         table = self._resolve_table(identifier, records, pa)
         if identifier not in self._pinned:
             known = self.schemas[identifier].names
@@ -650,6 +922,14 @@ class IcebergStorageEgress(BaseEgress):
                 with table.update_schema() as update:
                     update.union_by_name(pa.schema(new))
                 self.schemas[identifier] = table.schema().as_arrow()
+        if isinstance(records, FlatRows):
+            df = _flat_to_table(
+                records, self.schemas[identifier], identifier not in self._pinned, pa
+            )
+            if df is not None:
+                table.append(df, snapshot_properties=properties)
+                return
+            records = records.rows()
         records = parse_iso_columns(
             records, _time_columns(self.schemas[identifier], pa)
         )
@@ -658,9 +938,12 @@ class IcebergStorageEgress(BaseEgress):
             df = _rows_to_table(list(latest.values()), self.schemas[identifier], pa)
             table.upsert(df, join_cols=keys)
         else:
-            table.append(_rows_to_table(records, self.schemas[identifier], pa))
+            df = _rows_to_table(records, self.schemas[identifier], pa)
+            table.append(df, snapshot_properties=properties)
 
-    def _resolve_table(self, identifier: str, records: list, pa: Any) -> Any:
+    def _resolve_table(
+        self, identifier: str, records: Union[FlatRows, List[dict]], pa: Any
+    ) -> Any:
         """
         Returns the loaded table for an identifier, creating it on first use.
 
@@ -673,7 +956,7 @@ class IcebergStorageEgress(BaseEgress):
 
         Args:
             identifier (str): A `namespace.table` identifier.
-            records (list): The first batch destined for this table.
+            records (Union[FlatRows, List[dict]]): The first batch destined for this table.
             pa (Any): Injected reference to the `pyarrow` module.
 
         Returns:
@@ -720,7 +1003,16 @@ class IcebergStorageEgress(BaseEgress):
             from pyiceberg.catalog import load_catalog
 
             name, properties = self._catalog_arguments()
-            self.catalog = load_catalog(name, **properties)
+            address = str(properties.get("uri") or name)
+            lock = _CATALOG_LOCKS.setdefault(address, threading.Lock())
+            # PyIceberg sets no time limit, so a sink does not wait without end for
+            # one whose catalog never answers
+            held = lock.acquire(timeout=_CATALOG_WAIT)
+            try:
+                self.catalog = load_catalog(name, **properties)
+            finally:
+                if held:
+                    lock.release()
         return self.catalog
 
     def _catalog_arguments(self) -> Tuple[Optional[str], Dict[str, Any]]:

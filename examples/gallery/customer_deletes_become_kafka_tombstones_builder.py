@@ -11,7 +11,7 @@ Run it with: python examples/gallery/customer_deletes_become_kafka_tombstones_bu
 import os
 from datetime import datetime
 
-from desflow import NO_RECORD, KafkaEgress, SimulationContext
+from desflow import NO_RECORD, KafkaEgress, Next, SimulationContext
 from desflow.values import Template, generator
 
 BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092")
@@ -67,19 +67,20 @@ def build() -> SimulationContext:
 
     @app.task(
         name="change",
-        next={
-            "weights": {
+        next=Next(
+            weights={
                 "insert_customer": 40,
                 "update_customer": 45,
                 "delete_customer": 15,
             }
-        },
+        ),
     )
     def change(task_id):
         return NO_RECORD
 
     # history is the number of rows a blueprint keeps (1_000_000 here, as in the YAML);
     # update_customer looks up the insert rows
+    # --8<-- [start:key]
     @app.task(name="insert_customer", key_field="customer_id", history=1_000_000)
     def insert_customer(task_id):
         return insert_payload
@@ -91,6 +92,8 @@ def build() -> SimulationContext:
     @app.task(name="delete_customer", key=generator({"gen": "sequence"}))
     def delete_customer(task_id):
         return delete_payload
+
+    # --8<-- [end:key]
 
     return app
 

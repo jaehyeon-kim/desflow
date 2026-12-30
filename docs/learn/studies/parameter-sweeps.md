@@ -1,29 +1,12 @@
 # Parameter Sweeps
 
-[Comparing Designs](comparing-designs.md) found that a fourth packer cuts the busy hour's mean wait from 2.15 to 0.27 seconds over 20 [replications](../concepts/output-analysis.md#replications) of each, at 1.8 orders a second. That rate is an estimate, and demand moves from day to day. This page asks: **how much does the answer depend on the arrival rate?**
-
-- **Decision:** whether the choice of a fourth packer holds if demand differs from the estimate.
-- **Measures:** the mean wait of each design at each rate.
-- **Runs:** the busy hour after its 2-minute [warm-up](../concepts/output-analysis.md#one-run-starts-empty), at four arrival rates around the estimate, 20 replications of each design with the same seeds, spawned from 42.
-- **Assumptions:** those of Trusting Results: orders at random at a steady rate, and the 40 packing times measured at the bench.
-
-## What You Will Learn
-
-This page shows how to:
-
-- sweep a registry path over several values in an experiment;
-- read each design's result at each value;
-- check whether a decision holds if an input differs from its estimate.
-
-## What You Add
-
-This page adds a `sweep` to the experiment: a registry path and the values it takes. The model and the two designs are those of Comparing Designs.
+[Comparing Designs](comparing-designs.md) showed that a fourth packer takes almost two seconds off the wait at 1.8 orders a second. But 1.8 is an estimate, and no day is exactly average. This page tests whether a fourth packer still helps if there are fewer orders than you think, or more.
 
 ---
 
-## Sweep One Input
+## Try Several Rates
 
-A sweep runs every variant at every value of its paths. Here that is two variants, three and four packers, at four arrival rates from 1.6 to 1.9 orders a second. That makes 8 designs, each run 20 times with the same 20 seeds:
+A `sweep` runs every design at every value you list. Two designs at four rates make eight, and each runs 20 times with the same seeds:
 
 === "YAML"
 
@@ -39,47 +22,61 @@ A sweep runs every variant at every value of its paths. Here that is two variant
 === "Builder"
 
     ```python title="docs/snippets/tutorials/parameter_sweeps.py:sweep"
-    "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
     # Each variant at each rate: 8 designs, all run with the same 20 seeds
-    "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+    sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
     ```
 
 === "Low-level"
 
     ```python title="docs/snippets/tutorials/parameter_sweeps_low_level.py:sweep"
-    "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+    variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
     # Each variant at each rate: 8 designs, all run with the same 20 seeds
-    "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+    sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
     ```
 
-Changing one input while every other input stays the same is called **one-factor sensitivity** analysis. It shows how much the answer depends on that input. A sweep with two paths runs every combination of their values, so its size is the product of the list lengths.
+Save the files from [Full Files](#full-files) in one folder. Run `desflow experiment parameter_sweeps_experiment.yaml`, or one of the scripts with `python`. The mean waits are in `summary.csv`:
 
-Save the files from [Full Files](#full-files) in one folder and run the commands there: `desflow experiment parameter_sweeps_experiment.yaml`, or `python parameter_sweeps.py` and `python parameter_sweeps_low_level.py`. Each design's name is its variant followed by its swept value, such as `three Shop.arrival.orders.rate=1.9`. `results.csv` and `summary.csv` have a column for the swept path. The table gives the mean wait of each design over its 20 replications, with the 95% [half-width](../concepts/output-analysis.md#interval-and-half-width). The row for 1.8 orders a second is the experiment of Comparing Designs, as [Busy Hour Figures](../concepts/output-analysis.md#busy-hour-figures) lists:
-
-| Orders a second | Three packers (s) | Four packers (s) |
+| Orders a second | Three packers | Four packers |
 |---|---|---|
-| 1.6 | 0.90 ± 0.05 | 0.16 ± 0.01 |
-| 1.7 | 1.32 ± 0.07 | 0.21 ± 0.01 |
-| 1.8 | 2.15 ± 0.15 | 0.27 ± 0.01 |
-| 1.9 | 4.52 ± 0.64 | 0.34 ± 0.02 |
+| 1.6 | 0.90 ± 0.05 seconds | 0.16 ± 0.01 seconds |
+| 1.7 | 1.32 ± 0.07 seconds | 0.21 ± 0.01 seconds |
+| 1.8, the estimate | 2.15 ± 0.15 seconds | 0.27 ± 0.01 seconds |
+| 1.9 | 4.52 ± 0.64 seconds | 0.34 ± 0.02 seconds |
 
 ---
 
-## What You Get and Why
-
-The mean wait of each design against the arrival rate, with its 95% interval:
+## Read the Result
 
 ![The busy hour's mean wait over 20 replications at 1.6, 1.7, 1.8 and 1.9 orders a second. With three packers it rises from 0.90 to 1.32, 2.15 and 4.52 seconds, and its interval widens with the rate. With four packers it stays between 0.16 and 0.34 seconds](../../assets/charts/sweep-waits.png)
 
-Each point is the mean of 20 replications after the 2-minute warm-up, with seeds spawned from 42, the same for every rate and design. How much does the answer depend on the arrival rate? With three packers, a great deal. A rate of 1.9 orders a second, about 6% above the estimate, more than doubles the mean wait, to **4.52 seconds**. A rate of 1.6 orders a second cuts it to 0.90 seconds. With four packers the mean wait stays at most **0.34 seconds** at every rate. The decision to add a packer therefore holds at every rate in this range. The three-packer wait, on the other hand, cannot be predicted well without a better estimate of the rate.
+**The fourth packer shortens the wait at every rate**, from 0.7 seconds at 1.6 orders a second to 4 seconds at 1.9.
 
-Three packers that take 1.5 seconds an order on average pack 2 orders a second at most. At 1.9 orders a second they are busy 95% of the time. Close to that limit, a small rise in demand makes the queue much longer, so the wait grows faster than the rate, as [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains. Four packers stay below 72% busy at every rate in the sweep, far from their limit. Every design ran with the same seeds, so the differences between rows come from the rate, not from different random draws. The intervals widen with the rate, because a busier shop varies more from run to run.
+If the shop stays with three, it needs a good estimate of the rate. Only 6% more orders than you expected, 1.9 in place of 1.8, more than doubles the wait. Three packers can pack 2 orders a second at most, so at 1.9 they are busy 95% of the time, and a small rise is enough to make the queue very long. Four packers are far from their limit and hardly notice. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why waits grow so fast there.
+
+Look at the ± as well. It grows with the rate, because a very busy shop has much better and much worse hours.
+
+---
+
+## Choose the Parameters
+
+Changing one input at a time shows you which one your answer depends on. This is called **sensitivity analysis**. Start with the inputs that you know least about, and cover the range that you think is possible. If the decision stays the same over the whole range, stop there. If it changes, that input is the one to measure better.
+
+You can sweep two inputs together, and desflow runs every combination. The number of runs grows quickly: four rates and four numbers of packers are 16 designs.
+
+**One input can change the effect of another**, and changing one at a time does not show that. In the table above, 1.9 orders a second in place of 1.8 add 2.37 seconds with three packers and 0.07 with four. With exactly two values for each input, the report says how much each one changes the answer and how much one depends on the other.
+
+**If you know an input only roughly, give its range.** Each run then draws its own value. With 1.7 to 1.9 orders a second and three packers, the mean wait is between 1.3 and 3.8 seconds in 90% of the runs. [Uncertain Inputs and Effects](../../run-a-study/compare-designs/run-experiments.md#uncertain-inputs-and-effects) shows both.
+
+---
 
 ## Key Takeaways
 
-- A sweep shows how much an answer depends on an input that is only estimated.
-- Near full use a small rise in demand makes the wait grow much faster than the demand.
-- A decision that holds over the whole range of the sweep does not depend on the exact estimate.
+- A sweep shows whether your decision survives a wrong estimate.
+- Close to full use, a small change in demand makes a large change in the wait.
+- Spend your time on measuring the input that changes the decision.
+
+[Run Experiments](../../run-a-study/compare-designs/run-experiments.md) describes every setting of an experiment. desflow can also [search for the best value](../../run-a-study/compare-designs/search-and-calibrate.md#search-for-the-best-setting), in place of trying each one.
 
 ---
 
@@ -169,25 +166,25 @@ Three packers that take 1.5 seconds an order on average pack 2 orders a second a
 
         import logging
 
-        from desflow import run_experiment
+        from desflow import ExperimentSpec, run_experiment
         from trusting_results import shop
 
         # The imported model logs at INFO; an experiment logs only its warnings
         logging.getLogger("desflow").setLevel(logging.WARNING)
 
-        EXPERIMENT = {
-            "experiment": "demand",
-            "question": "How sensitive is the busy hour's mean wait to the arrival rate?",
-            "model": shop,
-            "until": "1 h",
-            "replications": 20,
-            "seed": 42,
-            "measures": ["tasks.pack_order.wait_mean"],
-            "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+        EXPERIMENT = ExperimentSpec(
+            experiment="demand",
+            question="How sensitive is the busy hour's mean wait to the arrival rate?",
+            model=shop,
+            until="1 h",
+            replications=20,
+            seed=42,
+            measures=["tasks.pack_order.wait_mean"],
+            variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
             # Each variant at each rate: 8 designs, all run with the same 20 seeds
-            "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
-            "output": "results/demand",
-        }
+            sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+            output="results/demand",
+        )
 
 
         def experiment(output=None):
@@ -239,7 +236,7 @@ Three packers that take 1.5 seconds an order on average pack 2 orders a second a
                 # Records and statistics start after the first 2 minutes; None keeps everything
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
                 .add_resource("packers", current_cap=3, max_cap=10)
-                .add_arrival("orders", dist="exponential", rate=1.8)
+                .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
                 .add_service("packing", dist="empirical", values=MEASURED)
                 # Every 10 seconds, wait_mean is the mean wait so far: plot it against sim_ts
                 .with_stats("typical", interval=10)
@@ -250,15 +247,10 @@ Three packers that take 1.5 seconds an order on average pack 2 orders a second a
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
 
-            @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
-                task_id = 0
-                while True:
-                    order = yield context.wait_for_arrival("orders")
-                    context.spawn(pack_order(task_id, entity=order))
-                    task_id += 1
-
             return app
+
+
+        app = shop()  # desflow check and desflow explain read this one
 
 
         def busy_hour(warmup) -> dict:
@@ -345,26 +337,26 @@ Three packers that take 1.5 seconds an order on average pack 2 orders a second a
 
         import logging
 
-        from desflow import LowLevelModel, run_experiment
+        from desflow import ExperimentSpec, LowLevelModel, run_experiment
         from trusting_results_low_level import WARMUP, model
 
         # The imported model logs at INFO; an experiment logs only its warnings
         logging.getLogger("desflow").setLevel(logging.WARNING)
 
-        EXPERIMENT = {
-            "experiment": "demand",
-            "question": "How sensitive is the busy hour's mean wait to the arrival rate?",
-            "model": LowLevelModel(model, sim_id="Shop"),
-            "warmup": WARMUP,
-            "until": 3600,
-            "replications": 20,
-            "seed": 42,
-            "measures": ["tasks.pack_order.wait_mean"],
-            "variants": {"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
+        EXPERIMENT = ExperimentSpec(
+            experiment="demand",
+            question="How sensitive is the busy hour's mean wait to the arrival rate?",
+            model=LowLevelModel(model, sim_id="Shop"),
+            warmup=WARMUP,
+            until=3600,
+            replications=20,
+            seed=42,
+            measures=["tasks.pack_order.wait_mean"],
+            variants={"three": {}, "four": {"Shop.resources.packers.current_cap": 4}},
             # Each variant at each rate: 8 designs, all run with the same 20 seeds
-            "sweep": {"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
-            "output": "results/demand",
-        }
+            sweep={"Shop.arrival.orders.rate": [1.6, 1.7, 1.8, 1.9]},
+            output="results/demand",
+        )
 
 
         def experiment(output=None):
@@ -559,5 +551,3 @@ Three packers that take 1.5 seconds an order on average pack 2 orders a second a
             else:
                 report()
         ```
-
-[Experiments](../../user-guide/results/experiments.md) describes every setting of an experiment, its files and its report.

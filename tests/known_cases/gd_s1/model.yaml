@@ -14,7 +14,7 @@ signals:
 
 arrivals:
   a: {initial: 1, spawn: hold}
-  b: {dist: constant, value: 2, spawn: put_it, max_events: 1}
+  b: {dist: constant, value: 2, spawn: put_it, max_events: 3}
 
 tasks:
   hold:

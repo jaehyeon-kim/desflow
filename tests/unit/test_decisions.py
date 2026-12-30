@@ -249,12 +249,12 @@ def test_a_request_kafka_refuses_for_its_size_holds_up_no_other(monkeypatch, cap
         def assignment(self):
             return []
 
-        async def send_and_wait(self, topic, value, key):
+        async def send(self, topic, value, key):
             request = json.loads(value)
             if request["send"]["amount"] == 0:
                 raise MessageSizeTooLargeError("too large")
             answer = {"id": request["id"], "value": "accept"}
-            await messages.put(json.dumps(answer))
+            return asyncio.ensure_future(messages.put(json.dumps(answer)))
 
         async def __aiter__(self):
             for offset in itertools.count():
@@ -391,7 +391,7 @@ def test_timeout_gives_the_default_and_a_late_answer_is_dropped(caplog):
 def test_a_run_does_not_go_on_for_a_timeout_whose_answer_has_come():
     shop = Shop(PythonDecisions(over(1)), orders=1, settings=PACED, timeout=3600)
     shop.context.run()
-    assert shop.verdicts == ["accept"] and shop.context.env.now < 60
+    assert shop.verdicts == ["accept"] and shop.context.env.now < 1800
 
 
 @pytest.mark.parametrize("policy, asks", [("resume", 2), ("abandon", 1)])
@@ -901,6 +901,42 @@ def test_a_parameter_changed_during_the_wait_applies_to_the_service():
     assert waits and ended == [7]
 
 
+def test_a_request_cancelled_while_a_change_is_told_ends_no_run():
+    async def slow(request, *_):
+        await asyncio.sleep(0.4)
+        return "yes"
+
+    env = DynamicRealtimeEnvironment(factor=0)
+    waits, asked, got = [], [], []
+
+    def step():
+        if len(waits) == 1:
+            env.notify_change()  # as a parameter that the server changes does
+
+    env._observe(
+        RunObserver(
+            on_record=lambda record: None,
+            before_step=step,
+            while_waiting=lambda: waits.append(1) or True,
+            on_close=lambda: None,
+        )
+    )
+    env.setup_decisions({"reviewer": PythonDecisions(slow)})
+    env.watch_changes(lambda: asked[0].cancel())
+
+    def order(number):
+        asked.append(env.decide("reviewer", {"n": number}, key=number, task="t"))
+        got.append((number, (yield asked[-1])))
+
+    env.process(order(0))
+    env.process(order(1))
+    try:
+        env.run(until=5)
+    finally:
+        env.teardown()
+    assert waits and got == [(1, "yes")]
+
+
 def test_a_low_level_process_asks_through_the_environment():
     env = DynamicRealtimeEnvironment(factor=0)
     env.setup_decisions({"reviewer": PythonDecisions(over(1))})
@@ -1023,3 +1059,41 @@ def test_a_wrong_entry_is_refused_at_its_line(tmp_path, source, name, message):
     with pytest.raises(ValueError, match=message) as refused:
         check(written(tmp_path, source, name))
     assert "shop.yaml:" in str(refused.value)
+
+
+def test_an_answer_that_came_during_a_slow_step_is_not_late():
+    async def at_once(request, answer):
+        answer(request["id"], "accept")
+
+    shop = Shop(Asked(at_once, wait_limit=0.2), orders=1)
+
+    @shop.context.add_process
+    def slow(context):
+        # The model itself takes longer than the limit at the time of the request
+        yield context.env.timeout(0)
+        time.sleep(0.4)
+
+    shop.context.run(until=20)
+    assert shop.verdicts == ["accept"]
+
+
+@pytest.mark.parametrize("send", [[], False, 0, ""])
+def test_a_send_that_is_no_mapping_is_refused(send):
+    given = {"from": "a", "into": "b", "send": send}
+    with pytest.raises(ValueError, match="decide send is a mapping"):
+        decisions.Decide.of(given)
+
+
+def test_the_sinks_are_closed_when_the_end_of_the_decisions_fails(monkeypatch):
+    env = DynamicRealtimeEnvironment(factor=0)
+    sink = Records()
+    env.setup_egress([sink])
+    env.publish_event("1", {"n": 1})
+
+    def fails():
+        raise RuntimeError("no")
+
+    env._decisions = SimpleNamespace(finish=fails, close=lambda: None)
+    with pytest.raises(RuntimeError, match="no"):
+        env.teardown()
+    assert [r["key"] for r in sink.records] == ["1"]

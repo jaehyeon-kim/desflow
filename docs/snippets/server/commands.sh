@@ -3,11 +3,11 @@
 # except the ones that install desflow, start a server or need Docker.
 
 # --8<-- [start:install-uv]
-uv tool install "desflow[server]>=1.6"
+uv tool install "desflow[server]"
 # --8<-- [end:install-uv]
 
 # --8<-- [start:install-pip]
-pip install "desflow[server]>=1.6"
+pip install "desflow[server]"
 # --8<-- [end:install-pip]
 
 # --8<-- [start:serve]
@@ -92,14 +92,14 @@ curl http://127.0.0.1:8090/api/v1/health
 # --8<-- [end:health]
 
 # --8<-- [start:serve-others]
-export DESFLOW_USER=jo
+export DESFLOW_USER=admin
 export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
 desflow serve --host 0.0.0.0
 # --8<-- [end:serve-others]
 
-# --8<-- [start:serve-open]
-DESFLOW_AUTH=none desflow serve
-# --8<-- [end:serve-open]
+# --8<-- [start:serve-docs]
+DESFLOW_ALLOWED_ORIGINS=https://docs.example.com desflow serve
+# --8<-- [end:serve-docs]
 
 # --8<-- [start:secret]
 curl -u user:password -X PUT --json @secret.json \
@@ -112,7 +112,7 @@ curl -u user:password -X DELETE \
 # --8<-- [end:secret-delete]
 
 # --8<-- [start:secret-key]
-(umask 077; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
+(umask 077; set -C; desflow serve --new-secret-key > ~/desflow-secret-key.txt)
 export DESFLOW_SECRET_KEYS="$(cat ~/desflow-secret-key.txt)"
 # --8<-- [end:secret-key]
 
@@ -127,6 +127,11 @@ curl -u user:password -X PUT -F "files=@slow_orders.yaml;filename=main.yaml" \
   http://127.0.0.1:8090/api/v1/sims/slow-orders
 # --8<-- [end:upload-slow-orders]
 
+# --8<-- [start:upload-slow-orders-builder]
+curl -u user:password -X PUT -F "files=@main.py" -F "files=@slow_orders.yaml" \
+  http://127.0.0.1:8090/api/v1/sims/slow-orders
+# --8<-- [end:upload-slow-orders-builder]
+
 # --8<-- [start:mcp-connect]
 claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
   --header "Authorization: Basic $(printf 'user:password' | base64)"
@@ -135,6 +140,20 @@ claude mcp add --transport http desflow-server http://127.0.0.1:8090/mcp \
 # --8<-- [start:score-agent]
 python score_agent.py 4
 # --8<-- [end:score-agent]
+
+# --8<-- [start:openenv-start]
+git clone https://github.com/jaehyeon-kim/desflow
+cd desflow/examples/openenv
+uv run uvicorn app:app --port 8000
+# --8<-- [end:openenv-start]
+
+# --8<-- [start:openenv-play]
+uv run python play.py 3
+# --8<-- [end:openenv-play]
+
+# --8<-- [start:openenv-train]
+uv run python train.py
+# --8<-- [end:openenv-train]
 
 # --8<-- [start:evaluate]
 curl -u user:password --json '{"simulation": "slow-orders", "seed": 1}' \
@@ -151,13 +170,32 @@ claude mcp add --transport http shop-test \
 curl -u user:password http://127.0.0.1:8090/api/v1/evaluations/$EVALUATION_ID
 # --8<-- [end:evaluation]
 
+# --8<-- [start:compose-upgrade]
+docker compose stop server worker
+docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
+docker compose run --rm --no-deps -T --entrypoint tar server --create --file - --directory /data storage > storage.tar
+sed -i.old 's/^\(DESFLOW_IMAGE=.*\):.*/\1:NEW/' .env
+docker compose up --detach
+# --8<-- [end:compose-upgrade]
+
+# --8<-- [start:compose-back]
+docker compose stop server worker
+docker compose exec -T postgres dropdb --username desflow --maintenance-db postgres desflow
+docker compose exec -T postgres createdb --username desflow --maintenance-db postgres desflow
+docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
+docker compose run --rm --no-deps -T --entrypoint rm server -rf /data/storage
+docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
+sed -i.old 's/^\(DESFLOW_IMAGE=.*\):.*/\1:OLD/' .env
+docker compose up --detach
+# --8<-- [end:compose-back]
+
 # --8<-- [start:docker-run]
-docker run --detach --name desflow \
+docker run --detach --name desflow --restart unless-stopped \
   --publish 127.0.0.1:8090:8090 \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
   --stop-timeout 90 \
-  ghcr.io/jaehyeon-kim/desflow:1.11.0
+  ghcr.io/jaehyeon-kim/desflow:1.12.0
 # --8<-- [end:docker-run]
 
 # --8<-- [start:docker-clean]
@@ -166,8 +204,8 @@ docker exec desflow desflow clean --before 30d --yes
 
 # --8<-- [start:docker-copy]
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.11.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.11.0 cp -a /data/. /copy
+docker run --rm --volume desflow:/data --volume desflow-1.12.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.12.0 cp -a /data/. /copy
 # --8<-- [end:docker-copy]
 
 # --8<-- [start:docker-network]
@@ -175,13 +213,13 @@ docker network connect my-network desflow
 # --8<-- [end:docker-network]
 
 # --8<-- [start:serve-postgres]
-pip install "desflow[server,postgres]>=1.6"
+pip install "desflow[server,postgres]"
 export DESFLOW_DATABASE_URL="postgresql://desflow:$DATABASE_PASSWORD@db.example.com:5432/desflow"
 desflow serve
 # --8<-- [end:serve-postgres]
 
 # --8<-- [start:serve-metrics]
-pip install "desflow[server,otel]>=1.7"
+pip install "desflow[server,otel]"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 desflow serve
 # --8<-- [end:serve-metrics]
@@ -208,7 +246,36 @@ desflow worker
 # --8<-- [end:worker]
 
 # --8<-- [start:compose-up]
-export DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)"
-export DATABASE_PASSWORD="$(cat ~/database-password.txt)"
+(umask 077; set -C; cat > .env <<END
+DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.12.0
+DESFLOW_PASSWORD='$(cat ~/desflow-password.txt)'
+DATABASE_PASSWORD='$(cat ~/database-password.txt)'
+DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow serve --new-secret-key)'
+END
+)
 docker compose up --detach
 # --8<-- [end:compose-up]
+
+# --8<-- [start:docker-worker]
+docker run --detach --restart unless-stopped --stop-timeout 90 \
+  --env DESFLOW_DATABASE_URL --env DESFLOW_STORAGE_URI --env DESFLOW_SECRET_KEYS \
+  ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow worker
+# --8<-- [end:docker-worker]
+
+# --8<-- [start:compose-backup]
+docker compose exec -T postgres pg_dump --username desflow --format custom desflow > desflow.dump
+docker compose exec -T server tar --create --file - --directory /data storage > storage.tar
+# --8<-- [end:compose-backup]
+
+# --8<-- [start:compose-restore]
+docker compose up --detach --wait postgres
+docker compose exec -T postgres pg_restore --username desflow --dbname desflow < desflow.dump
+docker compose run --rm --no-deps -T --entrypoint tar server --extract --file - --directory /data < storage.tar
+docker compose up --detach
+# --8<-- [end:compose-restore]
+
+# --8<-- [start:serve-upgrade]
+cp -R ~/.desflow ~/desflow-copy
+uv tool upgrade desflow
+desflow serve
+# --8<-- [end:serve-upgrade]

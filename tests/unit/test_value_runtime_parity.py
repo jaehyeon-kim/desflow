@@ -12,6 +12,7 @@ import contextlib
 import os
 from pathlib import Path
 from typing import Any, List
+from uuid import UUID
 
 import pytest
 
@@ -44,6 +45,17 @@ RANDOM = {
     "weighted": {"gen": "weighted", "options": {"a": 1, "b": 2}},
     "uuid": {"gen": "uuid"},
     "boolean": {"gen": "boolean"},
+}
+# What each value of a random generator must be
+KINDS = {
+    "row": lambda v: isinstance(v, dict) and len(v) > 0,
+    "uniform": lambda v: type(v) is float and 0 <= v <= 100,
+    "normal": lambda v: type(v) is float and -5 < v < 15,
+    "integer": lambda v: type(v) is int and 0 <= v <= 1000,
+    "one_of": lambda v: v in [1, 2, 3, 4, 5, 6],
+    "weighted": lambda v: v in ["a", "b"],
+    "uuid": lambda v: len(str(UUID(str(v)))) == 36,
+    "boolean": lambda v: type(v) is bool,
 }
 
 
@@ -90,6 +102,7 @@ def test_a_random_generator_gives_three_values_that_repeat_with_the_seed(name):
 
     first, second = three(), three()
     assert first == second, name
+    assert all(KINDS[name](value) for value in first), first
     if name in ("uniform", "normal", "integer", "uuid"):
         assert len(set(map(str, first))) == 3, f"{name}: {first}"
 

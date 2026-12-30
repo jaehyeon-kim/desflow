@@ -1,12 +1,10 @@
-"""Write a Connector: an egress that writes events to a CSV file and an ingress that
+"""A connector of your own: an egress that writes events to a CSV file and an ingress that
 follows a JSON Lines file of changes.
 
 An order arrives every second and each takes 1.5 seconds to pack, so one packer
 falls behind. Before the run, changes.jsonl holds one change that sets the packers to
-2. The ingress applies it at the start, and the events go to events.csv. Each
-function runs the shop in the current folder, in YAML or in the builder, and
-returns the packers' capacity at the end and the rows of events.csv.
-write_a_connector_low_level.py is the low-level API.
+2. The ingress applies it at the start, and the events go to events.csv. The
+script prints the packers' capacity at the end and the number of rows of events.csv.
 """
 
 import csv
@@ -30,14 +28,6 @@ CHANGE = {"path": "Shop.resources.packers.current_cap", "value": 2}
 def _rows():
     with open("events.csv", newline="") as file:
         return list(csv.DictReader(file))
-
-
-def yaml_form():
-    """The blueprint beside the classes."""
-    Path("changes.jsonl").write_text(json.dumps(CHANGE) + "\n")
-    app = SimulationContext.from_yaml(HERE / "write_a_connector.yaml")
-    app.run()
-    return app.get_resource("packers").capacity, _rows()
 
 
 def builder_form():
@@ -72,8 +62,5 @@ def builder_form():
 
 
 if __name__ == "__main__":
-    for form in (yaml_form, builder_form):
-        capacity, rows = form()
-        print(
-            f"{form.__name__:15} packers: {capacity}, rows in events.csv: {len(rows)}"
-        )
+    capacity, rows = builder_form()
+    print(f"packers: {capacity}, rows in events.csv: {len(rows)}")

@@ -1141,6 +1141,7 @@ def test_c7_patience_that_evaluates_to_text_is_read_as_a_number(tmp_path):
     )
     outcome = run_yaml_text(tmp_path, text, {"a": [0, 1]})
     assert outcome.error is None, outcome.error
+    assert times(outcome.records, "hold", "reneged") == [3.0]
 
 
 def _child_value_reference(n):
@@ -1275,10 +1276,8 @@ def test_patience_does_not_beat_a_timeout_branch_processed_first(tmp_path, n):
 
     app.add_process(script)
     records = run_builder(app, 12)
-    assert [r["value"].get("status") for r in records if r["task"] == "W"].count(
-        "reneged"
-    ) == 0
     assert at(records, "reneged") == []
+    assert len([r for r in records if r["value"].get("event") == "done"]) == n
 
     text = (
         "simulation: {sim_id: C7leaf, factor: 0}\n"

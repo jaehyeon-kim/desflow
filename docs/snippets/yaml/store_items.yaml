@@ -1,6 +1,6 @@
 # The Stores and Containers page: ranked queues, an item put by hand and the priority
 # of an item taken. Returned parcels wait for room on a shelf of two, the lowest rank
-# first, and a clerk files each into an archive. Buyers wait for boxes, the lowest
+# first, and a packer files each into an archive. Buyers wait for boxes, the lowest
 # rank first.
 # Run it with: desflow run store_items.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
@@ -45,8 +45,8 @@ arrivals:
     spawn: buy
     attributes:
       rank: {gen: integer, bounds: [1, 3]}
-  # A clerk every 4 s, and a delivery of 3 boxes every 5 s
-  clerk:
+  # A packer every 4 s, and a delivery of 3 boxes every 5 s
+  packer:
     dist: constant
     value: 4 s
     spawn: file_return

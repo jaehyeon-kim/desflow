@@ -1,4 +1,4 @@
-"""The check of the Data at Scale page: count the rows and the files of each day.
+"""The check of the large data page: count the rows and the files of each day.
 
 Run it from the folder of the files with `python data_at_scale_check.py [folder]
 [customers] [days]`. It reads every Parquet file under the folder, prints the rows

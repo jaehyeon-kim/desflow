@@ -25,6 +25,7 @@ from typing import (
     Callable,
     Deque,
     Dict,
+    Iterable,
     List,
     NamedTuple,
     Optional,
@@ -52,9 +53,11 @@ from desflow.builder.flow import (
     WaitNode,
     as_given,
     next_task,
+    skill_expression,
     transfer_expressions,
 )
 from desflow.resources.resource import QueueFull
+from desflow.resources.units import skill_problem
 from desflow.models.flow import Entity, Upstream, payload_of
 from desflow.utils import (
     checked_priority,
@@ -254,19 +257,80 @@ class _CycleLimit(ValueError):
     """A flow ran as many instances at one instant as a breakdown cycle may."""
 
 
+class Handover:
+    """How far a task instance is that another runner has begun, for the `TaskRun` that
+    goes on with it.
+
+    Args:
+        request: The request for its unit, or None.
+        started: Whether its `started` is published, or it has none.
+        thrown: What was raised in it: an interrupt or an error.
+        begun: When its service began, while it is served.
+        work: Its service time.
+        served: Whether its service has ended.
+        result: What the task's function gave; not given when it was not called.
+        unmade: The error the task's function raised.
+        late: The error that making its payload raised, after the service.
+        after: The error that was raised once it had finished.
+        unknown: The name its rules gave after it had finished, which is no task.
+    """
+
+    __slots__ = (
+        "request",
+        "started",
+        "thrown",
+        "begun",
+        "work",
+        "served",
+        "result",
+        "unmade",
+        "late",
+        "after",
+        "unknown",
+    )
+
+    def __init__(
+        self,
+        request: Any,
+        started: bool = False,
+        thrown: Optional[BaseException] = None,
+        begun: Optional[float] = None,
+        work: Optional[float] = None,
+        served: bool = False,
+        result: Any = _UNSET,
+        unmade: Optional[BaseException] = None,
+        late: Optional[BaseException] = None,
+        after: Optional[BaseException] = None,
+        unknown: Optional[str] = None,
+    ):
+        self.request = request
+        self.started = started
+        self.thrown = thrown
+        self.begun = begun
+        self.work = work
+        self.served = served
+        self.result = result
+        self.unmade = unmade
+        self.late = late
+        self.after = after
+        self.unknown = unknown
+
+
 class _InstantCycles:
     """Counts the instances a flow hands on to at one simulated instant, so tasks that
     take no time and lead back to each other end the run with an error and not never.
 
     Args:
         env: The environment whose clock is read.
+        cycles: How many instances the flow has handed on to at this instant before.
+        recent: The names of their tasks.
     """
 
-    def __init__(self, env: Any) -> None:
+    def __init__(self, env: Any, cycles: int = 0, recent: Iterable[str] = ()) -> None:
         self._env = env
         self._instant = env.now
-        self._cycles = 0
-        self._recent: Deque[str] = collections.deque(maxlen=50)
+        self._cycles = cycles
+        self._recent: Deque[str] = collections.deque(recent, maxlen=50)
 
     def count(self, task: str) -> None:
         """Counts one more instance, of `task`, handed on to.
@@ -333,14 +397,12 @@ class _Suspension(Event):
     def __init__(self, run: "TaskRun"):
         super().__init__(run.env)
         self.run = run
-        run.parts.run.suspended.setdefault(run.spec.name, []).append(self)
+        run.parts.run.suspended.setdefault(run.spec.name, {})[self] = None
 
     def cancel(self) -> None:
         """Takes the event out of the list of the suspended, so no `resume` reaches it.
         An event already woken is not listed any more."""
-        listed = self.run.parts.run.suspended.get(self.run.spec.name, [])
-        if self in listed:
-            listed.remove(self)
+        self.run.parts.run.suspended.get(self.run.spec.name, {}).pop(self, None)
 
 
 def _won(event: Any) -> bool:
@@ -439,6 +501,10 @@ class TaskExpression(NamedTuple):
     place: Optional[Tuple[Union[str, int], ...]]
 
 
+# What stands for a payload that another runner could not make
+_MADE_LATE = Template({}, name="late", check=False)
+
+
 class TaskSpec:
     """What a task is: its keys, checked when it is declared, and what `run()`
     checks before the clock starts."""
@@ -492,8 +558,12 @@ class TaskSpec:
         batch: Optional[Batch] = None,
         listen: Optional[Listen] = None,
         decide: Optional[Decide] = None,
+        skill: Optional[str] = None,
     ):
         self.name = name
+        # What the unit that serves the task must be able to do, read once
+        self.skill = skill
+        self.skill_of = skill_expression(skill) if skill is not None else None
         # The decision asked for once the task has its resource, before its service
         self.decide = decide
         # Members wait together and are served by one run of the resource and service
@@ -618,7 +688,75 @@ class TaskSpec:
                     return True
         return False
 
-    @property
+    @functools.cached_property
+    def at_once(self) -> bool:
+        """Whether the task does all its work in the step it starts in, because no key
+        of it waits, takes time or holds anything: such a task cannot be interrupted."""
+        return not self.timed and not any(
+            (self.get, self.put, self.open, self.listen, self.cancel)
+        )
+
+    @functools.cached_property
+    def waits_first(self) -> bool:
+        """Whether a key of the task can wait before the task asks for its resource."""
+        return any(
+            part is not None
+            for part in (
+                self.open,
+                self.listen,
+                self.cancel,
+                self.seize,
+                self.wait,
+                self.batch,
+            )
+        )
+
+    @functools.cached_property
+    def only_ends(self) -> bool:
+        """Whether nothing follows the finished record: the task has no action for its
+        end and leads to no other task."""
+        return self.router.ends and not any(
+            (
+                self.signal is not None,
+                self.interrupt is not None,
+                self.spawn is not None,
+                self.attribute_changes,
+                self.set_args,
+                self.release is not None,
+                self.resume is not None,
+                self.activate,
+                self.deactivate,
+            )
+        )
+
+    @functools.cached_property
+    def only_writes(self) -> bool:
+        """Whether an instance only writes its payload: it does its work at once, tests
+        and changes nothing, and nothing follows it."""
+        return (
+            self.at_once
+            and self.only_ends
+            and not self.has_values
+            and not self.on
+            and all(
+                part is None
+                for part in (
+                    self.subscribe,
+                    self.balk_of,
+                    self.key,
+                    self.key_field,
+                    self.fail,
+                    self.on_fail,
+                )
+            )
+        )
+
+    @functools.cached_property
+    def has_values(self) -> bool:
+        """Whether the task draws values of its own besides its payload."""
+        return bool(self.vars or self.vars_once or self.finish_vars or self.on_start)
+
+    @functools.cached_property
     def service_reads(self) -> List[str]:
         """The vars the service time reads, which are given a value when it is."""
         return sorted(
@@ -630,7 +768,7 @@ class TaskSpec:
         """Every var the task names, in the order they get a value."""
         return [*self.vars_once, *self.vars, *self.finish_vars]
 
-    @property
+    @functools.cached_property
     def has_service(self) -> bool:
         """Whether the task works for a time: a `service_id` or a `service_time`."""
         return self.service_id is not None or self.service_time is not None
@@ -642,6 +780,7 @@ class TaskSpec:
         found: List[TaskExpression] = []
         for key, expression in (
             ("priority", self.rank_of),
+            ("skill", self.skill_of),
             ("preempt", self.preempt_of),
             ("patience", self.patience_of),
             ("service_time", self.service_time_of),
@@ -736,7 +875,7 @@ class TaskSpec:
         return found
 
 
-@dataclass
+@dataclass(slots=True)
 class _Flow:
     """What the instances of one flow hand on, one to the next, as one process keeps
     its locals: a `next` instance takes a copy of its predecessor's.
@@ -767,6 +906,78 @@ class _Flow:
 class TaskRun:
     """One instance of a task, run by `run()`, the SimPy process of its flow."""
 
+    # What an instance starts with. A value here is shared by all instances until one
+    # sets its own, so `__init__`, which runs for every instance, sets only what is a
+    # container of the instance.
+    _taken_priority: Any = None
+    # Whether a `get` branch of the wait took an item out of its store
+    _wait_took_item = False
+    # Why the task was reached by an `on_interrupt_next` edge, read as `cause.`
+    cause_values: Optional[Dict[str, Any]] = None
+    # Where a flow of the start state is in this task; None once it was used
+    open_place: Optional["OpenTask"] = None
+    # How long it had waited in this task when the run started
+    _waited_before: Union[int, float] = 0
+    # The skill the task asks its resource for, kept for each later request
+    _skill: Any = _UNSET
+    # The named unit that serves the task, or served it, read as `unit.`
+    unit: Optional[Dict[str, Any]] = None
+    # Whether the context lists this instance as running, which `reach` does from
+    # the step the instance is started in and `_run_one` does otherwise
+    _listed = False
+    # What `RunState.list_all` asks; only an instance of a plain flow can be one
+    is_unlisted = False
+    # Whether the lookup gate dropped this start, so its `on:` actions do not run
+    _dropped = False
+    # Whether the failure the task ends in is a run failure: a wait that failed,
+    # or a task function that raised, as an uncaught exception ends a SimPy process
+    _raised = False
+    _done_counted = False  # `task_finished` is counted
+    _signalled = False  # the `signal` fired as succeeded
+    # The instance this one handed on to, which `run` runs next; None if none
+    _following: Optional["TaskRun"] = None
+    # The put or get the task is waiting for, cancelled by an interrupt
+    _pending: Any = None
+    # The exception a task function raised, to chain the TaskFailed it causes
+    _fail_error: Optional[BaseException] = None
+    _first_resource: Optional[str] = None  # the first `resource`, read once
+    # The wait's tree with each `each` node made into a group of one leaf for each
+    # element, and its leaves by name, kept for a resume; the element an `each`
+    # leaf is being made for, which `each.index` and `each.value` read
+    _expansion: Optional[Tuple[Any, Dict[str, Any]]] = None
+    _each_scope: Optional[Dict[str, Any]] = None
+    # The patience still to use, and when the current wait began
+    _patience_left: Optional[float] = None
+    _patience_since: Optional[float] = None
+    # When a single `timeout` wait began and its length, for `cause.left`
+    _single_timeout: Optional[Tuple[float, float]] = None
+    # What the instance waits on now, read as `process.target`; None once ended
+    _target: Optional[str] = None
+    # The instance's end event (for `on:`, `running`, `subscribe`), and the
+    # Upstream it hands on for that end; both None when nothing reads the end
+    ended: Any = None
+    outcome: Optional[Upstream] = None
+    # Whether `vars_once` and `vars` have been evaluated
+    _once_made = False
+    _vars_made = False
+    _instance_key: Optional[str] = None
+    _key_refused = False
+    # The error of a payload that was drawn before the instance was made
+    drawn_error: Optional[BaseException] = None
+    # The error of a payload that another runner could not make, and what the task's
+    # function gave that runner
+    _late_error: Optional[BaseException] = None
+    _result: Any = _UNSET
+    # The instance's place in a batch of its task; a task with no `batch` has the one
+    # empty place, which nothing joins
+    _seat: BatchSeat = BatchSeat(None)  # type: ignore[arg-type]
+    # How far the instance is when another runner began it, and what that runner listed
+    # as running, which stays in its place in the list
+    _handed: Optional[Handover] = None
+    # The count of the instances at one instant, begun by that runner
+    _cycles: Optional[_InstantCycles] = None
+    _listed_as: Any = None
+
     def __init__(
         self,
         context: SimulationContext,
@@ -795,43 +1006,15 @@ class TaskRun:
         self.env = context.env
         # What the flow hands on to its next instance
         self.flow = _Flow(spec.name, handles)
-        self._taken_priority: Any = None
-        # Whether a `get` branch of the wait took an item out of its store
-        self._wait_took_item = False
         # The process's local names, read as `arg.<name>`: what a parent passed and
         # what `set_args` wrote. They are one dictionary for the whole flow, so the
         # next task of the flow shares it; None until one is passed or written
         self.arg_values: Optional[Dict[str, Any]] = arg_values
-        # Why the task was reached by an `on_interrupt_next` edge, read as `cause.`
-        self.cause_values: Optional[Dict[str, Any]] = None
-        # Where a flow of the start state is in this task; None once it was used
-        self.open_place: Optional["OpenTask"] = None
-        # How long it had waited in this task when the run started
-        self._waited_before: Union[int, float] = 0
-        # The named unit that serves the task, or served it, read as `unit.`
-        self.unit: Optional[Dict[str, Any]] = None
         self.waits: Dict[str, Dict[str, Any]] = {}
         # The `seize` requests this instance still waits to be granted
         self._awaiting: List[Any] = []
-        # Whether the context lists this instance as running, which `reach` does from
-        # the step the instance is started in and `_run_one` does otherwise
-        self._listed = False
-        # Whether the lookup gate dropped this start, so its `on:` actions do not run
-        self._dropped = False
-        # Whether the failure the task ends in is a run failure: a wait that failed,
-        # or a task function that raised, as an uncaught exception ends a SimPy process
-        self._raised = False
-        self._done_counted = False  # `task_finished` is counted
-        self._signalled = False  # the `signal` fired as succeeded
-        # The instance this one handed on to, which `run` runs next; None if none
-        self._following: Optional["TaskRun"] = None
-        # The put or get the task is waiting for, cancelled by an interrupt
-        self._pending: Any = None
         # The child flows a `{task}` wait started, by branch, kept for a resume
         self._children: Dict[str, Any] = {}
-        # The exception a task function raised, to chain the TaskFailed it causes
-        self._fail_error: Optional[BaseException] = None
-        self._first_resource: Optional[str] = None  # the first `resource`, read once
         # Units won by a `request` wait branch, held through the service and given
         # back when the task ends, as a `resource:` unit is
         self._wait_held: List[Any] = []
@@ -846,22 +1029,6 @@ class TaskRun:
         # `index` resolved on its first build, kept across a resume and a restart
         self._restart_kept: Set[str] = set()
         self._leaf_elements: Dict[str, Handle] = {}
-        # The wait's tree with each `each` node made into a group of one leaf for each
-        # element, and its leaves by name, kept for a resume; the element an `each`
-        # leaf is being made for, which `each.index` and `each.value` read
-        self._expansion: Optional[Tuple[Any, Dict[str, Any]]] = None
-        self._each_scope: Optional[Dict[str, Any]] = None
-        # The patience still to use, and when the current wait began
-        self._patience_left: Optional[float] = None
-        # When a single `timeout` wait began and its length, for `cause.left`
-        self._single_timeout: Optional[Tuple[float, float]] = None
-        self._patience_since: Optional[float] = None
-        # What the instance waits on now, read as `process.target`; None once ended
-        self._target: Optional[str] = None
-        # The instance's end event (for `on:`, `running`, `subscribe`), and the
-        # Upstream it hands on for that end; both None when nothing reads the end
-        self.ended: Any = None
-        self.outcome: Optional[Upstream] = None
         # The running instances a `running` branch selected, by branch name, kept
         # so the branch's value reads their end events after the wait
         self._running_runs: Dict[str, List["TaskRun"]] = {}
@@ -869,11 +1036,8 @@ class TaskRun:
         self._once: Dict[str, Any] = {}
         self._vars: Dict[str, Any] = {}
         self._finish: Dict[str, Any] = {}
-        self._once_made = self._vars_made = False
-        self._instance_key: Optional[str] = None
-        self._key_refused = False
-        # The instance's place in a batch of its task
-        self._seat = BatchSeat(self)
+        if spec.batch is not None:
+            self._seat = BatchSeat(self)
         # An instance whose task needs an end event (for `running`, `subscribe`, a
         # `fire from`, or its own `on:` actions) gets one, defused so its failure
         # stops the run only through the task process.
@@ -892,7 +1056,7 @@ class TaskRun:
         if spec.name in self.parts.ends.tracked:
             self._list_instance()
         if spec.name in self.parts.ends.whole_flow:
-            self.parts.run.flow_runs.setdefault(spec.name, []).append(self)
+            self.parts.run.note_flow(spec.name, self)
 
     # ------------------------------------------------------------------ records
 
@@ -972,8 +1136,9 @@ class TaskRun:
         """
         value: Dict[str, Any] = {}
         if self.spec.service_id is not None:
-            value["path_id"] = f"{self.context.sim_id}.service.{self.spec.service_id}"
-            value["sim_id"] = self.context.sim_id
+            sim_id = self.context.sim_id
+            value["path_id"] = f"{sim_id}.service.{self.spec.service_id}"
+            value["sim_id"] = sim_id
             value["service"] = self.spec.service_id
         value["status"] = state
         value.update(extra)
@@ -1077,9 +1242,12 @@ class TaskRun:
         Returns:
             Any: The payload; a `Template` or `BoundPayload` is rendered to a mapping.
         """
+        if self._late_error is not None:
+            raise self._late_error
         template = payload.template if isinstance(payload, BoundPayload) else payload
-        if not isinstance(template, Template) or not self.context.values.has_unique(
-            template.payload
+        if (
+            not isinstance(template, Template)
+            or not self.context.values.template(template).has_unique
         ):
             return self._finish_values_once(payload)
         spec = self.spec
@@ -1098,33 +1266,24 @@ class TaskRun:
 
     def _finish_values_once(self, payload: Any) -> Any:
         """Draws the vars `_finish_values` draws and makes the payload, once."""
-        spec = self.spec
-        self._ensure_vars()
-        if spec.finish_vars:
-            self._finish = self.context.values.evaluate_vars(
-                spec.finish_vars, self.scope(), known={**self._once, **self._vars}
-            )
-        values = self.context.values
+        spec, values = self.spec, self.context.values
+        if spec.has_values:
+            self._ensure_vars()
+            if spec.finish_vars:
+                self._finish = values.evaluate_vars(
+                    spec.finish_vars, self.scope(), known={**self._once, **self._vars}
+                )
+        template, entity = payload, self.entity
+        fields = attributes = None
         if isinstance(payload, BoundPayload):
-            if payload.template.uses_previous:
-                values.keep_previous(spec.name)
-            return values.render(
-                payload.template,
-                payload.entity or self.entity,
-                self.scope(),
-                payload.fields,
-                payload.attributes,
-            )
-        if isinstance(payload, Template):
-            if payload.uses_previous:
-                values.keep_previous(spec.name)
-            return values.render(payload, self.entity, self.scope())
-        return payload
-
-    @property
-    def _has_values(self) -> bool:
-        spec = self.spec
-        return bool(spec.vars or spec.vars_once or spec.finish_vars or spec.on_start)
+            template, entity = payload.template, payload.entity or entity
+            fields, attributes = payload.fields, payload.attributes
+        elif not isinstance(payload, Template):
+            return payload
+        if template.uses_previous:
+            values.keep_previous(spec.name)
+        scope = None if values.template(template).scopeless else self.scope()
+        return values.render(template, entity, scope, fields, attributes)
 
     # ----------------------------------------------------------- end event
 
@@ -1227,17 +1386,19 @@ class TaskRun:
         if target.get("whole_flow"):
             # Every flow of the model that has an instance of the task, waited for as a
             # SimPy process is: the wait ends in the step after the flow's process
-            # ends. The run keeps an ended flow only while an instance of a task with
-            # such a wait is running (`flow_waiters_changed`).
+            # ends. An ended flow counts only while an instance of a task with such a
+            # wait runs that ran when the flow ended (`flows_of`).
             flows: List[Any] = []
             chosen: List["TaskRun"] = []
-            for run in self.parts.run.flow_runs.get(target["task"], []):
+            taken: Set[Any] = set()
+            for run in self.parts.run.flows_of(target["task"]):
                 if (
                     run is not self
                     and run.flow.process is not None
-                    and run.flow.process not in flows
+                    and run.flow.process not in taken
                     and (where is None or where.evaluate(run.scope()))
                 ):
+                    taken.add(run.flow.process)
                     flows.append(run.flow.process)
                     chosen.append(run)
             self._running_runs[node.name] = chosen
@@ -1316,7 +1477,7 @@ class TaskRun:
                 time and lead back to each other do for ever.
         """
         run, first, kept = self, True, None
-        cycles = _InstantCycles(self.env)
+        cycles = self._cycles
         while True:
             value = yield from run._run_one()
             if first:
@@ -1328,8 +1489,25 @@ class TaskRun:
             # The instance that ended keeps no link, so a long flow frees each one.
             following, run._following = run._following, None
             run = following
+            if cycles is None:
+                cycles = _InstantCycles(self.env)
             cycles.count(run.spec.name)
             self.env.active_process._generator.__name__ = run.spec.name  # type: ignore[attr-defined]
+
+    def take_over(self, state: Optional[Handover], listed: Any) -> None:
+        """Has `run` go on with an instance that another runner began.
+
+        Args:
+            state: How far the instance is; None when it is listed and nothing else.
+            listed: What that runner listed as running in place of the instance.
+        """
+        self._handed = state
+        self._listed, self._listed_as = True, listed
+        if state is None:
+            return
+        self._done_counted = state.after is not None or state.unknown is not None
+        if state.request is not None:
+            self._track(state.request)
 
     def reach(self, process: Any) -> None:
         """Lists this instance as running, under its task, with the process that runs
@@ -1342,11 +1520,18 @@ class TaskRun:
             process: The SimPy process that runs this instance.
         """
         self.flow.process = process
-        self.parts.run.running.setdefault(self.spec.name, []).append(self)
+        name, parts = self.spec.name, self.parts
+        if name in parts.ends.whole_flow:
+            parts.run.follow_flow(process)
+        running = parts.run.listed.get(name)
+        if running is None:
+            running = parts.run.listed[name] = {}
+        running[self] = None
+        parts.run.running_in[process] = self
         self._listed = True
-        self.parts.run.flow_waiters_changed(
-            self.parts.ends.flow_waiters.get(self.spec.name, ()), 1
-        )
+        waiters = parts.ends.flow_waiters.get(name)
+        if waiters:
+            parts.run.flow_waiter_started(waiters, self)
 
     def _run_one(self):
         """One instance: everything from the balk check to the next task.
@@ -1355,6 +1540,8 @@ class TaskRun:
         reach it.
         """
         self.flow.process = self.env.active_process
+        if self.spec.name in self.parts.ends.whole_flow:
+            self.parts.run.follow_flow(self.flow.process)
         if not self._listed:
             self.reach(self.flow.process)
         if not self.child and not self.entity.entered:
@@ -1366,7 +1553,15 @@ class TaskRun:
         if visits is not None:
             visits.began(self.spec.name, self.task_id, self.entity)
         try:
-            result = yield from self._run()
+            if (
+                self.spec.at_once
+                and self.open_place is None
+                and self._handed is None
+                and not self.flow.seized
+            ):
+                result = self._run_at_once()
+            else:
+                result = yield from self._run()
         except RunStopped:
             # A `row` with on_end: stop ended the run; this instance ends quietly
             return None
@@ -1386,7 +1581,8 @@ class TaskRun:
         finally:
             self._target = None
             self._stop_running()
-            self._seat.leave()
+            if self.spec.batch is not None:
+                self._seat.leave()
             if visits is not None:
                 visits.ended(self.spec.name, self.task_id)
         # A balk or a renege returns with the end event not yet triggered: it
@@ -1496,12 +1692,16 @@ class TaskRun:
         return node.kind  # timeout or condition
 
     def _stop_running(self) -> None:
-        running = self.parts.run.running.get(self.spec.name, [])
-        if self in running:
-            running.remove(self)
-            self.parts.run.flow_waiters_changed(
-                self.parts.ends.flow_waiters.get(self.spec.name, ()), -1
-            )
+        """Takes the instance out of the running ones. A task's instances are the keys
+        of a dictionary, so this takes the same time however many are running."""
+        running = self.parts.run.listed.get(self.spec.name)
+        listed = self if self._listed_as is None else self._listed_as
+        if running is not None and running.pop(listed, _UNSET) is not _UNSET:
+            if self.parts.run.running_in.get(self.flow.process) is listed:
+                del self.parts.run.running_in[self.flow.process]
+            waiters = self.parts.ends.flow_waiters.get(self.spec.name)
+            if waiters:
+                self.parts.run.flow_waiter_stopped(waiters, self)
             # A wait on `running(task)` reads the count again now it has changed
             notify = getattr(self.env, "notify_change", None)
             if notify is not None:
@@ -1516,7 +1716,8 @@ class TaskRun:
             return False
         values = self.context.values
         if values.ready(gate):
-            values.note_started(self.spec.name, gate)
+            if values.refused:
+                values.note_started(self.spec.name, gate)
             return False
         values.refuse_start(self.spec.name, gate)
         return True
@@ -1543,7 +1744,8 @@ class TaskRun:
             return False
         values = self.context.values
         if values.ready(template.looks_up):
-            values.note_started(self.spec.name, template.looks_up)
+            if values.refused:
+                values.note_started(self.spec.name, template.looks_up)
             return False
         values.refuse_start(
             self.spec.name,
@@ -1595,7 +1797,10 @@ class TaskRun:
         """The work that is left of a service that has gone on for `served` seconds: a
         draw from the service times that are longer than that."""
         done = served if self.unit is None else served * self.unit["speed"]
+        made = self._vars_made
         for _ in range(_DRAWS):
+            # A service time can read the vars, so each draw has vars of its own
+            self._vars_made = made
             left = self._service() - done
             if left > 0:
                 return left
@@ -1609,7 +1814,13 @@ class TaskRun:
     def _run(self):
         spec, env, stats = self.spec, self.env, self.env.stats
         place, self.open_place = self.open_place, None
-        if place is None and not self._admit():
+        handed, self._handed = self._handed, None
+        if handed is not None:
+            if handed.after is not None:
+                raise handed.after
+            if handed.unknown is not None:
+                return self._follow(handed.unknown, self.upstream)  # which refuses it
+        if place is None and handed is None and not self._admit():
             return None
         serving = None if place is None else place.in_service
         # The patience counts waiting time only: it runs while the task waits for
@@ -1623,13 +1834,14 @@ class TaskRun:
         except Exception as error:  # a task's failure
             # Nothing is counted done yet, so the whole of _fail_with applies
             failure = self._fail_with(error)
-        if spec.queues and failure is None:
+        if spec.queues and failure is None and handed is None:
             self._enter_queue(place)
 
-        outcome = yield from self._wait_phase(failure)
-        if outcome is _LEFT:
-            return None
-        failure = outcome
+        if spec.waits_first:
+            outcome = yield from self._wait_phase(failure)
+            if outcome is _LEFT:
+                return None
+            failure = outcome
 
         payload: Any = None
         silent = False  # `payload: null`: the task publishes no finished record
@@ -1637,6 +1849,8 @@ class TaskRun:
         if self.spec.resources:
             try:
                 rank = self._rank()
+                if self.spec.skill_of is not None and self._skill is _UNSET:
+                    self._skill = self._skill_asked()
             except Exception as error:  # a priority that does not compare
                 if failure is None:
                     failure = self._fail_with(error)
@@ -1655,9 +1869,27 @@ class TaskRun:
         # across `except Interrupt`.
         held: List[Any] = []
         slots: Dict[int, Any] = {}
+        if handed is not None:
+            started, served = handed.started, handed.served
+            remaining = handed.work
+            if handed.request is not None:
+                held.append(handed.request)
+                slots[0] = handed.request
+            self.drawn_error = handed.unmade
+            if handed.begun is not None:
+                called, payload = True, handed.result
+            elif handed.late is not None:
+                self._late_error = handed.late
+                called, payload = True, _MADE_LATE
+            elif handed.result is not _UNSET:
+                self._result = handed.result
         while failure is None:
             service_from: Optional[float] = None
             try:
+                if handed is not None and handed.thrown is not None:
+                    service_from, thrown = handed.begun, handed.thrown
+                    handed = None
+                    raise thrown
                 if self.flow.seized or self._awaiting:
                     # A `seize` unit a preemption took is asked for again under the
                     # same name, and the task goes on once it is granted
@@ -1719,8 +1951,11 @@ class TaskRun:
                     if serving is not None and place.unit is not None:
                         here._next_unit = place.unit
                     try:
+                        skill = {} if self._skill is _UNSET else {"skill": self._skill}
                         request = here.request(
-                            self._rank_on(here, None, rank), preempt=may_preempt
+                            self._rank_on(here, None, rank),
+                            preempt=may_preempt,
+                            **skill,
                         )
                         self._stamp(request)
                         self._track(request)
@@ -1784,6 +2019,8 @@ class TaskRun:
                     # A child flow gives back only its own: the units its parent
                     # kept stay until the parent's next task starts.
                     self._release_kept(own=self.child)
+                elif handed is not None:
+                    handed = None  # it goes on where it was, and was not interrupted
                 elif not no_time_left:
                     self.publish(self.status("resumed"))
                     stats.task_resumed(spec.name, self.task_id)
@@ -1813,27 +2050,10 @@ class TaskRun:
                     decided = True
                 if not called:
                     called = True
-                    try:
-                        if failure is None:
-                            payload = spec.user_func(
-                                self.task_id, *self.args, **self._extra()
-                            )
-                        if payload is NO_RECORD:
-                            payload, silent = None, True
-                    except Exception as error:  # a task's failure
-                        failure = self._record_error(error)
+                    if failure is None:
+                        payload, silent, failure = self._function_result()
                     if failure is None and self._template_waits(payload):
-                        # The Template looks up a task with no row yet: the start is
-                        # dropped as the gate drops one, giving back the units and
-                        # the wait branches' requests. The function has run, `queued`
-                        # and `started` are published as far as the task has them, and
-                        # the item a `get` or a `wait` get branch took is consumed.
-                        self._release(held)
-                        self._release_kept(own=self.child)
-                        self._end_wait()
-                        stats.task_dropped(spec.name, self.task_id)
-                        self._dropped = True
-                        self._end_flow("ended")
+                        self._drop_start(held)
                         return None
                     if failure is None and spec.on_start:
                         try:
@@ -1854,8 +2074,7 @@ class TaskRun:
                         # The members wait for the one run that serves them all
                         yield from self._seat.finish()
                     if not values_done and (
-                        self._has_values
-                        or isinstance(payload, (Template, BoundPayload))
+                        spec.has_values or isinstance(payload, (Template, BoundPayload))
                     ):
                         try:
                             payload = self._finish_values(payload)
@@ -1872,19 +2091,7 @@ class TaskRun:
                             # an interrupt, an abandon or a patience cannot cancel it
                             self._transfer_event(spec.put, "put", payload)
                         put_done = True
-                    failure = self._failure(payload)
-                if failure is None:
-                    if not silent:
-                        self.publish(payload, key=self._payload_key(payload))
-                        self.context.values.record(spec.name, payload, self.entity)
-                    stats.task_finished(spec.name, self.task_id)
-                    self._done_counted = True
-                    # A stop condition, such as `t >= 300`, is checked after every
-                    # finished task as well as after every change of state
-                    env.notify_change()
-                else:
-                    self.publish(self.status("failed", reason=failure))
-                    stats.task_failed(spec.name, self.task_id)
+                failure = self._conclude(payload, silent, failure)
             except Interrupt as interrupt:
                 self._waited()
                 if asked is not None:
@@ -1921,8 +2128,13 @@ class TaskRun:
                     and all_granted
                 ):
                     # Taken off the unit at the instant it was granted, before the
-                    # service began: the whole time is left
-                    remaining = self._service()
+                    # service began: the whole time is left, or what is left of a
+                    # service that began before the run
+                    remaining = (
+                        self._service()
+                        if serving is None
+                        else self._left_of_service(serving)
+                    )
                     left = self._at_speed(remaining)
                 if service_from is not None and remaining is not None:
                     # resume serves what is left; restart draws a new service time
@@ -1969,6 +2181,103 @@ class TaskRun:
 
         return self._after_success(payload)
 
+    def _run_at_once(self) -> Any:
+        """The steps of `_run` for a task that does all its work in the step it starts
+        in (`TaskSpec.at_once`). It holds nothing and waits for nothing, so nothing can
+        interrupt it, and it needs no loop and no generator."""
+        if not self._admit():
+            return None
+        spec = self.spec
+        payload: Any = None
+        try:
+            self._ensure_once()
+        except Exception as error:  # a task's failure
+            failure: Any = self._fail_with(error)
+        else:
+            try:
+                self._release_kept(own=self.child)
+                payload, silent, failure = self._function_result()
+                if failure is None and self._template_waits(payload):
+                    self._drop_start([])
+                    return None
+                if failure is None:
+                    try:
+                        if spec.on_start:
+                            self._start_values()
+                        if spec.has_values or isinstance(
+                            payload, (Template, BoundPayload)
+                        ):
+                            payload = self._finish_values(payload)
+                    except Exception as error:  # a task's failure
+                        failure = self._record_error(error)
+                failure = self._conclude(payload, silent, failure)
+            except Exception:
+                self._release_kept(own=True)
+                raise
+        self._stop_running()
+        if failure is not None:
+            return self._fail(failure)
+        return self._after_success(payload)
+
+    def _function_result(self) -> Tuple[Any, bool, Optional[str]]:
+        """Calls the task's function.
+
+        Returns:
+            Tuple[Any, bool, Optional[str]]: What it returned, whether that means no
+                finished record, and the reason when it raised.
+        """
+        if self.drawn_error is not None:
+            return None, False, self._record_error(self.drawn_error)
+        if self._result is not _UNSET:
+            payload = self._result
+        else:
+            try:
+                payload = self.spec.user_func(self.task_id, *self.args, **self._extra())
+            except Exception as error:  # a task's failure
+                return None, False, self._record_error(error)
+        if payload is NO_RECORD:
+            return None, True, None
+        return payload, False, None
+
+    def _drop_start(self, held: List[Any]) -> None:
+        """Drops the start of a task whose Template looks up a task with no row yet, as
+        the gate drops one, giving back the units and the wait branches' requests. The
+        function has run, `queued` and `started` are published as far as the task has
+        them, and the item a `get` or a `wait` get branch took is consumed."""
+        self._release(held)
+        self._release_kept(own=self.child)
+        self._end_wait()
+        self.env.stats.task_dropped(self.spec.name, self.task_id)
+        self._dropped = True
+        self._end_flow("ended")
+
+    def _conclude(
+        self, payload: Any, silent: bool, failure: Optional[str]
+    ) -> Optional[str]:
+        """Tests the task's `fail`, then publishes the finished payload, or `failed`,
+        and counts it.
+
+        Returns:
+            Optional[str]: The reason the task failed, or None.
+        """
+        spec, stats = self.spec, self.env.stats
+        if failure is None and spec.fail is not None:
+            failure = self._failure(payload)
+        if failure is not None:
+            self.publish(self.status("failed", reason=failure))
+            stats.task_failed(spec.name, self.task_id)
+            return failure
+        if not silent:
+            key = None if spec.key_field is None else self._payload_key(payload)
+            self.publish(payload, key=key)
+            self.context.values.record(spec.name, payload, self.entity)
+        stats.task_finished(spec.name, self.task_id)
+        self._done_counted = True
+        # A stop condition, such as `t >= 300`, is checked after every finished task
+        # as well as after every change of state
+        self.env.notify_change()
+        return None
+
     def _admit(self) -> bool:
         """The checks before the task queues: a closed gate drops it, and its `balk`
         or a full line makes it balk. Subscribes it when it has a `subscribe`.
@@ -2011,8 +2320,10 @@ class TaskRun:
             # A reference is read once here, and the request below uses that member
             self._first_resource = self._named(spec.resources[0])
             first = self.parts.run.holders.resources[self._first_resource]
-            limit = first._line_limit()
-            if limit is not None and len(first.queue) >= limit:
+            if first._line_limit() is not None and spec.skill_of is not None:
+                self._skill = self._skill_asked()
+            skill = None if self._skill is _UNSET else self._skill
+            if first.is_full(skill):
                 self._balk_at(first)
                 return False
         return True
@@ -2120,6 +2431,11 @@ class TaskRun:
         spawn, `set`, `set_args`, release, resume, activate and deactivate, then the
         hand-on to the next task. Returns the payload."""
         spec, env = self.spec, self.env
+        if spec.only_ends and self.ended is None:
+            self._release_kept(own=True)
+            if not self.child:
+                self._end_flow("finished")
+            return payload
         if spec.signal is not None:
             self.parts.run.signals.fire(
                 self._named(spec.signal), True, payload, self.entity
@@ -2152,11 +2468,12 @@ class TaskRun:
                 ),
                 self.scope(),
             )
-        self.entity.attributes.update(
-            self._generated(spec.attribute_changes)
-            if spec.set_generated
-            else spec.attribute_changes
-        )
+        if spec.attribute_changes:
+            self.entity.attributes.update(
+                self._generated(spec.attribute_changes)
+                if spec.set_generated
+                else spec.attribute_changes
+            )
         if spec.set_args:
             # Written in this process's own names, after `set`
             if self.arg_values is None:
@@ -2180,9 +2497,8 @@ class TaskRun:
             handed,
             self.parts.run.routes.get(spec.name),
             env,
-            self.parts.run.holders.levels(),
-            item=self.flow.item,
-            scope=self.scope(handed) if spec.router.conditions else None,
+            # A router with a condition or a computed weight reads this scope
+            scope=self.scope(handed) if spec.router.reads_scope else None,
         )
         # The end event succeeds once the next task is chosen, before the hand-on.
         self._set_ended(handed, ok=True, result=payload)
@@ -3069,6 +3385,8 @@ class TaskRun:
         """At the task's true end, not a resume, gives back the units a `request` wait
         branch won and cancels any wait-branch event still live, so a renege, a
         failing wait or an abandon leaves nothing reserved."""
+        if not self.spec.waits_first and not self._lost_requests:
+            return  # nothing below was made
         for request in self._wait_held:
             if request in request.resource.users:
                 request.resource.release(request)
@@ -3091,6 +3409,8 @@ class TaskRun:
                 the grant or not, with its branch, as a restart does: the unit is
                 held, and the wait that is made again reuses the request.
         """
+        if not self._wait_events:
+            return
         branches = self.spec.wait.branches if self.spec.wait is not None else {}
         if self._expansion is not None:
             branches = self._expansion[1]
@@ -3127,6 +3447,8 @@ class TaskRun:
         only those on a resource that is down or that a preemption already took, and
         with `own`, only those this flow's process asked for, because the child flows
         of one entity share its kept units."""
+        if not self.entity.held:
+            return
         for name in list(self.entity.held):
             request = self.entity.held[name]
             resource = request.resource
@@ -3167,7 +3489,8 @@ class TaskRun:
             value = self.status("interrupted", cause=cause)
         self.publish(value)
         stats.task_interrupted(spec.name, self.task_id, preempted=preempted)
-        self._seat.owes_resume = self._seat.started
+        if spec.batch is not None:
+            self._seat.owes_resume = self._seat.started
         return spec.on_interrupt != "abandon"
 
     def _abandon(self, interrupt: Interrupt, left: Optional[float] = None) -> None:
@@ -3257,6 +3580,11 @@ class TaskRun:
             self._cancel_awaiting()
             self._forget_preempted()
             raise _HandlerFailed(reason) from None
+        finally:
+            # The handler ran in this process, which runs this instance again
+            self.parts.run.running_in[self.flow.process] = (
+                self if self._listed_as is None else self._listed_as
+            )
 
     def _cause_values(
         self, interrupt: Interrupt, left: Optional[float]
@@ -3290,6 +3618,13 @@ class TaskRun:
             extra["item"] = self.flow.item
         if "wait" in declared and self.spec.wait is not None:
             extra["wait"] = self.waits
+        # A caller may have passed it, by name or in its place after the task's id
+        if (
+            "context" in declared
+            and "context" not in extra
+            and "context" in list(declared)[1 + len(self.args) :]
+        ):
+            extra["context"] = self.context
         return extra
 
     def _note_unit(self, held: List[Any]) -> None:
@@ -3299,11 +3634,11 @@ class TaskRun:
         Args:
             held: The requests for the task's own resources.
         """
-        units = [
-            request.unit
-            for request in (*held, *self._wait_held, *self.flow.seized)
-            if getattr(request, "unit", None) is not None and not request.freed
-        ]
+        units = []
+        for requests in (held, self._wait_held, self.flow.seized):
+            for request in requests:
+                if getattr(request, "unit", None) is not None and not request.freed:
+                    units.append(request.unit)
         if units:
             slowest = min(units, key=lambda unit: unit.speed)
             self.unit = {"name": slowest.name, "speed": slowest.speed}
@@ -3372,6 +3707,22 @@ class TaskRun:
         else:
             return as_given(spec.patience)
         return checked_seconds(given, f"task '{spec.name}' patience")
+
+    def _skill_asked(self) -> str:
+        """The skill the task asks for.
+
+        Raises:
+            ValueError: If no unit of its resource has it, on duty or not.
+        """
+        assert self.spec.skill_of is not None and self.spec.resource_id is not None
+        skill = self.spec.skill_of.evaluate(self.scope())
+        resource = self.parts.run.holders.resources[self._named(self.spec.resource_id)]
+        problem = skill_problem(skill, getattr(resource, "units", None))
+        if problem:
+            raise ValueError(
+                f"task '{self.spec.name}' skill '{self.spec.skill}': {problem}"
+            )
+        return skill  # type: ignore[no-any-return]
 
     def _rank(self) -> Any:
         """The task's own priority for its resources, refused unless it compares."""
@@ -3701,14 +4052,24 @@ class TaskRun:
                 stop()
             self._cancel_wait_events()
             return str(error)
+        except BaseException:
+            # Such as a timeout that reads an attribute the entity does not have
+            for stop in stop_watching:
+                stop()
+            raise
         # A single-branch wait yields its event, as `yield event` does in SimPy, so
         # the task goes on in the step the event is processed; a group yields its
         # own condition.
         joined = root_event
         failure: Any = None
+        waited = joined if deadline is None else joined | deadline
         try:
-            yield joined if deadline is None else joined | deadline
+            yield waited
         except Interrupt:
+            # A signal that has not fired would keep this condition, and one more for
+            # each interrupt
+            if isinstance(waited, Condition) and not waited.triggered:
+                waited._remove_check_callbacks()
             raise
         except _CycleLimit:
             raise  # a loop of tasks that take no time is no failure of the task
@@ -4074,7 +4435,10 @@ class TaskRun:
                 if child.is_group:
                     walk(child)
 
-        walk(node)
+        # A group of many branches is asked again as each one ends, so they are read
+        # only for a condition that names a branch
+        if node.predicate.references.get("wait"):
+            walk(node)
         scope = replace(self.scope(), waits=waits, done_count=done_count)
         result = node.predicate.evaluate(scope)
         return bool(result)
@@ -4117,6 +4481,9 @@ class TaskRun:
         """An event that succeeds once the condition holds, and how to stop it."""
         env = self.env
         event = env.event()
+        inputs: Optional[Callable[[], Any]] = None
+        before: Any = None
+        attributes = self.entity.attributes
 
         def check() -> None:
             if not event.triggered and condition.evaluate(self.scope()):
@@ -4126,6 +4493,11 @@ class TaskRun:
         def check_later() -> None:
             """The check as another task's step calls it: an expression that cannot
             be evaluated fails the event, so the waiting task fails, not that task."""
+            nonlocal before
+            if inputs is not None and self.entity.attributes is attributes:
+                last, before = before, inputs()
+                if before is not None and before == last:
+                    return
             try:
                 check()
             except Exception as error:
@@ -4137,6 +4509,9 @@ class TaskRun:
 
         check()
         if not event.triggered:
+            inputs = condition.inputs(self.scope())
+            if inputs is not None:
+                before = inputs()
             env.watch_changes(check_later, queues=condition.reads_queues)
         return event, stop
 

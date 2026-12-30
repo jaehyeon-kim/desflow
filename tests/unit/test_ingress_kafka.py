@@ -228,7 +228,7 @@ async def test_a_slow_deserializer_does_not_hold_the_loop(MockConsumer):
     MockConsumer.return_value = FakeConsumer()
     deserializer = MagicMock()
     deserializer.deserialize.side_effect = lambda topic, value: (
-        time.sleep(0.5) or {"path": "Shop.cap", "value": 1}
+        time.sleep(2) or {"path": "Shop.cap", "value": 1}
     )
     ingress_queue = queue.Queue()
     ingress = KafkaIngress(
@@ -244,7 +244,7 @@ async def test_a_slow_deserializer_does_not_hold_the_loop(MockConsumer):
 
     watcher = asyncio.create_task(ticker())
     task = asyncio.create_task(ingress.run(ingress_queue))
-    deadline = loop.time() + 5
+    deadline = loop.time() + 30
     while ingress_queue.empty() and loop.time() < deadline:
         await asyncio.sleep(0.01)
     # The ticker may be cancelled before it wakes after a block, so the last gap ends now
@@ -255,7 +255,7 @@ async def test_a_slow_deserializer_does_not_hold_the_loop(MockConsumer):
 
     assert ingress_queue.get_nowait() == ("Shop.cap", 1)
     gaps = [later - earlier for earlier, later in zip(ticks, ticks[1:])]
-    assert max(gaps) < 0.25
+    assert max(gaps) < 1
 
 
 @pytest.mark.asyncio

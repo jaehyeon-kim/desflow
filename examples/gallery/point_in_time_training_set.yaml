@@ -29,6 +29,7 @@ arrivals:
     spawn: features
 
 tasks:
+  # --8<-- [start:key]
   features:
     payload:
       customer_id: {gen: entity}
@@ -47,5 +48,6 @@ tasks:
         condition: upstream.sessions_30d < 5
         then: {gen: boolean, p: 0.6}
         else: {gen: boolean, p: 0.05}
+  # --8<-- [end:key]
 
 run: {until: 40 days}

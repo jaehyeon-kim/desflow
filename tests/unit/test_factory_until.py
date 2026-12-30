@@ -1,8 +1,8 @@
 """`replicate` reads `run.until` of a blueprint a factory loads, as it does for a path.
 
 Every YAML blueprint of the capture (the cases of `test_second_run.py`) that has a
-`run.until` is replicated with its path and with a factory that loads it, with no
-`until`, and both give the same values.
+`run.until` is read by its path and by a factory that loads it, and both give the
+same time.
 """
 
 import contextlib
@@ -10,6 +10,7 @@ import functools
 import importlib.util
 import logging
 import os
+import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -45,7 +46,10 @@ def test_a_factory_that_loads_a_blueprint_has_its_run_until(name, path):
             patch("pyiceberg.catalog.rest.RestCatalog", MagicMock()),
         ):
             factory = functools.partial(SimulationContext.from_yaml, path)
-            assert default_until(factory) == default_until(path), name
+            found = default_until(path)
+            assert default_until(factory) == found, name
+            written = re.search(r"^run:.*\buntil:", Path(path).read_text(), re.M)
+            assert found is not None or written is None, name
     finally:
         logging.disable(logging.NOTSET)
 

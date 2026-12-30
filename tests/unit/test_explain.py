@@ -546,6 +546,26 @@ def test_a_put_without_a_resource_marks_everything_after_it():
         assert found[key].analytical is None and "park" in found[key].reason
 
 
+@pytest.mark.parametrize("warmup", [None, 100.0])
+def test_verify_leaves_out_the_throughput_of_initial_entities(tmp_path, warmup):
+    """The entities that `initial` starts at once are no part of the rate, so a run
+    that counts them is not compared, and one that leaves them out by a warm-up is."""
+    head = f", warmup: {warmup}" if warmup else ""
+    file = tmp_path / "shop.yaml"
+    file.write_text(
+        f"simulation: {{sim_id: Shop, factor: 0{head}}}\n"
+        "arrivals: {orders: {dist: exponential, rate: 1, initial: 900, spawn: pack}}\n"
+        "tasks: {pack: {payload: {}}}\n"
+    )
+    context = SimulationContext.from_yaml(file)
+    found = context.analyze(verify=True, until=20_000, seed=1).verification
+    [row] = [c for c in found.comparisons if c.measure == "throughput"]
+    if warmup:
+        assert row.differs is False and row.measured == pytest.approx(1, abs=0.03)
+    else:
+        assert row.differs is None and "initial" in row.reason
+
+
 def test_a_supported_measure_with_no_reading_says_so():
     from desflow.analysis.intervals import interval
     from desflow.explain.compare import compare

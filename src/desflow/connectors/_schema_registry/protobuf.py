@@ -8,11 +8,12 @@ and `ProtobufWireFormatEncoder`).
 """
 
 import base64
+import functools
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from google.protobuf import json_format
-from google.protobuf.descriptor import Descriptor, FileDescriptor
+from google.protobuf.descriptor import Descriptor, FieldDescriptor, FileDescriptor
 from google.protobuf.message import DecodeError, Message
 
 from desflow.connectors._schema_registry.errors import SerializationError
@@ -169,6 +170,102 @@ def read_glue_index(buf: bytes | memoryview) -> tuple[int, memoryview]:
     return index, view[used:]
 
 
+# The kinds of fields whose values the message class takes as `ParseDict` gives them
+_WHOLE = {
+    FieldDescriptor.TYPE_INT32,
+    FieldDescriptor.TYPE_INT64,
+    FieldDescriptor.TYPE_UINT32,
+    FieldDescriptor.TYPE_UINT64,
+    FieldDescriptor.TYPE_SINT32,
+    FieldDescriptor.TYPE_SINT64,
+    FieldDescriptor.TYPE_FIXED32,
+    FieldDescriptor.TYPE_FIXED64,
+    FieldDescriptor.TYPE_SFIXED32,
+    FieldDescriptor.TYPE_SFIXED64,
+}
+_SIMPLE: dict[int, type] = {
+    **dict.fromkeys(_WHOLE, int),
+    FieldDescriptor.TYPE_DOUBLE: float,
+    FieldDescriptor.TYPE_STRING: str,
+    FieldDescriptor.TYPE_BOOL: bool,
+}
+
+
+@functools.lru_cache(maxsize=256)
+def _known_fields(descriptor: Descriptor) -> dict[str, Any] | None:
+    """Finds the fields of a message whose values need no conversion.
+
+    Args:
+        descriptor (Descriptor): The message.
+
+    Returns:
+        dict[str, Any] | None: By key of a record, the Python type of a simple field, the
+            descriptor of a message inside this one, or None for a field that only
+            `ParseDict` can set. None in place of the dictionary when that is so for
+            the whole message.
+    """
+    if descriptor.file.package == "google.protobuf" or any(
+        len(oneof.fields) > 1 for oneof in descriptor.oneofs
+    ):
+        return None
+    fields: dict[str, Any] = {}
+    for field in descriptor.fields:
+        # `ParseDict` takes this name too
+        fields.setdefault(field.json_name, None)
+    for field in descriptor.fields:
+        # protobuf 7 has no `label`, and the first releases of protobuf 5 only that
+        repeated = getattr(field, "is_repeated", None)
+        if repeated is None:
+            repeated = field.label == FieldDescriptor.LABEL_REPEATED
+        if field.type == FieldDescriptor.TYPE_MESSAGE and not repeated:
+            inside = field.message_type
+            # Null is a value of this type, and no value of any other
+            holds_null = inside.full_name == "google.protobuf.Value"
+            fields[field.name] = None if holds_null else inside
+        else:
+            fields[field.name] = None if repeated else _SIMPLE.get(field.type)
+    return fields
+
+
+def _simple_values(descriptor: Descriptor, data: dict) -> dict[str, Any] | None:
+    """Returns what the message class takes for a record of simple values.
+
+    `ParseDict` looks at each value in Python, which takes longer than the rest of the
+    encoding. The class sets the same values itself.
+
+    Args:
+        descriptor (Descriptor): The message.
+        data (dict): The record, or the part of it for this message.
+
+    Returns:
+        dict[str, Any] | None: The values by field, without the keys that the schema
+            does not have. None when only `ParseDict` can say what they mean.
+    """
+    fields = _known_fields(descriptor)
+    if fields is None:
+        return None
+    values = {}
+    for key, value in data.items():
+        if key not in fields:
+            if type(key) is not str or key[:1] == "[":  # the name of an extension
+                return None
+            continue
+        kind = fields[key]
+        found = type(value)
+        if found is kind:
+            if kind is float and value - value != 0:  # not a finite number
+                return None
+            values[key] = value
+        elif found is dict and isinstance(kind, Descriptor):
+            inside = _simple_values(kind, value)
+            if not inside:  # a message with no field set is written all the same
+                return None
+            values[key] = inside
+        elif value is not None or kind is None:
+            return None
+    return values
+
+
 def encode(message_type: type[Message], data: Any) -> bytes:
     """Writes a record as a Protobuf message, with no index.
 
@@ -191,6 +288,12 @@ def encode(message_type: type[Message], data: Any) -> bytes:
         raise SerializationError(
             f"Expected a {message_type.__name__} or a dict, not {type(data).__name__}"
         )
+    values = _simple_values(message_type.DESCRIPTOR, data)
+    if values is not None:
+        try:
+            return message_type(**values).SerializeToString()
+        except (TypeError, ValueError):
+            pass  # `ParseDict` says what does not fit
     try:
         message = json_format.ParseDict(
             data, message_type(), ignore_unknown_fields=True

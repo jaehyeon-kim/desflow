@@ -1,16 +1,20 @@
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Union
+from enum import Enum
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Union
 
 import numpy as np
 
 from desflow.models.distributions import (
     LIST_PARAMETERS,
     PARAMETERS,
+    TIME_LIST_PARAMETERS,
+    TIME_PARAMETERS,
     Distribution,
     get_distribution,
 )
+from desflow.utils import time_to_seconds
 
 
 def _number(value: Any) -> Union[int, float]:
@@ -20,6 +24,15 @@ def _number(value: Any) -> Union[int, float]:
     if isinstance(value, (int, float)):
         return value
     return float(value)
+
+
+def _time(value: Any) -> Union[int, float]:
+    """A number of seconds: a number as `_number` reads it, or a duration such as
+    `"5 min"`."""
+    try:
+        return _number(value)
+    except ValueError:
+        return time_to_seconds(value) if isinstance(value, str) else _number(value)
 
 
 def finite_number(name: str, value: Any) -> None:
@@ -49,13 +62,14 @@ class DistributionConfig:
     """
     Configuration for a statistical distribution used in the simulation.
 
-    This config is dynamically updatable. For example, you can change the `rate`
-    of an 'exponential' distribution via Kafka, and the `Sampler` will instantly
-    use the new rate for the next event. The family (`dist`) is fixed at load, and
+    Its parameters can change during the run. For example, a Kafka message can set the
+    `rate` of an 'exponential' distribution, and the next draw uses the new rate. The
+    family (`dist`) is fixed at load, and
     only its parameters change live.
 
     Numbers are stored as given: an integer stays an integer, as in SimPy, and a live
-    update to 0.5 is not cast to an integer.
+    update to 0.5 is not cast to an integer. A parameter that is a time also takes a
+    duration, such as `"5 min"`.
     The family and its parameters are checked when the config is built, against the
     registry of distributions in `desflow.models.distributions`.
 
@@ -87,6 +101,9 @@ class DistributionConfig:
         stream (Optional[str]): The name of the random sequence it draws from: its
             registry path without the sim id, such as `arrival.orders`. Set by the
             registry when the config is registered; not a constructor argument.
+        factor (float): What each draw is multiplied by: 1, or the `factor` of an
+            incident while it lasts. Not a constructor argument and not a registry
+            path.
 
     Raises:
         ValueError: If the family is unknown, a parameter it does not take is given,
@@ -109,6 +126,28 @@ class DistributionConfig:
     counts: Optional[List[float]] = None
     p: Optional[float] = None
     stream: Optional[str] = field(default=None, init=False, repr=False, compare=False)
+    factor: float = field(default=1.0, init=False, repr=False, compare=False)
+
+    if TYPE_CHECKING:
+        # A time also takes a duration, such as "5 min", which is stored in seconds
+        def __init__(
+            self,
+            dist: str,
+            rate: Optional[float] = None,
+            mean: Union[float, str, None] = None,
+            std: Union[float, str, None] = None,
+            low: Union[float, str, None] = None,
+            value: Union[float, str, None] = None,
+            high: Union[float, str, None] = None,
+            mode: Union[float, str, None] = None,
+            shape: Optional[float] = None,
+            scale: Union[float, str, None] = None,
+            values: Optional[Sequence[Union[float, str]]] = None,
+            weights: Optional[Sequence[float]] = None,
+            edges: Optional[Sequence[Union[float, str]]] = None,
+            counts: Optional[Sequence[float]] = None,
+            p: Optional[float] = None,
+        ) -> None: ...
 
     def __post_init__(self):
         family = get_distribution(self.dist)
@@ -116,6 +155,9 @@ class DistributionConfig:
             value = getattr(self, name)
             if value is None:
                 continue
+            read = (
+                _time if name in (*TIME_PARAMETERS, *TIME_LIST_PARAMETERS) else _number
+            )
             try:
                 if name in LIST_PARAMETERS:
                     if isinstance(value, (str, bytes)) or not isinstance(
@@ -124,9 +166,9 @@ class DistributionConfig:
                         # Read item by item, a text or a mapping would give numbers
                         # its writer never meant
                         raise TypeError(f"{value!r} is not a list")
-                    setattr(self, name, [_number(item) for item in value])
+                    setattr(self, name, [read(item) for item in value])
                 else:
-                    setattr(self, name, _number(value))
+                    setattr(self, name, read(value))
             except (TypeError, ValueError):
                 kind = "a list of numbers" if name in LIST_PARAMETERS else "a number"
                 raise ValueError(
@@ -151,6 +193,8 @@ class DistributionConfig:
         assert mean is not None  # only called with a mean
         if not mean > 0:
             raise ValueError(f"exponential mean must be greater than 0, got {mean}")
+        if math.isinf(mean):
+            raise ValueError(f"exponential mean must be a finite number, got {mean}")
         self.rate = 1.0 / mean
         self.mean = None
 
@@ -239,10 +283,14 @@ class Unit:
             1 is the time as the task gives it.
         on_duty (bool): Whether it takes work. A unit that goes off duty while it works
             finishes that work first.
+        skills (Optional[Sequence[str]]): What it can do: a request with a `skill` is
+            served only by a unit that has it. None, the default, does everything. It
+            is not a registry path.
     """
 
     speed: float = 1.0
     on_duty: bool = True
+    skills: Optional[Sequence[str]] = None
 
     def __post_init__(self) -> None:
         if (
@@ -253,6 +301,17 @@ class Unit:
             raise ValueError(f"speed must be a number above 0, got {self.speed!r}")
         if not isinstance(self.on_duty, bool):
             raise ValueError(f"on_duty must be true or false, got {self.on_duty!r}")
+        if self.skills is not None:
+            if (
+                not isinstance(self.skills, (list, tuple))
+                or not self.skills
+                or not all(isinstance(each, str) and each for each in self.skills)
+            ):
+                raise ValueError(
+                    f"skills is a list of one name or more, got {self.skills!r}; a "
+                    f"unit without skills does everything"
+                )
+            self.skills = tuple(self.skills)
         # A path keeps the type it starts with, and a speed of 1 can become 1.2
         self.speed = float(self.speed)
 
@@ -273,8 +332,8 @@ class ResourceConfig(CapacityConfig):
         units (Optional[Dict[str, Unit]]): Its named units, or None for a resource
             whose units are alike. The capacity is then the number of units, and
             only `on_duty` of a unit changes how many take work.
-        choose (Optional[str]): Which free unit takes the next request, `longest_idle`
-            or `in_order`; None without `units`.
+        choose (Optional[str]): Which free unit takes the next request, one of
+            `resources.units.CHOICES`; None without `units`.
     """
 
     queue_limit: Optional[int] = None
@@ -373,10 +432,132 @@ class BreakdownConfig:
             raise ValueError(f"clock must be calendar or busy, got '{self.clock}'")
 
 
+def check_incident_advances(
+    every: DistributionConfig, lasts: DistributionConfig, what: str
+) -> None:
+    """Refuses an incident whose two times both always take 0 seconds, because it would
+    start and end for ever at one instant.
+
+    Args:
+        every: The time from the end of one, or the start of the run, to the next.
+        lasts: How long one goes on.
+        what: The place, such as `"incident 'slow_payments'"`.
+
+    Raises:
+        ValueError: With `what` in the message, if both always give 0.
+    """
+    if _always_zero(every) and _always_zero(lasts):
+        raise ValueError(
+            f"{what}: every and lasts both always give 0, so it would start and end "
+            f"for ever at one instant; give one of them a time above 0"
+        )
+
+
+class NotGiven(Enum):
+    """Stands for a value that was not given, where None is a value of its own."""
+
+    VALUE = "not given"
+
+
+@dataclass
+class IncidentConfig:
+    """
+    A fault that comes at random, lasts for a drawn time, and ends.
+
+    It either multiplies the times of whole distributions, with `factor`, or sets
+    registry paths, with `value`.
+
+    Attributes:
+        targets (List[str]): What it changes: with `factor`, services and arrivals by
+            their path, such as `Shop.service.pay`; with `value`, registry paths, such
+            as `Shop.resources.packers.current_cap`.
+        every (DistributionConfig): The time from the end of one, or the start of the
+            run, to the start of the next.
+        lasts (DistributionConfig): How long one goes on.
+        factor (Optional[float]): What each time drawn from a target is multiplied by.
+            Above 0. A service then takes longer with 5, and an arrival comes more
+            often with 0.2.
+        value (Any): What each target is set to. At the end it gets back the value it
+            had, unless something else changed it meanwhile. None is the value "no
+            limit" of a capacity.
+        hits (Optional[int]): How many of the targets one incident takes, drawn at each
+            start; None for all of them.
+        record (Optional[Dict[str, Any]]): What its ground-truth records hold beside
+            `incident` and `phase`.
+        active (bool): Whether it can start when the run begins. The registry path
+            `<sim_id>.incidents.<name>.active` turns it on and off.
+    """
+
+    targets: List[str]
+    every: DistributionConfig
+    lasts: DistributionConfig
+    factor: Optional[float] = None
+    value: Any = NotGiven.VALUE
+    hits: Optional[int] = None
+    record: Optional[Dict[str, Any]] = None
+    active: bool = True
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.targets, str)
+            or not isinstance(self.targets, Sequence)
+            or not self.targets
+            or not all(isinstance(path, str) for path in self.targets)
+        ):
+            raise ValueError(
+                f"an incident's targets are a list of registry paths, got "
+                f"{self.targets!r}"
+            )
+        self.targets = list(self.targets)
+        seen: Set[str] = set()
+        for path in self.targets:
+            if path in seen:
+                raise ValueError(f"an incident's targets name '{path}' twice")
+            seen.add(path)
+        if (self.factor is None) == (self.value is NotGiven.VALUE):
+            raise ValueError(
+                "an incident needs a factor, which multiplies the times of its "
+                "targets, or a value, which it sets them to"
+                + ("" if self.factor is None else ", and not both")
+            )
+        if self.factor is not None:
+            finite_number("an incident's factor", self.factor)
+            if not self.factor > 0:
+                raise ValueError(
+                    f"an incident's factor must be above 0, got {self.factor!r}"
+                )
+        if self.hits is not None and (
+            isinstance(self.hits, bool)
+            or not isinstance(self.hits, int)
+            or not 1 <= self.hits <= len(self.targets)
+        ):
+            raise ValueError(
+                f"an incident's hits is a whole number from 1 to the number of its "
+                f"targets, {len(self.targets)}, got {self.hits!r}"
+            )
+        if self.record is not None:
+            if not isinstance(self.record, Mapping):
+                raise ValueError(
+                    f"an incident's record is a mapping of names to values, got "
+                    f"{self.record!r}"
+                )
+            for key in ("incident", "phase"):
+                if key in self.record:
+                    raise ValueError(
+                        f"an incident's record has a {key} already; give yours "
+                        f"another name"
+                    )
+        if not isinstance(self.active, bool):
+            raise ValueError(
+                f"an incident's active is true or false, got {self.active!r}"
+            )
+        check_incident_advances(self.every, self.lasts, "an incident")
+
+
 @dataclass
 class SimParameter:
     """
-    The master schema representing the state of a specific simulation entity (like a production line).
+    The parameters of one simulation, for a low-level model to register.
 
     This object is registered with the `SimulationRegistry`, which flattens
     the nested dictionaries into dot-notation paths (e.g., 'Shop.arrival.orders.rate').
@@ -393,10 +574,12 @@ class SimParameter:
         breakdowns (Dict[str, BreakdownConfig]): How each named resource breaks
             down, registered at `<sim_id>.breakdown.<resource>.time_to_failure` and
             `.repair`.
-        variables (Dict[str, Any]): Flexible user-defined state variables (e.g., int, float, bool, str)
-            used to drive custom logic, track string-based states, or act as external control dials.
+        variables (Dict[str, Any]): Values of your own (numbers, text, lists or
+            mappings) that can be changed during the run.
         faults (Dict[str, Dict[str, float]]): The rate of each delivery fault, by the
             sink's name, registered at `<sim_id>.faults.<sink>.<fault>.rate`.
+        incidents (Dict[str, IncidentConfig]): The incidents, registered at
+            `<sim_id>.incidents.<name>.every`, `.lasts` and `.active`.
     """
 
     sim_id: str
@@ -411,6 +594,7 @@ class SimParameter:
     variables: Dict[str, Any] = field(default_factory=dict)
     # The delivery faults of the sinks
     faults: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    incidents: Dict[str, IncidentConfig] = field(default_factory=dict)
 
 
 def parameters_from_moments(

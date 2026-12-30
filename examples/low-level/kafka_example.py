@@ -143,7 +143,7 @@ def run():
     # )
     # Then pass: topic_serializers={"sim-events": avro_serializer}
     # Generate AVRO_SCHEMA from AvroBaseModel rather than a plain Pydantic model;
-    # see Use Avro and Pydantic. TaskEvent above has no .avro_schema().
+    # see Avro and Schema Registry. TaskEvent above has no .avro_schema().
     egress = KafkaEgress(
         telemetry_topic="sim-telemetry",
         event_topic="sim-events",

@@ -95,10 +95,12 @@ def _lowlevel_records(caps=CapacityConfig(current_cap=1, max_cap=1)):
     return rec.records
 
 
-def _builder_records(**capacity):
+def _builder_records(capacity_given=True, **capacity):
     rec = RecordingEgress()
     app = SimulationContext("C4", factor=0.0)
-    app.add_resource("machine", **(capacity or {"current_cap": 1, "max_cap": 1}))
+    if capacity_given and not capacity:
+        capacity = {"current_cap": 1, "max_cap": 1}
+    app.add_resource("machine", **capacity)
     app.add_service("work", dist="constant", value=5.0)
     app.add_arrival("jobs", dist="constant", value=2.0)
     app.add_egress(rec)
@@ -141,7 +143,7 @@ def test_c4_default_capacity():
 
     for records in (
         _lowlevel_records(None),
-        _builder_records(),
+        _builder_records(capacity_given=False),
         _yaml_records("c4_default_capacity.yaml"),
     ):
         assert _started(records) == EXPECTED_STARTS
@@ -1590,4 +1592,5 @@ def test_keep_survives_a_child_that_abandons_or_balks(tmp_path, child, n):
     outcome = run_yaml_text(tmp_path, text, {"cars": [0] * n, "rivals": [1] * n})
     assert outcome.error is None
     assert times(outcome.records, "rival", "started") == expected
+    assert bool(times(outcome.records, "wash", "balked")) is (child != "abandon")
     assert outcome.app_or_env.get_resource("machine").count == 0

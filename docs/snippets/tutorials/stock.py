@@ -8,7 +8,7 @@ python stock.py 2>/dev/null
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, SimulationContext, Transfer
 
 logging.basicConfig(
     level=logging.INFO, format="%(levelname)s [%(asctime)s] %(message)s"
@@ -39,7 +39,7 @@ def shop(delivery: float = 60) -> SimulationContext:
     @app.task(
         service_id="packing",
         resource_id="packers",
-        get={"container": "stock", "amount": 1},
+        get=Transfer(container="stock", amount=1),
     )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
@@ -59,7 +59,7 @@ def shop(delivery: float = 60) -> SimulationContext:
     app.add_arrival("deliveries", dist="constant", value=100)
 
     # Adds the delivery to the shelf; waits while there is no room for it all
-    @app.task(put={"container": "stock", "amount": delivery})
+    @app.task(put=Transfer(container="stock", amount=delivery))
     def restock(task_id: int):
         return {"event_type": "stock_delivered"}
 

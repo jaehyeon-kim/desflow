@@ -1,5 +1,5 @@
-# The Run Length guide: a setup function called once, when the run starts. Needs
-# run_before_logic.py beside it. Run it with: desflow run run_before.yaml
+# The Start, End and Warm-up page: a setup function called once, when the run starts.
+# Needs run_before_logic.py beside it. Run it with: desflow run run_before.yaml --stdout
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 resources:

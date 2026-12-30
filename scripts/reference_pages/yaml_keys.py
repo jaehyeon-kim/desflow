@@ -1,7 +1,12 @@
 """The YAML Keys page, and its sections the skill also uses."""
 
+import importlib
+import inspect
+import json
+import re
 from typing import Dict, List, Optional, Set
 
+from .meanings import meanings
 from .schema import blueprint_schema, default_text, models_in, ref_name, type_text
 
 
@@ -17,6 +22,67 @@ def paragraphs(text: str) -> List[str]:
     return [" ".join(part.split()) for part in text.strip().split("\n\n") if part]
 
 
+def _lead(text: str) -> str:
+    """The first sentence of a paragraph."""
+    return re.split(r"(?<=[.])\s+(?=[A-Z`])", text, maxsplit=1)[0]
+
+
+def _folded(texts: List[str]) -> List[str]:
+    """Paragraphs in a block that the reader opens."""
+    lines = ['??? note "Exact rules"', ""]
+    for text in texts:
+        lines += [f"    {text}", ""]
+    return lines
+
+
+def connector_keys(kind: str) -> Dict[str, Dict[str, inspect.Parameter]]:
+    """The keys that `config` takes, by the short name of the connector.
+
+    Args:
+        kind: `egress` or `ingress`.
+
+    Returns:
+        Dict[str, Dict[str, inspect.Parameter]]: The arguments of each class. Further
+            arguments that it passes on stand under `other keys`.
+    """
+    from desflow.blueprint.build import EGRESS_TYPES, INGRESS_TYPES
+
+    found = {}
+    types = EGRESS_TYPES if kind == "egress" else INGRESS_TYPES
+    for name, (module, cls, _) in types.items():
+        signature = inspect.signature(getattr(importlib.import_module(module), cls))
+        found[name] = {
+            "other keys" if one.kind is one.VAR_KEYWORD else key: one
+            for key, one in signature.parameters.items()
+        }
+    return found
+
+
+def _connectors(kind: str) -> List[str]:
+    """A fold for each connector, with the keys of its `config`."""
+    words = meanings("connector_key_meanings.yaml")
+    lines = [
+        "`config` depends on `type`. Each block below has the keys of one type:",
+        "",
+    ]
+    for name, keys in connector_keys(kind).items():
+        lines += [f'??? note "{name}"', "", "    | Key | What it does | Default |"]
+        lines.append("    |---|---|---|")
+        for key, one in keys.items():
+            shown = key if one.kind is one.VAR_KEYWORD else f"`{key}`"
+            default = "required" if one.default is one.empty else "none"
+            if one.kind is one.VAR_KEYWORD:
+                default = ""
+            elif one.default is not one.empty and one.default is not None:
+                # As YAML writes it, so `true` and not `True`
+                default = f"`{json.dumps(one.default).strip(chr(34))}`"
+            lines.append(
+                f"    | {shown} | {words.of(f'{kind}.{name}', key)} | {default} |"
+            )
+        lines.append("")
+    return lines
+
+
 def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
     """One section per top-level key of a blueprint, as lines of Markdown.
 
@@ -28,7 +94,8 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
         level: The heading level of the top-level keys.
         kinds: Whether to list the keys of each generator kind. The skill lists them;
             the YAML Keys page links to the Generators section, which has a page for
-            each kind.
+            each kind. The YAML Keys page also says what each key does, and folds the
+            exact rules of a model.
 
     Returns:
         List[str]: The lines of Markdown.
@@ -48,13 +115,17 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
             primary[key] = models[0]
     anchors = {model: key for key, model in primary.items()}
     taken: Set[str] = set()
+    words = meanings("yaml_key_meanings.yaml")
 
     def table(model: str) -> List[str]:
         required = set(defs[model].get("required", []))
         rows = ["| Key | Type | Default |", "|---|---|---|"]
+        if not kinds:
+            rows = ["| Key | What it does | Type | Default |", "|---|---|---|---|"]
         for name, prop in defs[model]["properties"].items():
+            does = "" if kinds else f"{words.of(model, name)} | "
             rows.append(
-                f"| `{name}` | {type_text(prop, defs, anchors)} | "
+                f"| `{name}` | {does}{type_text(prop, defs, anchors)} | "
                 f"{default_text(prop, name in required)} |"
             )
         return rows
@@ -65,9 +136,22 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
         lines: List[str] = []
         if heading:
             lines += [heading, ""]
-        for paragraph in paragraphs(defs[model].get("description", "")):
-            lines += [paragraph, ""]
-        lines += table(model) + [""]
+        texts = paragraphs(defs[model].get("description", ""))
+        if kinds:
+            for paragraph in texts:
+                lines += [paragraph, ""]
+            lines += table(model) + [""]
+        else:
+            lead = _lead(texts[0]) if texts else ""
+            if heading and lead:
+                lines += [lead, ""]
+            lines += table(model) + [""]
+            if heading and lead:
+                # The first sentence stands above the table already
+                texts = [texts[0][len(lead) :].strip(), *texts[1:]]
+            texts = [text for text in texts if text]
+            if texts:
+                lines += _folded(texts)
         for prop in defs[model]["properties"].values():
             for nested in models_in(prop, defs):
                 if nested not in taken and nested not in primary.values():
@@ -78,12 +162,16 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
     for key, prop in top.items():
         required = key in schema.get("required", [])
         lines += [f"{hashes} {key}", ""]
+        if not kinds:
+            lines += [words.of("sections", key), ""]
         # A key that is one model needs no link to the table that follows
         kind = "mapping" if ref_name(prop) else type_text(prop, defs, anchors)
         lines.append(f"Type: {kind}. " + ("Required." if required else "Optional."))
         lines.append("")
         if key in primary:
             lines += section(primary[key], None)
+            if not kinds and key in ("egress", "ingress"):
+                lines += _connectors(key)
         else:
             for nested in models_in(prop, defs):
                 if nested not in taken:
@@ -111,7 +199,7 @@ def yaml_keys_body(level: int = 2, kinds: bool = True) -> List[str]:
         else:
             lines += [
                 "The [Generators](../generators/index.md) section has a page for each "
-                "kind, with its keys, an example and its JSON Schema.",
+                "kind, with its keys and an example.",
                 "",
             ]
     return lines
@@ -122,14 +210,17 @@ def yaml_keys_page() -> str:
     lines = [
         "# YAML Keys",
         "",
-        "Every key a blueprint file takes, generated from the JSON Schema that ships "
-        "with desflow. [YAML Blueprints](../user-guide/writing-a-model/blueprints.md) explains how a "
+        "Every key that a blueprint file takes, and what it does. The page is generated "
+        "from the JSON Schema that ships with desflow. [YAML Blueprints](../build-a-model/ways-to-write-it/yaml-blueprints.md) explains how a "
         "file is read. "
-        "[Set Up Your Editor](../how-to/tools/set-up-your-editor.md) shows how to have "
+        "[Set Up Your Editor](../build-a-model/ways-to-write-it/set-up-your-editor.md) shows how to have "
         "your editor complete and check these keys as you type.",
         "",
         "Each section below is a top-level key. A table lists the keys that an entry "
-        "of it takes, and a section follows for each entry nested in it. Where a "
+        "of it takes, and a section follows for each entry nested in it. **Exact rules** "
+        "opens the details, such as which keys cannot stand together.",
+        "",
+        "Where a "
         "value is a number, a whole number, `true` or `false`, or one of a fixed "
         "set of names, a `${VAR}` or `${VAR:-default}` reference is also "
         "accepted, and a number can also be written in quotes, such as `'1000'`. "

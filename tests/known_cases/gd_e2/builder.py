@@ -1,4 +1,4 @@
-"""GD-E2: Run until a process ends and return its value.
+"""GD-E2: Run until a process ends.
 
 Builder form of `model.yaml`.
 """

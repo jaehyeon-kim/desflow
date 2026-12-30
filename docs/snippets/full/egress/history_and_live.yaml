@@ -1,0 +1,44 @@
+# Ten minutes of history at once, then half a minute of live orders: live records go to
+# the console, the history to the folder lake, and every record to the folder audit.
+#
+# Needs the parquet extra, which holds the file writers.
+# Run it with: desflow run history_and_live.yaml
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  # From go_live_at on, 1 simulated second takes 1 real second
+  logical_start_time: -10m
+  go_live_at: now
+
+# --8<-- [start:egress]
+egress:
+  # Only the records stamped at go_live_at or later
+  - {type: Console, when: live}
+  # Only the records stamped before go_live_at
+  - type: Jsonl
+    config: {default_path: lake/orders.jsonl}
+    when: history
+  # No when: everything
+  - type: Jsonl
+    config: {default_path: audit/orders.jsonl}
+# --8<-- [end:egress]
+
+resources:
+  packers: {current_cap: 1, max_cap: 2}
+
+services:
+  packing: {dist: constant, value: 1.5}
+
+arrivals:
+  # An order every 2 seconds on average
+  orders: {dist: exponential, rate: 0.5, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
+# 10 minutes of history and 30 live seconds
+run: {until: 630}

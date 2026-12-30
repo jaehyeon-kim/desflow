@@ -44,13 +44,20 @@ FROZEN_MESSAGE = (
 # The widenings a 1.x release may make. Any other difference from the 1.0 schema fails.
 WIDENINGS = {
     "new key or definition": "a key of `properties` or a definition of `$defs` is one that no 1.0 blueprint uses",
-    "new member or value": "a member of `anyOf` or `oneOf`, or a value of `enum`, only adds what is accepted",
-    "wider limit": "`minimum`, `exclusiveMinimum` and `minItems` fall or go; `maximum` and `maxItems` rise or go",
+    "new member or value": "a member of `anyOf`, or a value of `enum`, only adds what is accepted. A new member of `oneOf` can match what another one accepts, which is then refused, so it is listed in `NEW_ONE_OF` once checked",
+    "wider limit": "`minimum`, `exclusiveMinimum` and `minItems` fall or go; `maximum` and `maxItems` rise or go. A list inside a list that loses its limit may join the outer one",
     "required key removed": "a key that is no longer required accepts a blueprint that omits it",
     "additionalProperties opened": "`additionalProperties` from `false` to `true` or to a schema accepts more keys",
     "pattern kept": "a pattern changes while every frozen sample still matches it",
     "free keyword": "`$id`, `$schema`, `title`, `description` and `default` change no blueprint's validity",
 }
+
+# The members added to a `oneOf` since 1.0, as `_show` writes them, each checked to
+# match nothing that another member of its list accepts
+NEW_ONE_OF: Tuple[str, ...] = (
+    # The only generator whose `gen` is `wave`
+    '{"$ref": "#/$defs/Wave"}',
+)
 
 FREE = ("$id", "$schema", "title", "description", "default")
 LOWER_BOUNDS = ("minimum", "exclusiveMinimum", "minItems")
@@ -165,6 +172,18 @@ def _problems(frozen: Any, now: Any, where: str = "#") -> List[str]:
     return found
 
 
+def _still_accepted(member: Any, now: List[Any], where: str) -> bool:
+    """Whether the list `now` accepts all that `member` of the frozen list did: one
+    member does, or `member` is a list with at most a limit beside it, and `now`
+    accepts each of its parts."""
+    if any(not _problems(member, other, where) for other in now):
+        return True
+    limits = {"anyOf", *FREE, *LOWER_BOUNDS, *UPPER_BOUNDS}
+    if not isinstance(member, dict) or "anyOf" not in member or set(member) - limits:
+        return False
+    return all(_still_accepted(part, now, where) for part in member["anyOf"])
+
+
 def _keyword(keyword: str, frozen: Any, now: Any, where: str) -> List[str]:
     if keyword in ("properties", "$defs"):  # new key or definition
         if not isinstance(now, dict):
@@ -179,7 +198,14 @@ def _keyword(keyword: str, frozen: Any, now: Any, where: str) -> List[str]:
     if keyword in ("anyOf", "oneOf"):  # new member
         if not isinstance(now, list):
             return _equal(where, frozen, now)
-        return [
+        added = [
+            _differs(f"{where}/{index}", ABSENT, member, "a new member of `oneOf`")
+            for index, member in enumerate(now)
+            if keyword == "oneOf"
+            and not any(not _problems(old, member, where) for old in frozen)
+            and _show(member) not in NEW_ONE_OF
+        ]
+        return added + [
             _differs(
                 f"{where}/{index}",
                 member,
@@ -187,9 +213,7 @@ def _keyword(keyword: str, frozen: Any, now: Any, where: str) -> List[str]:
                 "no member of the current list is it or a widening of it",
             )
             for index, member in enumerate(frozen)
-            if not any(
-                not _problems(member, other, f"{where}/{index}") for other in now
-            )
+            if not _still_accepted(member, now, f"{where}/{index}")
         ]
     if keyword == "enum":  # new value
         if not isinstance(now, list):
@@ -333,10 +357,24 @@ INTERVAL = "$defs/Stats/properties/interval"
 BOUNDS = "$defs/Integer/properties/bounds"
 FUNCTION = "$defs/Aggregate/properties/function/anyOf/0"
 
+
+def _joined(lost: int = 0) -> Callable[[Dict[str, Any]], None]:
+    """Moves the numbers of `until` into the outer list without their limit, and leaves
+    out the first `lost` of them."""
+
+    def mutate(schema: Dict[str, Any]) -> None:
+        until = _at(schema, "$defs/Run/properties/until")
+        inner, *others = until["anyOf"]
+        until["anyOf"] = inner["anyOf"][lost:] + others
+
+    return mutate
+
+
 # One narrowing for each keyword of the schema and each rule of `WIDENINGS`, with the
 # earlier findings that a summary of the schema let through (S3, R2, T1). Each is
 # applied to a copy of the frozen schema, and each must fail the walk.
 NARROWINGS: List[Tuple[str, str, Callable[[Dict[str, Any]], None]]] = [
+    ("anyOf", "a list joined to the outer one without a member", _joined(lost=1)),
     ("properties", "a key removed", _drop(ADD, "args")),
     (
         "properties",
@@ -347,6 +385,7 @@ NARROWINGS: List[Tuple[str, str, Callable[[Dict[str, Any]], None]]] = [
     ("anyOf", "a member removed", _pop(TIME, 0)),
     ("anyOf", "a member narrowed", _set(f"{TIME}/1", "type", "integer")),
     ("oneOf", "a member removed", _pop(f"{GAP}/oneOf", 0)),
+    ("oneOf", "a member not checked", _add(f"{GAP}/oneOf", {"type": "boolean"})),
     ("enum", "a value removed", _pop(f"{FUNCTION}/enum", 0)),
     ("enum", "an empty enum", _set(FUNCTION, "enum", [])),
     ("enum", "an enum beside type (S3)", _set(WHEN, "enum", ["x"])),
@@ -443,11 +482,6 @@ WIDENINGS_APPLIED: List[Tuple[str, str, Callable[[Dict[str, Any]], None]]] = [
         _set("$defs", "NewWait", {"type": "object"}),
     ),
     ("new member or value", "an anyOf member", _add(TIME, {"type": "integer"})),
-    (
-        "new member or value",
-        "a oneOf member",
-        _add(f"{GAP}/oneOf", {"type": "boolean"}),
-    ),
     ("new member or value", "an enum value", _add(f"{FUNCTION}/enum", "median")),
     (
         "wider limit",
@@ -464,6 +498,7 @@ WIDENINGS_APPLIED: List[Tuple[str, str, Callable[[Dict[str, Any]], None]]] = [
         "an exclusiveMinimum beside anyOf removed",
         _drop(INTERVAL, "exclusiveMinimum"),
     ),
+    ("wider limit", "a list without its limit joined to the outer one", _joined()),
     ("wider limit", "a minItems lowered", _set(f"{ADD}/args", "minItems", 1)),
     ("wider limit", "a maxItems raised", _set(BOUNDS, "maxItems", 3)),
     ("required key removed", "a required key removed", _pop("$defs/Add/required", 0)),

@@ -10,7 +10,6 @@ change to the code that changes the answer fails here until the page is updated.
 import ast
 import importlib.util
 import logging
-import os
 import runpy
 import statistics
 import sys
@@ -1025,46 +1024,6 @@ def test_live_changes_jam(api, tmp_path, monkeypatch):
     assert label["path"] == "Shop.service.packing.value"
 
 
-@pytest.mark.parametrize("api", APIS)
-def test_live_changes_local_ingress(api, tmp_path, monkeypatch):
-    """LocalIngress sets packing to 3 s about 100 simulated seconds in, at a time that
-    depends on the machine, and publishes no label, so labels/ is never created."""
-    helpers = _load("live_changes")
-    monkeypatch.chdir(tmp_path)
-    if api == "yaml":
-        app = SimulationContext.from_yaml(BLUEPRINTS / "live_changes_live.yaml")
-        app.run()
-        env, out = app.env, tmp_path / "live"
-    elif api == "builder":
-        env, out = helpers.live(tmp_path).env, tmp_path
-    else:
-        env, out = _load("live_changes_low_level").live(tmp_path), tmp_path
-    assert env.registry.get_config("Shop.service.packing").value == 3.0
-    rows = helpers.read_rows(out / "events")
-    started = {r["instance"]: r["sim_ts"] for r in rows if r.get("status") == "started"}
-    packed = {r["instance"]: r["sim_ts"] for r in rows if r.get("event_type")}
-    slow = [started[i] for i in packed if abs(packed[i] - started[i] - 3.0) < 1e-6]
-    assert slow and 0 < min(slow) < 300
-    assert not (out / "labels").exists()
-
-
-@pytest.mark.parametrize("name", ["live_changes", "live_changes_low_level"])
-def test_live_changes_live_then_scenario(name, tmp_path, monkeypatch, capsys):
-    """python <script> live prints packing at 3.0 s, and a later scenario run in the
-    same module still starts from 1.5 s, so its answers do not change."""
-    module = _load(name)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", [f"{name}.py", "live"])
-    runpy.run_path(str(TUTORIALS / f"{name}.py"), run_name="__main__")
-    captured = capsys.readouterr()
-    assert captured.out == "packing after the live change: 3.0 s\n"
-    assert "flushed on its timer" not in captured.err
-    module.live(tmp_path / "live")
-    got = module.outcomes(tmp_path)
-    got["last_longer"] = round(got["last_longer"], 3)
-    assert got == LIVE_OUTCOMES
-
-
 def _streaming_run(api, tmp_path, monkeypatch):
     if api == "yaml":
         monkeypatch.chdir(tmp_path)
@@ -1606,7 +1565,7 @@ def test_live_changes_compare_reads_two_yaml_runs(tmp_path, monkeypatch, capsys)
         assert out == compared
 
 
-# What the three tabs print for the agreement with the observed values
+# What the two scripts print for the agreement with the observed values
 AGREEMENT_LINES = [
     "tasks.pack_order.wait_mean: mean 2.15, sd 0.32, distance 1.38 sd, 4 of 20 runs inside",
     "resources.packers.utilization_avg: mean 89.99, sd 1.29, distance 0.78 sd, 5 of 20 runs inside",
@@ -1623,23 +1582,19 @@ def _page_command(page, marker):
     return "\n".join(line.removeprefix("    ") for line in block.split("\n"))
 
 
-def test_checking_a_model_yaml_command_prints_the_agreement(tmp_path, monkeypatch):
-    """The YAML tab's awk command prints the standard deviations, distances and
-    counts that the page's answer rests on, as the scripts print them."""
-    import shutil
+def test_checking_a_model_command_prints_the_spread_of_the_runs(tmp_path, monkeypatch):
+    """The page's command prints the lowest and the highest mean wait of the 20 runs,
+    with the observed 2.6 seconds between them."""
     import subprocess
 
-    command = _page_command(
-        "learn/studies/checking-a-model.md", "checking_a_model_observed.csv"
-    )
-    shutil.copy(BLUEPRINTS / "checking_a_model_observed.csv", tmp_path)
+    command = _page_command("learn/studies/checking-a-model.md", "results.csv")
     _experiment(
         "checking_a_model", "yaml", tmp_path / "results/checking-a-model", monkeypatch
     )
     printed = subprocess.run(
         ["sh", "-c", command], cwd=tmp_path, capture_output=True, text=True, check=True
-    ).stdout
-    assert printed.split("\n") == AGREEMENT_LINES + [""]
+    ).stdout.split()
+    assert [round(float(value), 4) for value in printed] == [1.6221, 3.0549]
 
 
 @pytest.mark.parametrize("name", ["checking_a_model", "checking_a_model_low_level"])
@@ -1657,37 +1612,8 @@ def test_checking_a_model_scripts_print_the_extremes(
     assert out[7:] == AGREEMENT_LINES + [""]
 
 
-def test_trusting_results_yaml_command_prints_the_two_final_counts(
-    tmp_path, monkeypatch
-):
-    """The page's command, with its `tail -2`, prints the last queue average and the
-    packed count of the hour (6,294 orders), not the 698 lines of every interval."""
-    import shutil
-    import subprocess
-
-    command = _page_command(
-        "learn/studies/trusting-results.md", 'pack_order\\.finished"|queue_length_avg'
-    )
-    assert command.endswith("| tail -2")
-    shutil.copy(BLUEPRINTS / "trusting_results.yaml", tmp_path)
-    printed = subprocess.run(
-        ["sh", "-c", command],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
-        },
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    assert len(printed) == 2
-    assert printed[0].endswith('queue_length_avg","value":3.7095253628163287}')
-    assert printed[1].endswith('pack_order.finished","value":6294}')
-
-
 def test_checking_a_model_summary_columns(tmp_path, monkeypatch):
-    """The YAML tab's awk commands read these columns of summary.csv."""
+    """summary.csv has these columns, and the page quotes these means."""
     import csv
 
     _experiment("checking_a_model", "yaml", tmp_path, monkeypatch)

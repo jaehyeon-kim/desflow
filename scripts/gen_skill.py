@@ -77,6 +77,7 @@ SECTIONS: Dict[str, str] = {
     "processes": "Python functions that run beside the tasks, named with `!python`.",
     "start_state": "The entities that are in the model when the run starts, waiting or in service.",
     "scenario": "Changes to a parameter at set times in the run, and records of what was true then.",
+    "incidents": "Faults that come at random, last for a drawn time and end.",
     "ingress": "Where parameter changes and arrivals come in from: Local, File, Kafka, Postgres or Redis.",
     "egress": "Where records go out to: Console, Kafka, Parquet, Jsonl, Iceberg, Postgres, Redis, Http or Otlp.",
     "batching": "How records are grouped before they are sent.",
@@ -158,7 +159,7 @@ def blueprint_keys() -> str:
 
 
 def distributions() -> str:
-    """`references/distributions.md`: the families, as on the Distributions page."""
+    """`references/distributions.md`: every family, with its rules and an example."""
     from desflow.models.distributions import TIME_LIST_PARAMETERS, TIME_PARAMETERS
 
     times = ", ".join(f"`{p}`" for p in TIME_PARAMETERS + TIME_LIST_PARAMETERS)
@@ -475,7 +476,7 @@ def files() -> Dict[str, str]:
 PLUGIN_NAME = "desflow"
 PLUGIN_DESCRIPTION = (
     "Adds the desflow agent skill and an MCP server with the tools that write nothing. "
-    "Both need desflow installed: uv tool install 'desflow[mcp]>=1.1'."
+    "Both need desflow installed: uv tool install 'desflow[mcp]>={version}'."
 )
 PLUGIN_REPOSITORY = "https://github.com/jaehyeon-kim/desflow"
 PLUGIN_AUTHOR = "Jaehyeon Kim"
@@ -506,10 +507,11 @@ def plugin_files(release: str = "") -> Dict[str, str]:
         Dict[str, str]: Each file's path from the repository root and its content.
     """
     release = release or version()
+    described = PLUGIN_DESCRIPTION.format(version=release)
     base: Dict[str, object] = {
         "name": PLUGIN_NAME,
         "version": release,
-        "description": PLUGIN_DESCRIPTION,
+        "description": described,
         "author": {"name": PLUGIN_AUTHOR},
         "homepage": PLUGIN_REPOSITORY,
         "repository": PLUGIN_REPOSITORY,
@@ -538,15 +540,15 @@ def plugin_files(release: str = "") -> Dict[str, str]:
         "plugin/.antigravity-plugin/plugin.json": {
             "name": PLUGIN_NAME,
             "version": release,
-            "description": PLUGIN_DESCRIPTION,
+            "description": described,
             "logo": PLUGIN_LOGO.removeprefix("./"),
         },
         "plugin/mcp_config.json": PLUGIN_MCP,
         ".claude-plugin/marketplace.json": {
             "name": PLUGIN_NAME,
-            "description": PLUGIN_DESCRIPTION,
+            "description": described,
             "owner": {"name": PLUGIN_AUTHOR},
-            "plugins": [{**entry, "description": PLUGIN_DESCRIPTION}],
+            "plugins": [{**entry, "description": described}],
         },
         ".agents/plugins/marketplace.json": {"name": PLUGIN_NAME, "plugins": [entry]},
     }

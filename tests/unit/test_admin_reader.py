@@ -52,6 +52,49 @@ MODELS = dotted.CASES
 IDS = [case[0] for case in MODELS]
 
 
+# The models that end with an error in this test, with the reason. Any other model that
+# does fails the test
+_ERROR = "the model shows an error that ends its run"
+_NO_FILE = "a test writes the file it replays"
+NOT_RUN: Dict[str, str] = {
+    "blueprint:c6_stop_failed.yaml": _ERROR,
+    "blueprint:s3_unsorted.yaml": _ERROR,
+    "blueprint:c6_strict.yaml": "a strict run is late at factor 0",
+    "file:docs/snippets/ci/.pre-commit-config.yaml": "a file for a CI service, not a model",
+    "file:docs/snippets/ci/model-tests.yml": "a file for a CI service, not a model",
+    "file:docs/snippets/ci/pipeline.yml": "a file for a CI service, not a model",
+    "file:docs/snippets/full/arrivals-from-data/queried_orders.yaml": "needs a database",
+    "file:docs/snippets/full/arrivals-from-data/recorded_then_live.yaml": "needs Kafka",
+    "file:docs/snippets/full/arrivals-from-data/stored_orders.yaml": _NO_FILE,
+    "file:docs/snippets/full/failures/unhandled.yaml": _ERROR,
+    "file:docs/snippets/server/replay-yaml/main.yaml": _NO_FILE,
+    "file:docs/snippets/yaml/packing_replay.yaml": _NO_FILE,
+    "file:docs/snippets/yaml/stream_orders.yaml": "needs Kafka",
+    **{
+        f"file:tests/conformance/yaml_only/{name}.yaml": _NO_FILE
+        for name in (
+            *("cv_032_034_steps", "cv_040_every", "cv_040_segments", "cv_099_sync"),
+            *("v1_service_time", "v2_timeout", "v3_values", "v4_draws", "v10_weights"),
+        )
+    },
+    **{
+        f"file:tests/known_cases/{name}/model.yaml": _ERROR
+        for name in (
+            "cv_060",
+            "gd_tt6",
+            "st_c09",
+            "st_p08",
+            "st_t02",
+            "st_x02",
+            "st_x03",
+        )
+    },
+    "file:tests/known_cases/cv_114/model.yaml": _NO_FILE,
+}
+# A `!python` function of this one names a variable that the copy has renamed
+NOT_RENAMED = {"file:docs/snippets/full/live-parameters/changes_from_code.yaml"}
+
+
 class _Capture(BaseEgress):
     def __init__(self) -> None:
         self.records: List[dict] = []
@@ -169,11 +212,12 @@ def _environment(rename: bool):
 def test_each_event_is_filed_under_its_own_sim_id_service_and_status(
     name, make, until, run, rename
 ):
+    if name in NOT_RUN:
+        pytest.skip(NOT_RUN[name])
+    if rename and name in NOT_RENAMED:
+        pytest.skip("its Python function names a variable")
     with _environment(rename):
-        try:
-            sim_id, records = _records(make, until, run)
-        except Exception as exc:
-            pytest.skip(f"the model does not run here: {type(exc).__name__}")
+        sim_id, records = _records(make, until, run)
     if not any(
         isinstance(r["value"], dict) and "path_id" in r["value"] for r in records
     ):

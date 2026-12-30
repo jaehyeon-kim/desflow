@@ -28,11 +28,13 @@ services:
 arrivals:
   orders: {dist: exponential, rate: 0.015, spawn: order}
 
+# --8<-- [start:key]
 tasks:
   order:
     resource: packers
     service: pack
     id_field: order_id
     payload: {event_type: packed}
+# --8<-- [end:key]
 
 run: {until: 2 hours}

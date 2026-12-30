@@ -20,7 +20,9 @@ from desflow import (
     DynamicRealtimeEnvironment,
     DynamicResource,
     Entity,
+    Next,
     Router,
+    Rule,
     Sampler,
     SimParameter,
     Upstream,
@@ -61,11 +63,11 @@ TASKS = {
 # --8<-- [start:routes]
 ROUTES = {
     "pick": Router(
-        {"when": [{"condition": "attr.gift == 1", "task": "wrap"}], "default": "pack"}
+        Next(when=[Rule(condition="attr.gift == 1", task="wrap")], default="pack")
     ),
     "wrap": Router("pack"),
     # Weights draw from a generator, set in processes()
-    "pack": Router({"weights": {"ship": 9, "pack": 1}}),
+    "pack": Router(Next(weights={"ship": 9, "pack": 1})),
     "ship": Router(None),
 }
 SETS = {"wrap": {"wrapped": 1}}

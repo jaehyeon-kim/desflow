@@ -6,10 +6,10 @@ draw is made with `Sampler`, from the random sequence the blueprint's generator 
 place uses, so the draws are the blueprint's. The four sinks are functions, and `run`
 takes one of them.
 
-Needs: the kafka and postgres extras, because the file imports every sink, and the
-parquet extra for the file sink. The console needs no service. The Kafka sink needs a
-broker (odctl up kafka-lite) and the PostgreSQL sink a database (odctl up postgres).
-Run it with: python docs/snippets/generate-data/send_data_to_a_sink_low_level.py
+Needs: nothing for the console. The Kafka sink needs the kafka extra and a broker (odctl
+up kafka-lite), the PostgreSQL sink the postgres extra and a database (odctl up postgres),
+and the file sink the parquet extra.
+Run it with: python send_data_to_a_sink_low_level.py
 SINK sets the sink: console (the default), kafka, postgres or file.
 """
 
@@ -21,9 +21,6 @@ from desflow import (
     ConsoleEgress,
     DistributionConfig,
     DynamicRealtimeEnvironment,
-    JsonlStorageEgress,
-    KafkaEgress,
-    PostgresEgress,
     Sampler,
 )
 
@@ -37,16 +34,20 @@ def console_sink() -> ConsoleEgress:
     return ConsoleEgress()
 
 
-def kafka_sink() -> KafkaEgress:
+def kafka_sink():
     """Writes the records to the topic `orders`."""
+    from desflow import KafkaEgress
+
     return KafkaEgress(
-        bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+        bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
         event_topic="orders",
     )
 
 
-def postgres_sink() -> PostgresEgress:
+def postgres_sink():
     """Writes each record as a row of the table `orders`."""
+    from desflow import PostgresEgress
+
     return PostgresEgress(
         DSN,
         tables={
@@ -58,8 +59,10 @@ def postgres_sink() -> PostgresEgress:
     )
 
 
-def file_sink() -> JsonlStorageEgress:
+def file_sink():
     """Writes the records to a JSON Lines file."""
+    from desflow import JsonlStorageEgress
+
     return JsonlStorageEgress(
         default_path=f"{os.environ.get('DEST_PATH', 'data')}/orders.jsonl"
     )

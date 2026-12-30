@@ -144,16 +144,21 @@ def _recording(seen: List[Tuple[str, Dict[str, Any]]], mutate=None):
     real = arrivals_module.Entity
     counts: Dict[str, int] = {}
 
-    def make(*args: Any, **kwargs: Any) -> Any:
-        entity = real(*args, **kwargs)
-        if str(entity.arrival).startswith("zz_"):
-            seen.append((entity.arrival, copy.deepcopy(entity.attributes)))
-            number = counts[entity.arrival] = counts.get(entity.arrival, 0) + 1
-            if mutate is not None:
-                mutate(entity, number - 1)
-        return entity
+    def recording(build: Any) -> Any:
+        def make(*args: Any, **kwargs: Any) -> Any:
+            entity = build(*args, **kwargs)
+            if str(entity.arrival).startswith("zz_"):
+                seen.append((entity.arrival, copy.deepcopy(entity.attributes)))
+                number = counts[entity.arrival] = counts.get(entity.arrival, 0) + 1
+                if mutate is not None:
+                    mutate(entity, number - 1)
+            return entity
 
-    return patch.object(arrivals_module, "Entity", make)
+        return make
+
+    stand_in = recording(real)
+    stand_in.arrived = recording(real.arrived)
+    return patch.object(arrivals_module, "Entity", stand_in)
 
 
 NUMPY = [np.float32(1.5), np.int64(3), np.int32(3), np.bool_(True)]
@@ -528,7 +533,9 @@ for _label, _bad in _COUNT_PLACES:
     for _value in (-1, math.nan, math.inf, True):
         if _label == "a batch size" and _value == -1:
             continue  # a size below 0 is read when the batch closes, not at load
-        _needle = "batch size gave" if _label == "a batch size" else ""
+        _needle = "batch size gave" if _label == "a batch size" else "count"
+        if _label == "a resume limit":
+            _needle = "limit"
         REFUSED.append((f"{_label} {_value!r}", _count(_bad, _value), _needle))
 REPLAYS = {
     f"a replay time of {bad!r}": (["1,a", f"{bad},b", "3,c"], "row 2 has no valid time")

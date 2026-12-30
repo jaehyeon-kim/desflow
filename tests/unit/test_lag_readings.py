@@ -34,4 +34,4 @@ def test_a_run_on_pace_reads_a_lag_near_zero(factor, back):
         if r.get("path_id") == "system.simulation.lag_seconds"
     ]
     assert lags, "no lag reading"
-    assert max(lags) < 0.5, lags
+    assert -0.1 < min(lags) and max(lags) < 0.5, lags

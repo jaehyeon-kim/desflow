@@ -339,7 +339,7 @@ def test_postgres_ingress_makes_its_pool_on_every_run(name, make, until, run):
         run_with(app, kept)
         seen.clear()
         run_with(app, kept)
-        second = [s for s in fake.statements if "CREATE" in s]
+        second = [s for s in fake.statements if "CREATE TABLE" in s]
         pools = len(fake.pools)
     assert pools == 2, f"{name}: {pools} pools made in two runs"
     assert len(second) == 2, f"{name}: the table set-up ran {len(second)} times"
@@ -355,7 +355,7 @@ class FakeRedis:
         self.loop: Any = None
         self.clients: List[Any] = []
         self.errors: List[str] = []
-        self.commands: List[str] = []
+        self.records = 0
 
     def from_url(self, *args: Any, **kwargs: Any) -> Any:
         client = MagicMock()
@@ -364,15 +364,26 @@ class FakeRedis:
 
         pipe = MagicMock()
 
-        async def execute() -> None:
+        sent: List[int] = []
+
+        def run_script(script: str, streams: int, *given: str) -> None:
+            # The streams, and for each the text of its records, one on a line
+            sent.append(sum(text.count("\n") + 1 for text in given[streams:]))
+
+        async def execute(raise_on_error: bool = True) -> List[Any]:
             if asyncio.get_running_loop() is not client.loop:
                 self.errors.append("a client used in another event loop")
                 raise RuntimeError("attached to a different loop")
-            self.commands.append("execute")
+            self.records += sum(sent)
+            answers = [None] * len(sent)
+            sent.clear()
+            return answers
 
         async def aclose() -> None:
             client.closed = True
 
+        pipe.eval = run_script
+        pipe.xadd = lambda stream, fields: sent.append(1)
         pipe.execute = execute
         client.pipeline.return_value = pipe
         client.aclose = aclose
@@ -394,10 +405,10 @@ def test_redis_egress_makes_its_client_on_every_run(name, make, until, run):
             until,
             run,
             connector,
-            lambda: list(fake.commands),
-            reset=fake.commands.clear,
+            lambda: fake.records,
+            reset=lambda: setattr(fake, "records", 0),
         )
-    assert second == fresh, f"{name}: {len(second)} writes, fresh {len(fresh)}"
+    assert second == fresh, f"{name}: {second} records, fresh {fresh}"
     assert fake.errors == [], f"{name}: {fake.errors[:1]}"
 
 
@@ -453,6 +464,8 @@ def test_kafka_connectors_make_their_clients_and_topics_on_every_run(
     fake = FakeKafka()
     with (
         patch("desflow.connectors.egress.kafka.AIOKafkaProducer", fake.producer),
+        # The stand-in takes each record by itself
+        patch("desflow.connectors.egress.kafka._takes_batches", lambda settings: False),
         patch("desflow.connectors.ingress.kafka.AIOKafkaConsumer", fake.consumer),
         patch.object(KafkaEgress, "_create_topics", lambda self: fake.create_topics()),
         patch.object(KafkaIngress, "_create_topic", lambda self: fake.create_topics()),
@@ -467,4 +480,7 @@ def test_kafka_connectors_make_their_clients_and_topics_on_every_run(
                 _run(app, until, run, egress, [ingress])
     kinds = [kind for kind, _loop in fake.made]
     assert kinds.count("consumer") == 2, f"{name}: {kinds}"
+    assert kinds.count("producer") == 2, f"{name}: {kinds}"
+    # The source's topic. The sink is given no topics to make, only a router
+    assert fake.topics == 2
     assert len({id(loop) for kind, loop in fake.made if kind == "consumer"}) == 2

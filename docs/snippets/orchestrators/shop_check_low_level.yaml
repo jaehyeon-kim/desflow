@@ -1,0 +1,34 @@
+# A study of shop_low_level.py for an orchestrator: do three packers keep the mean wait
+# short?
+#
+# It runs one hour of the shop 20 times with 20 seeds, after a 3-minute warm-up. The
+# command exits 1, and run_experiment raises CheckFailed, when the check fails, and
+# either one fails the orchestrator's task.
+# Run it with: desflow experiment shop_check_low_level.yaml
+
+experiment: packers
+
+question: Do three packers keep the mean wait under 1 second?
+
+# --8<-- [start:model]
+model: {function: !python shop_low_level.model, sim_id: Shop}
+# --8<-- [end:model]
+
+until: 1 h
+
+warmup: 3 min
+
+replications: 20
+
+seed: 42
+
+measures: [tasks.pack.wait_mean]
+
+variants:
+  three: {Shop.resources.packers.current_cap: 3}
+
+checks:
+  # The upper end of the interval must be under 1 second
+  - {measure: tasks.pack.wait_mean, variant: three, max: 1}
+
+output: results/packers

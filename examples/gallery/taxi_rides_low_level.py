@@ -56,6 +56,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
     gap = DistributionConfig(dist="exponential", rate=0.1)
     gap.stream = "arrival.rides"
 
+    # --8<-- [start:key]
     def source():
         for number in itertools.count(1):
             yield env.timeout(sampler.sample(gap))
@@ -77,6 +78,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
                 "payment": weighted(payment, PAYMENT),
             }
             env.publish_event(f"rides-{number}", ride, task="ride", instance=number - 1)
+
+    # --8<-- [end:key]
 
     env.process(source())
 

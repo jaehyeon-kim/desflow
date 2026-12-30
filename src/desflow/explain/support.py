@@ -31,7 +31,7 @@ from collections import Counter
 from typing import Dict, Iterable, List
 
 from desflow.explain.loads import mixed_priorities, users
-from desflow.explain.models import PROCESS_ID_PREFIX, VERIFY_HINT, Graph
+from desflow.explain.models import PROCESS_ID_PREFIX, VERIFY_HINT, Edge, Graph
 
 
 def static_marks(graph: Graph, order: bool = True) -> Dict[str, str]:
@@ -117,20 +117,25 @@ def after(graph: Graph, starts: List[str]) -> List[str]:
     Returns:
         List[str]: Task node ids.
     """
-    reached: List[str] = []
+    ways = _ways(graph)
+    # A dictionary keeps the order in which the tasks were reached
+    reached: Dict[str, None] = {}
     frontier = list(starts)
     while frontier:
-        source = frontier.pop()
-        for edge in graph.edges:
-            if (
-                edge.source == source
-                and edge.kind in ("spawn", "next")
-                and edge.target.startswith("task:")
-                and edge.target not in reached
-            ):
-                reached.append(edge.target)
+        for edge in ways.get(frontier.pop(), ()):
+            if edge.target.startswith("task:") and edge.target not in reached:
+                reached[edge.target] = None
                 frontier.append(edge.target)
-    return reached
+    return list(reached)
+
+
+def _ways(graph: Graph) -> Dict[str, List[Edge]]:
+    """The spawn and next edges, by the node each leaves."""
+    ways: Dict[str, List[Edge]] = {}
+    for edge in graph.edges:
+        if edge.kind in ("spawn", "next"):
+            ways.setdefault(edge.source, []).append(edge)
+    return ways
 
 
 def affected(graph: Graph, starts: List[str]) -> List[str]:
@@ -162,26 +167,24 @@ def affected(graph: Graph, starts: List[str]) -> List[str]:
     for parent, first in ((n.id, set(n.joins)) for n in graph.nodes if n.joins):
         for task in {*first, *after(graph, sorted(first))}:
             waiting.setdefault(task, []).append(parent)
-    reached: List[str] = []
+    ways = _ways(graph)
+    reached: Dict[str, None] = {}
     # A task, and whether its own child flows come after `starts` too
     seen = {(task, True) for task in starts}
     frontier = list(seen)
     while frontier:
         source, whole = frontier.pop()
         found = [(parent, False) for parent in waiting.get(source, [])]
-        for edge in graph.edges:
-            if edge.source != source or edge.kind not in ("spawn", "next"):
-                continue
+        for edge in ways.get(source, ()):
             child = edge.kind == "spawn" and edge.target in children.get(source, ())
             if edge.target.startswith("task:") and (whole or not child):
                 found.append((edge.target, True))
         for step in found:
-            if step[0] not in reached:
-                reached.append(step[0])
+            reached.setdefault(step[0])
             if step not in seen:
                 seen.add(step)
                 frontier.append(step)
-    return reached
+    return list(reached)
 
 
 def downstream(graph: Graph, using: List[str]) -> List[str]:

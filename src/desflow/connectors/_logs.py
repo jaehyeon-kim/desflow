@@ -85,6 +85,9 @@ def hide_otlp_address(endpoint: str) -> None:
     given = [part for part in (parts.path.rstrip("/"), parts.query) if part]
     if not given:
         return
-    _hidden.update(given, map(_as_sent, given))
+    sent = [_as_sent(part) for part in given]
+    # The client may write a bracket as its code
+    coded = [part.replace("[", "%5B").replace("]", "%5D") for part in sent]
+    _hidden.update(given, sent, coded)
     for name in _OTLP_LOGGERS:
         logging.getLogger(name).addFilter(_without_secrets)

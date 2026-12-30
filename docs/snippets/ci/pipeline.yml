@@ -1,0 +1,22 @@
+name: Pipeline
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: pip install "desflow[parquet]" pytest
+
+      # For Python, run your script here, such as: python faulty_shop_builder.py
+      - run: desflow run test_a_data_pipeline.yaml
+
+      # Your pipeline runs here. It reads data/faulty_*.jsonl and writes data/count.txt
+
+      - run: pytest test_pipeline.py

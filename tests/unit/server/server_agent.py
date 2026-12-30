@@ -1,12 +1,8 @@
 """An AI agent that calls the MCP tools of a server over HTTP, for the tests here."""
 
 import asyncio
-import contextlib
-import threading
-import time
 
 import httpx2
-import uvicorn
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
@@ -55,21 +51,3 @@ class Token(httpx2.Auth):
     def auth_flow(self, request):
         request.headers["Authorization"] = f"Bearer {self._token}"
         yield request
-
-
-@contextlib.contextmanager
-def at_a_port(app):
-    """Serves an app at a port of its own, because the SDK's client needs a real one."""
-    web = uvicorn.Server(uvicorn.Config(app, port=0, log_config=None))
-    thread = threading.Thread(target=web.run)
-    thread.start()
-    end = time.monotonic() + 30
-    try:
-        while not web.started:
-            assert thread.is_alive() and time.monotonic() < end
-            time.sleep(0.02)
-        port = web.servers[0].sockets[0].getsockname()[1]
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        web.should_exit = True
-        thread.join(60)

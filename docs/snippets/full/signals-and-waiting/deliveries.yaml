@@ -1,0 +1,59 @@
+# Wait for Work That Already Runs: each packed order starts two deliveries, waits for
+# the label of its box, and is closed when both deliveries have ended.
+# Run it with: desflow run deliveries.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+resources:
+  vans: {current_cap: 1, max_cap: 1}
+
+services:
+  packing: {dist: constant, value: 3 s}
+  driving: {dist: constant, value: 20 s}
+
+arrivals:
+  # An order every 60 s
+  orders: {dist: constant, value: 60 s, spawn: pack}
+
+tasks:
+  pack:
+    service: packing
+    payload: {event_type: packed}
+    # --8<-- [start:spawn]
+    # Two deliveries start for each packed order
+    spawn: {task: deliver, count: 2}
+    # --8<-- [end:spawn]
+    next: sort
+  deliver:
+    service: driving
+    resource: vans
+    payload: {event_type: delivered}
+  sort:
+    # --8<-- [start:child]
+    # Start a child flow of label_box for this entity, with the box number as arg.box
+    wait:
+      any:
+        child:
+          task: label_box
+          args: {box: 7}
+        limit: {timeout: 30 s}
+    # --8<-- [end:child]
+    payload: {event_type: sorted}
+    next: close
+  label_box:
+    service: packing
+    payload:
+      event_type: box_labelled
+      box: {gen: expr, expr: arg.box}
+  close:
+    # --8<-- [start:running]
+    # Wait until every flow of the deliver task has ended, unless it has left with the
+    # van
+    wait:
+      running: {task: deliver, where: process.target != 'service', whole_flow: true}
+    # --8<-- [end:running]
+    payload: {event_type: closed}
+
+run: {until: 5 min}

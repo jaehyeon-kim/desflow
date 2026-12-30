@@ -76,7 +76,7 @@ def build(size: int = 1) -> SimulationContext:
 
     @app.arrival_loop("b")
     def b_arrivals(context):
-        for _ in range(1):
+        for _ in range(3):
             entity = yield context.wait_for_arrival("b")
             context.spawn(put_it(context.next_instance("put_it"), entity=entity))
 

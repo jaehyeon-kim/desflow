@@ -1,40 +1,31 @@
 # Queues and Capacity
 
-In its busy hour the shop gets 1.8 orders a second, and packing still takes 1.5 seconds. One packer cannot keep up. This page asks: **how many packers keep the mean wait under 10 seconds?**
-
-- **Decision:** the number of packers for the busy hour.
-- **Measures:** the packers' [utilisation](../concepts/queueing-basics.md#utilisation) and the mean wait.
-- **Runs:** four runs of the hour, one for each number of packers, each with the seed 42.
-- **Assumptions:** orders arrive at random at a steady rate, and every order takes the same time to pack.
-
-## What You Will Learn
-
-This page shows how to:
-
-- work out a resource's utilisation before running the model;
-- read the load, the stability and the bottleneck with `desflow explain`;
-- choose the fewest packers that keep the mean wait short.
-
-## What You Add
-
-This page adds more orders, then more packers, and `desflow explain`, which works out the load from the model before it runs. The shop is the one from [First Simulation](first-simulation.md), with the arrival rate of the busy hour and the number of packers as a setting you change between runs.
+At noon the shop gets busy: 1.8 orders a second, and packing still takes 1.5 seconds. This page finds how many packers keep the average wait under 10 seconds. It gets a first answer from one line of arithmetic, lets desflow check it, then runs the hour to measure the wait.
 
 ---
 
-## Work Out the Load
+## Calculate the Load
 
-Before running anything, work out how busy the packers would be. **[Utilisation](../concepts/queueing-basics.md#utilisation)** is the share of time a resource is busy:
+Each second brings 1.8 orders, and each order needs 1.5 seconds of packing. So each second brings 1.8 × 1.5 = 2.7 seconds of work. That is work for 2.7 packers, so 1 or 2 packers can never keep up, and 3 can.
 
-> utilisation = arrival rate × mean service time ÷ number of units
+Divide the work by the number of packers, and you have the share of time each packer is busy, the **[utilisation](../concepts/queueing-basics.md#utilisation)**:
 
-The **load** is the part above the division: arrival rate × mean service time. Here it is 1.8 orders a second × 1.5 seconds = 2.7, so each second brings 2.7 seconds of packing, enough work for 2.7 packers. One packer would be busy 270% of the time, which is impossible: it falls further behind with every order.
+| Packers | Utilisation | What happens |
+|---|---|---|
+| 1 | 2.7 ÷ 1 = 270% | impossible: the queue grows all day |
+| 2 | 2.7 ÷ 2 = 135% | impossible: the queue grows all day |
+| 3 | 2.7 ÷ 3 = 90% | the queue rises and falls |
+| 4 | 2.7 ÷ 4 = 67.5% | the queue is short |
 
-- With utilisation below 1 a model is **stable**: the queue rises and falls, but stays bounded.
-- At 1 or above it is not: the queue grows for as long as the run lasts, and every order waits longer than the one before.
+Below 100% a model is **stable**, which means that its queue clears again. At 100% or above it is unstable: the longer the day, the longer the orders wait.
 
-The shop needs at least 3 packers, the fewest that bring utilisation below 1: 2.7 ÷ 3 = 0.9. [Queueing Basics](../concepts/queueing-basics.md) explains utilisation, and why the queue grows without limit at 1 or above. Each resource in a model has its own utilisation. The one with the highest utilisation is the **[bottleneck](../concepts/queueing-basics.md#flow-balance-and-the-bottleneck)**: it decides how long everything waits.
+So the shop needs at least 3 packers. The table does not say how long an order waits with 3, and that is what the rest of the page finds.
 
-Here is the busy hour. The arrival rate is 1.8 orders a second, and `until` is one hour of simulation time:
+---
+
+## Set Up the Busy Hour
+
+This is the shop from [First Simulation](first-simulation.md) with more orders. `factor: 0` runs it at full speed, so the hour takes about a second:
 
 === "YAML"
 
@@ -73,8 +64,6 @@ Here is the busy hour. The arrival rate is 1.8 orders a second, and `until` is o
     app.add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
     ```
 
-    `spawn="pack_order"` starts the task for each arrival, as `spawn:` does in YAML, so this page needs no `@app.arrival_loop`.
-
 === "Low-level"
 
     ```python title="docs/snippets/tutorials/queues_and_capacity_low_level.py:load"
@@ -83,20 +72,43 @@ Here is the busy hour. The arrival rate is 1.8 orders a second, and `until` is o
     arrival={"orders": DistributionConfig(dist="exponential", rate=1.8)},
     ```
 
-A blueprint accepts a duration with a unit wherever it takes a time, such as `until: 1 h` and `value: 1.5 s`, and reads a plain number as seconds. A text that is a plain number, such as `"5"` or `"1e-3"`, is read as seconds too. `factor: 0` runs the hour unpaced: as fast as the computer can, in about a second. Nobody needs to watch this run in real time.
+You can write a time with its unit, such as `1.5 s` or `1 h`. A plain number is in seconds, and so are all results. A `rate` takes no unit: it is always how many per second. For a customer every 4 minutes, write `mean: 4 min` in its place.
+
+**For a model of your own,** set `until` to the whole time that you are open, such as `4 h`. A queue that grows slowly looks harmless after one hour. [Example: Number of Workers](../../run-a-study/compare-designs/number-of-workers.md) has a finished model and study to copy.
+
+The number of packers changes from run to run, so it is a setting and not a fixed number:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/queues_and_capacity.yaml:packers"
+    resources:
+      # The number of packers comes from the PACKERS variable, 1 when it is not set
+      packers:
+        current_cap: ${PACKERS:-1}
+        max_cap: 10
+    ```
+
+    `${PACKERS:-1}` reads the environment variable `PACKERS`, a value that you give in front of the command or with `--var`, and uses 1 when it is not set. Inside `{ }` it needs quotes: `{current_cap: "${PACKERS:-1}", max_cap: 10}`.
+
+=== "Builder"
+
+    ```python title="docs/snippets/tutorials/queues_and_capacity.py:packers"
+    app.add_resource("packers", current_cap=packers, max_cap=10)
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/tutorials/queues_and_capacity_low_level.py:packers"
+    resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
+    ```
+
+    Up to three orders are packed at once, as with a [SimPy resource](../../reference/simpy/simpy-compatibility.md#resources) of three units.
 
 ---
 
-## Explain the Load
+## Check the Load Before a Run
 
-`desflow explain` does this arithmetic from a YAML or builder model, without running it. It reads three numbers for each resource and works out the fourth:
-
-- **λ** (lambda), the arrival rate: `rate: 1.8` of `arrivals.orders`;
-- **μ** (mu), the service rate, one over the mean service time: `value: 1.5 s` of `services.packing` gives 1 ÷ 1.5 = 0.667 orders a second for each packer, one order every 1.5 seconds (40 a minute);
-- **c**, the number of units: `current_cap` of `resources.packers`;
-- **ρ** (rho), the utilisation: λ ÷ (c × μ).
-
-Save the files from [Full Files](#full-files) in one folder and run the commands there.
+`desflow explain` does the arithmetic of the table for you. It reads the model and does not run it, so it is quick even for a model that runs for hours. In what it prints, `c` is the number of packers and `ρ` is how busy they are, where 0.9 means 90%. The list below it explains the rest. Save the files from [Full Files](#full-files) in one folder first, and go there in the terminal, as [First Simulation](first-simulation.md#run-the-model) shows:
 
 === "YAML"
 
@@ -104,23 +116,15 @@ Save the files from [Full Files](#full-files) in one folder and run the commands
     desflow explain queues_and_capacity.yaml
     ```
 
-    The file is `queues_and_capacity.yaml` from [Full Files](#full-files). Its number of packers comes from the variable `PACKERS`, which [Run It With More Packers](#run-it-with-more-packers) sets. With `PACKERS` not set, the shop has one packer.
-
 === "Builder"
 
-    ```python title="docs/snippets/tutorials/queues_and_capacity.py:explain"
-    def explain(packers: int) -> str:
-        """The busy hour with `packers` packers, as `desflow explain` prints it."""
-        return render_terminal(shop(packers).analyze())
+    ```bash
+    desflow explain queues_and_capacity.py
     ```
-
-    `context.analyze()` returns the same analysis as an `Explanation`, and `render_terminal` prints it as the command does. `desflow explain` also loads a builder Python file that defines a `SimulationContext` at module level.
 
 === "Low-level"
 
-    `desflow explain` does not support low-level models. It reads which arrival starts which task and which resource each task uses, and a low-level model does not declare those links: its SimPy code makes them as it runs.
-
-For a YAML or builder model, it prints the graph from each arrival, the resources, the utilisation at each number of units the resource allows, and hints:
+    `desflow explain` does not read low-level models, because their SimPy code decides only during the run which task uses which resource.
 
 <!-- records: queues-explain -->
 ```text
@@ -158,48 +162,18 @@ Hints for utilisation 0.85:
   packers with 1 unit: utilisation 0.85 at a request every 1.76 seconds (34 a minute, 0.5667 a second)
 ```
 
-The output has four parts:
+Read it from the bottom:
 
-- The tree shows each order starting `pack_order`, which uses `packers`, and the flow ending after it.
-- The resources table gives λ (the arrival rate) 1.8 orders a second, μ (the rate one packer serves) 0.667 orders a second, c (the number of packers) 1 and utilisation ρ 2.7. The status is `CONGESTED` from utilisation 0.85 and `UNSTABLE` from 1, so it is `UNSTABLE`. The wait (`Wq`) and the number in the shop (`L`) are left blank, and the reason is printed below the tables: the queue grows for as long as the run lasts.
-- The table by units covers 1 to 10 packers, up to `max_cap`. Three packers are stable but congested at utilisation 0.9.
-- The first hint names 4 as the fewest packers at or below 0.85. The second hint keeps the current number of units. It gives the rate of requests into the resource at which utilisation reaches the target. With one packer, an arrival rate of 0.5667 orders a second, an order every 1.76 seconds (34 a minute), gives utilisation 0.85. In a network, that rate includes the requests that come back for rework, not only new arrivals.
+- **Hints** suggests a careful choice: 4 packers are the fewest that stay at or below 85% busy, a common limit that leaves some time to spare. It looks only at the load and knows nothing of your 10 seconds. So 3 may still be enough, and in a small shop with long services even an `OK` can be too few. Only a run tells you the wait. The last line keeps the one packer you have, and says how slowly the orders would have to come for that: one every 1.76 seconds.
+- **Bottleneck** names the resource with the highest utilisation, the one that slows everything else down. This shop has only one resource. [desflow explain](../../cli/explain.md#read-a-network-of-tasks) shows a shop with two.
+- **packers by units** is the table above, with utilisation as ρ. `CONGESTED` starts at 0.85 and `UNSTABLE` at 1.
+- **Resources** shows the shop as it is, with 1 packer. λ is the orders per second, μ the orders one packer can pack per second, and c the number of packers. Wq is the mean wait in the queue and L the mean number of orders in the shop. They show `-` where no formula gives them, as here.
 
 ---
 
-## Run It With More Packers
+## Measure the Wait
 
-The number of packers is the resource's `current_cap`. Each run sets it once:
-
-=== "YAML"
-
-    ```yaml title="docs/snippets/yaml/queues_and_capacity.yaml:packers"
-    resources:
-      # The number of packers comes from the PACKERS variable, 1 when it is not set
-      packers:
-        current_cap: ${PACKERS:-1}
-        max_cap: 10
-    ```
-
-    `${PACKERS:-1}` reads the environment variable `PACKERS`, and uses 1 when it is not set.
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/queues_and_capacity.py:packers"
-    app.add_resource("packers", current_cap=packers, max_cap=10)
-    ```
-
-=== "Low-level"
-
-    ```python title="docs/snippets/tutorials/queues_and_capacity_low_level.py:packers"
-    resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
-    ```
-
-    A `DynamicResource` with a `current_cap` of 3 behaves like a SimPy resource with three units: a request is granted as soon as any unit is free, so up to three orders are packed at once. [Resources](../../user-guide/resources/index.md) describes how it is built and why.
-
-    `env.run(until=...)` runs [SimPy's event loop](../../simpy/index.md#environment-and-the-event-list) until that time. `DynamicRealtimeEnvironment` is desflow's form of [SimPy's `RealtimeEnvironment`](../../simpy/index.md#real-time-environment). A resource's capacity is its [number of units](../../simpy/index.md#resources).
-
-To read the mean wait, switch on the built-in statistics at the `typical` level, which keeps the mean wait of every task; [Measuring a Run](measuring-a-run.md) explains the levels.
+`explain` says 4 packers to be safe, and the arithmetic says that 3 can keep up. To see whether the wait with 3 is already under 10 seconds, run the hour and measure it. The `stats` setting makes the run keep the mean wait of every task, and [Measuring a Run](measuring-a-run.md) shows what else it measures:
 
 === "YAML"
 
@@ -224,11 +198,23 @@ To read the mean wait, switch on the built-in statistics at the `typical` level,
 
     A low-level process has no task for desflow to watch, so on this page it reports to `env.stats` itself instead of publishing events: it calls `task_queued`, `task_started` and `task_finished` with the task's name and instance id. [Measuring a Run](measuring-a-run.md) explains these calls.
 
-Now run the hour with 1, 2, 3 and 4 packers:
+Now run the hour with different numbers of packers:
 
 === "YAML"
 
-    At the end, the run publishes the mean wait as `Shop.stats.tasks.pack_order.wait_mean`, among all its other records. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
+    Start with three. `--var` fills in `PACKERS`:
+
+    ```bash
+    desflow run queues_and_capacity.yaml --var PACKERS=3
+    ```
+
+    The run prints a line for each record, nearly 20,000 in all, and its statistics at the end. The mean wait is in the line with `wait_mean`:
+
+    ```text
+    [TEL] {'sim_ts': 3600.0, 'timestamp': '...', 'path_id': 'Shop.stats.tasks.pack_order.wait_mean', 'value': 1.8791946460820799}
+    ```
+
+    So with three packers an order waits 1.88 seconds on average. Run it again with 1, 2 and 4, or let the terminal do all four. `--stdout` prints the records as JSON lines, `grep` keeps the mean wait, and `tail -1` keeps its last reading:
 
     ```bash
     # The mean wait with one to four packers
@@ -266,7 +252,7 @@ Now run the hour with 1, 2, 3 and 4 packers:
             print(f"packers {packers}: mean wait {mean_wait(packers):8.2f} s")
     ```
 
-Each tab prints the mean wait with 1, 2, 3 and 4 packers:
+The mean wait is the `value` at the end of each line, in seconds:
 
 === "YAML"
 
@@ -308,37 +294,28 @@ Each tab prints the mean wait with 1, 2, 3 and 4 packers:
 
 ---
 
-## Waits Near Full Use
+## Compare with Three Packers
 
-With 2 packers, utilisation is 1.35. The queue grows all hour, so the mean wait depends mainly on how long the run was: run two hours and it roughly doubles. With 3 packers, utilisation is 0.9 and the wait settles. With 4 it is 0.675, and almost nobody waits.
-
-A stable model can still wait a long time, because the wait grows much faster than utilisation near 1, and variable times make it longer still. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) gives the formulas for one packer, the effect of variation and Little's law, and checks them against runs of this shop. `desflow explain` uses them, and [Choosing Inputs](../inputs/choosing-inputs.md) measures the wait with constant, triangular, empirical and exponential packing times.
-
----
-
-## Find the Bottleneck
-
-The **bottleneck** is the resource with the highest utilisation. Relieving it makes the next busiest resource the new bottleneck. In a shop with one resource that is the packer. In a shop with several tasks, `desflow explain` finds it from each task's rate, as [A Flow of Tasks](../shop-logic/flow-of-tasks.md#networks-and-bottlenecks) shows for a shop with a checker and rework. The hints that `desflow explain` prints for tuning a resource, and its `--target` option, are in [Check It Before a Long Run](../../cli/index.md#check-it-before-a-long-run).
-
----
-
-## What You Get and Why
-
-How many packers keep the mean wait under 10 seconds? **3 packers**, as the mean wait for 1 to 4 packers shows:
+**With 3 packers an order waits 1.88 seconds on average**, well under 10. With 2 it waits 485 seconds, and the queue is still growing when the hour ends. The mean counts the orders whose packing has begun, so those still in the queue would make it worse:
 
 ![Mean wait in the busy hour for 1 to 4 packers on a log scale: 1140 seconds with 1, 485 with 2, 1.88 with 3 and 0.24 with 4; the 10-second line separates 2 from 3](../../assets/charts/queues-wait.png)
 
-With 3 packers the mean wait is 1.88 seconds, from [one run of the hour](../concepts/output-analysis.md#busy-hour-figures) with constant packing and the seed 42. With 2 packers it is over 400 seconds and still growing when the hour ends. The answer is the fewest packers that bring utilisation below 1. At utilisation 0.9 the wait stays under 10 seconds, because the shop's packing time is constant and 0.9 is not yet close enough to 1.
+Two things in this chart come back in every model:
 
-[Queueing Basics](../concepts/queueing-basics.md) explains why the wait grows without limit as utilisation reaches 1, as the table shows for 1 and 2 packers. It also gives the formula for several packers sharing one queue. Each term of the utilisation is a live parameter, so a running model can be relieved, or overloaded on purpose, as [Live Parameters](../../user-guide/live-runs-and-connectors/live-parameters.md) shows. [Statistics](../../user-guide/results/statistics.md) describes how the mean wait is measured.
+- **Going from 2 to 3 packers changes everything.** It takes the shop from unstable to stable. With 2 packers the mean wait has no fixed value at all: a longer run gives a longer one.
+- **Going from 3 to 4 changes little.** The wait falls from 1.88 to 0.24 seconds, and each packer is idle for a third of the time. The model gives the wait, and not the cost of a packer.
 
-The formulas describe a queue that has settled. A run starts with no orders in the shop, so its early waits are shorter than the settled waits. A live change, such as a rush, makes the waits rise, and they take time to settle again. [Trusting Results](../studies/trusting-results.md) shows how to leave out a [warm-up](../concepts/output-analysis.md#one-run-starts-empty) and how long to run.
+Be careful near 100%. Here 90% busy still gives short waits, because every order takes exactly the same time to pack. When packing times vary, the same 90% gives longer waits: a little longer when they vary a little, twice as long when they vary a lot, as [Choosing Inputs](../inputs/choosing-inputs.md) measures. [Queueing Basics](../concepts/queueing-basics.md#waits-near-full-use) explains why.
+
+This is one run with one seed, so another hour would give a slightly different wait. [Trusting Results](../studies/trusting-results.md) shows how to say how sure you are. When there is more than one setting to choose, desflow can also [search for the best one](../../run-a-study/compare-designs/search-and-calibrate.md#search-for-the-best-setting).
+
+---
 
 ## Key Takeaways
 
-- Utilisation is the arrival rate times the mean service time, divided by the number of units. Below 1 the queue settles; at 1 or above it grows for as long as the run lasts.
-- Near utilisation 1 the wait grows much faster than the utilisation, and variable times make it longer still.
-- The resource with the highest utilisation is the bottleneck. Relieving it makes the next busiest resource the bottleneck.
+- Utilisation is the arrival rate times the mean service time, divided by the number of units. Below 100% the queue clears; at 100% or above it grows for as long as the run lasts.
+- Check it with `desflow explain` before a run, because it shows a shop that cannot work without running it.
+- The arithmetic says whether a shop can keep up. A run says how long orders wait.
 
 ---
 
@@ -351,7 +328,7 @@ The formulas describe a queue that has settled. A run starts with no orders in t
         ```yaml title="docs/snippets/yaml/queues_and_capacity.yaml"
         # The Queues and Capacity tutorial: the shop in its busy hour, as a blueprint.
         # Run it once per number of packers, and read the mean wait from the last lines:
-        #   PACKERS=3 desflow run queues_and_capacity.yaml 2>&1 | grep wait_mean
+        #   PACKERS=3 desflow run queues_and_capacity.yaml --stdout | grep wait_mean
         simulation:
           sim_id: Shop
           factor: 0  # unpaced: the hour runs in about a second
@@ -385,45 +362,6 @@ The formulas describe a queue that has settled. A run starts with no orders in t
         stats: {level: typical, interval: 1 h}
         ```
 
-        ```yaml title="docs/snippets/yaml/queues_network.yaml"
-        # Queues and Capacity: the busy shop as a network. Packed orders are checked, and
-        # one in ten goes back to be packed again.
-        # Explain it with: desflow explain queues_network.yaml
-        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
-
-        arrivals:
-          orders: {dist: exponential, rate: 1.6, spawn: pack_order}
-
-        services:
-          packing: {dist: constant, value: 1.5 s}
-          checking: {dist: exponential, rate: 2.5}  # 0.4 s on average
-
-        resources:
-          packers: {current_cap: 4, max_cap: 10}
-          checkers: {current_cap: 1, max_cap: 4}
-
-        tasks:
-          pack_order:
-            service: packing
-            resource: packers
-            payload: {event_type: order_packed}
-            next: check_order
-          check_order:
-            service: checking
-            resource: checkers
-            payload: {event_type: order_checked}
-            # Nine in ten pass; the tenth is packed again
-            next:
-              weights: {ship_order: 9, pack_order: 1}
-          ship_order:
-            payload: {event_type: order_shipped}
-
-        egress:
-          - {type: Console}
-
-        run: {until: 1 h}
-        ```
-
     === "Builder"
 
         ```python title="docs/snippets/tutorials/queues_and_capacity.py"
@@ -435,7 +373,7 @@ The formulas describe a queue that has settled. A run starts with no orders in t
         shop with a checker and rework.
         """
 
-        from desflow import SimulationContext
+        from desflow import Next, SimulationContext
         from desflow.explain import render_terminal
 
         UNTIL = "1 h"  # the busy hour
@@ -457,6 +395,9 @@ The formulas describe a queue that has settled. A run starts with no orders in t
                 return {"event_type": "order_packed"}
 
             return app
+
+
+        app = shop(1)  # desflow explain and desflow check read this one
 
 
         def explain(packers: int) -> str:
@@ -481,7 +422,7 @@ The formulas describe a queue that has settled. A run starts with no orders in t
             @app.task(
                 service_id="checking",
                 resource_id="checkers",
-                next={"weights": {"ship_order": 9, "pack_order": 1}},
+                next=Next(weights={"ship_order": 9, "pack_order": 1}),
             )
             def check_order(task_id):
                 return {"event_type": "order_checked"}
@@ -523,6 +464,7 @@ The formulas describe a queue that has settled. A run starts with no orders in t
             DistributionConfig,
             DynamicRealtimeEnvironment,
             DynamicResource,
+            Next,
             Router,
             Sampler,
             SimParameter,
@@ -599,7 +541,7 @@ The formulas describe a queue that has settled. A run starts with no orders in t
             "check_order": (
                 "checking",
                 "checkers",
-                Router({"weights": {"ship_order": 9, "pack_order": 1}}),
+                Router(Next(weights={"ship_order": 9, "pack_order": 1})),
             ),
             "ship_order": (None, None, Router(None)),
         }

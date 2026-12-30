@@ -14,8 +14,8 @@ from desflow.server.app import create_app  # noqa: E402
 from desflow.server.config import read_settings  # noqa: E402
 from desflow.server.turns import Turns  # noqa: E402
 
-from server_agent import Agent, at_a_port  # noqa: E402
-from server_caller import LOGIN, PACKERS, Caller  # noqa: E402
+from server_agent import Agent  # noqa: E402
+from server_caller import LOGIN, PACKERS, Caller, at_a_port  # noqa: E402
 
 RATE = "Shop.arrival.orders.rate"
 UNITS = "Shop.resources.packers.current_cap"
@@ -230,3 +230,23 @@ def test_two_changes_at_once_take_turns():
     asyncio.run(main())
     assert order == ["a", "a", "b", "b"]
     assert not turns._turns
+
+
+def test_a_change_that_the_run_made_late_no_longer_counts(api, agent, monkeypatch):
+    api.upload("shop", with_pattern(factor=1))
+    run = agent("run_pattern", name="shop", until=100000)["run_id"]
+    api.until(run, "running")
+    held = agent("get_parameter", run_id=run, path=RATE)["value"]
+    change = services.change_params
+
+    async def late(server, run_id, request):
+        await change(server, run_id, request)
+        return schemas.ParamsResult(applied={}, rejected={}, pending=[RATE])
+
+    monkeypatch.setattr(services, "change_params", late)
+    given = {"run_id": run, "path": RATE, "reason": "Busy."}
+    assert agent("set_parameter", value=held + 0.5, **given)["status"] == "pending"
+    monkeypatch.setattr(services, "change_params", change)
+    # Somebody else moves it on, further than a step from what the agent asked for
+    api("PATCH", f"/runs/{run}/params", 200, json={"params": {RATE: held + 2.0}})
+    assert agent("set_parameter", value=held + 2.4, **given)["status"] == "applied"

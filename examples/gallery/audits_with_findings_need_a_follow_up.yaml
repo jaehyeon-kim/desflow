@@ -28,6 +28,7 @@ arrivals:
   audits_due: {dist: exponential, rate: 0.0001, spawn: audit}
 
 tasks:
+  # --8<-- [start:key]
   audit:
     service: audit
     resource: auditors
@@ -45,5 +46,6 @@ tasks:
     payload:
       merchant: {gen: upstream, path: merchant}
       event_type: follow_up_done
+  # --8<-- [end:key]
 
 run: {until: 14 days}

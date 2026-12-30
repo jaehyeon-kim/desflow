@@ -55,6 +55,9 @@ def test_a_postgresql_url_gets_the_driver_and_has_no_lock_file(scheme):
         ({"DESFLOW_DATABASE_URL": "mysql://u:secret@h/d"}, "127.0.0.1", "SQLite file"),
         ({"DESFLOW_DATABASE_URL": "postgresql://secret"}, "127.0.0.1", "SQLite file"),
         ({"DESFLOW_FAILURE_URL": "hooks/secret"}, "127.0.0.1", "starts with http"),
+        ({"DESFLOW_ALLOWED_ORIGINS": "*"}, "127.0.0.1", "without a path"),
+        ({"DESFLOW_ALLOWED_ORIGINS": "https://a.b/c"}, "127.0.0.1", "without a path"),
+        ({"DESFLOW_ALLOWED_ORIGINS": "https://*.b"}, "127.0.0.1", "without a path"),
     ],
 )
 def test_a_setting_that_is_wrong_or_unsafe_stops_the_start(env, host, message):

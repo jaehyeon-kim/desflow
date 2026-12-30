@@ -1,0 +1,26 @@
+# The same customers every night: the file customers.csv holds them, and each order
+# belongs to one of them.
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+arrivals:
+  # All rows of the file have the time 0, so every customer is there at the start
+  customers:
+    replay: {path: customers.csv, time: time, unit: s, fields: [customer_id, country]}
+    spawn: customer
+  orders: {dist: exponential, rate: 1, spawn: order}
+
+tasks:
+  customer:
+    attributes: [customer_id, country]
+    payload:
+      customer_id: {gen: attr, name: customer_id}
+      country: {gen: attr, name: country}
+  order:
+    payload:
+      order_id: {gen: uuid}
+      customer_id: {gen: lookup, task: customer, path: customer_id}
+
+egress:
+  - {type: Console}
+
+run: {until: 10}

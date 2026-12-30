@@ -713,7 +713,7 @@ def test_batch_6_forms_that_fail_name_the_expression(text, fragment):
     with pytest.raises(Exception) as caught:
         Expression(text).evaluate(scope)
     assert fragment in str(caught.value)
-    assert text in str(caught.value) or fragment in str(caught.value)
+    assert text in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -969,8 +969,8 @@ def test_two_threads_each_count_only_their_own_items():
     def work():
         try:
             expression.evaluate(Scope())
-        except ValueError as exc:
-            errors.append(str(exc))
+        except Exception as exc:  # a barrier that breaks is a failure too
+            errors.append(repr(exc))
 
     with patch.object(expressions, "_spend", spend_after_meeting):
         threads = [threading.Thread(target=work) for _ in range(2)]
@@ -979,3 +979,49 @@ def test_two_threads_each_count_only_their_own_items():
         for thread in threads:
             thread.join()
     assert errors == []
+
+
+COMPARED = [
+    "attr.n > 5",
+    "attr.n >= -5 and payload.total != 3",
+    "not payload.paid or attr.kind == 'gift'",
+    "2 < attr.n <= 7.5",
+    "payload.note is None",
+]
+
+
+@pytest.mark.parametrize("text", COMPARED)
+def test_a_compiled_condition_gives_what_evaluate_gives(text):
+    """`compared` and `evaluate` agree, or `compared` raises and leaves the answer to
+    `evaluate`, which every caller then asks."""
+    condition = Expression(text)
+    compiled = condition.compared()
+    agreed = 0
+    for n in (None, -7, 3, 7.5, "x"):
+        for more in (
+            {},
+            {"total": 3, "paid": True, "note": None},
+            {"total": "3", "paid": 0, "note": "n"},
+        ):
+            attributes, payload = {"n": n, "kind": "gift"}, more
+            scope = Scope(payload=payload, attributes=attributes)
+            try:
+                found = compiled(attributes, payload)
+            except Exception:
+                continue
+            assert bool(found) == bool(condition.evaluate(scope))
+            agreed += 1
+    assert agreed
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "level.tank > 3",
+        "attr.box.size > 1",
+        "attr.n + 1 > 5",
+        "len(attr.items) > 1",
+    ],
+)
+def test_a_condition_that_reads_more_is_not_compiled(text):
+    assert Expression(text).compared() is None

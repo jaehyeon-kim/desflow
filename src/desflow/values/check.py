@@ -6,11 +6,12 @@ into errors with a file and line, and `SimulationContext.run` into `ValueError`s
 """
 
 import re
-import string
+import weakref
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
     Any,
+    Dict,
     Callable,
     Collection,
     Iterator,
@@ -24,8 +25,9 @@ from typing import (
 from pydantic import BaseModel
 
 from desflow.core.expressions import Scope
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.values.models import (
+    template_fields,
     Attr,
     Entity,
     Expr,
@@ -42,6 +44,7 @@ from desflow.values.models import (
     Var,
     When,
     Gen,
+    fake_methods,
 )
 
 Problem = Tuple[Tuple[Any, ...], str]
@@ -294,9 +297,8 @@ def names_read(place: Any) -> Set[str]:
         elif isinstance(place, Format):
             own = set(place.names)
             try:
-                for _, field, _, _ in string.Formatter().parse(place.template):
-                    if field is not None:
-                        found.add(field.split(".")[0].split("[")[0])
+                for field in template_fields(place.template):
+                    found.add(field.split(".")[0].split("[")[0])
                 # `{attr.<name>}` reads the entity, not a var
                 found.discard("attr")
             except ValueError:
@@ -473,13 +475,20 @@ def _kind_problems(
         found += _expression_names(node.condition, path + ("condition",), known, place)
     elif isinstance(node, Format):
         try:
-            fields = [
-                field
-                for _, field, _, _ in string.Formatter().parse(node.template)
-                if field is not None
-            ]
+            fields = list(template_fields(node.template))
         except ValueError as exc:
             return [(path + ("template",), f"template {node.template!r}: {exc}")]
+        for field in fields:
+            head, *parts = re.split(r"[.\[\]]+", field)
+            hidden = [part for part in parts if part.startswith("_")]
+            if hidden and (head != "attr" or "attr" in node.names):
+                found.append(
+                    (
+                        path + ("template",),
+                        f"template field {{{field}}} reads '{hidden[0]}'; a template "
+                        "reads no name that starts with _ inside a value",
+                    )
+                )
         heads = {field.split(".")[0].split("[")[0] for field in fields}
         for head in sorted(heads):
             if head == "attr" and "attr" in node.names:
@@ -515,7 +524,9 @@ def _kind_problems(
                 found.append(
                     (
                         path + ("path",),
-                        f"'{node.path}' is not a registry path. Paths look like "
+                        f"'{node.path}' is not a registry path"
+                        f"{mean_note(node.path, place.registry.paths())}. "
+                        "Paths look like "
                         "Shop.resources.<name>.current_cap or Shop.arrival.<name>.rate",
                     )
                 )
@@ -543,17 +554,43 @@ def _fake_problems(node: Fake, path: Tuple[Any, ...]) -> List[Problem]:
         return [
             (path + ("locale",), f"locale {node.locale!r} is not one Faker has: {exc}")
         ]
-    method = getattr(faker, node.method, None)
-    if node.method.startswith("_") or method is None or not callable(method):
-        providers = sorted(name for name in dir(faker) if not name.startswith("_"))
+    methods = fake_methods(faker)
+    if node.method not in methods:
         return [
             (
                 path + ("method",),
                 f"Faker has no method '{node.method}'"
-                + suggestion(node.method, providers),
+                + suggestion(node.method, sorted(methods)),
             )
         ]
     return []
+
+
+class _Table(List[Dict[str, Any]]):
+    """The rows of one file, which the generators that read the file share."""
+
+
+# The files read, while a generator still holds their rows. A file that has changed
+# since is another entry
+_TABLES: "weakref.WeakValueDictionary[Tuple[str, int, int], _Table]" = (
+    weakref.WeakValueDictionary()
+)
+
+
+def _table(path: Path) -> _Table:
+    """The rows of a file, read once for all the generators that use it."""
+    from desflow.core.replay import plain_value, read_records
+
+    stat = path.stat()
+    key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    found = _TABLES.get(key)
+    if found is None:
+        found = _Table(
+            {name: plain_value(value) for name, value in record.items()}
+            for record in read_records(path)
+        )
+        _TABLES[key] = found
+    return found
 
 
 def load_rows(node: Row, base_dir: Path) -> Optional[str]:
@@ -567,7 +604,6 @@ def load_rows(node: Row, base_dir: Path) -> Optional[str]:
         Optional[str]: The problem, or None when the rows were read.
     """
     from desflow.core.expressions import ANY_NAME, Expression
-    from desflow.core.replay import plain_value, read_records
 
     path = Path(node.file)
     if not path.is_absolute():
@@ -579,7 +615,7 @@ def load_rows(node: Row, base_dir: Path) -> Optional[str]:
     if not path.is_file():
         return f"{node.file} does not exist (looked for {path})"
     try:
-        records = read_records(path)
+        rows: List[Dict[str, Any]] = _table(path)
     except ImportError:
         return (
             f"{node.file} is a Parquet file, which needs the parquet extra: "
@@ -587,9 +623,6 @@ def load_rows(node: Row, base_dir: Path) -> Optional[str]:
         )
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         return f"{node.file} cannot be read: {exc}"
-    rows = [
-        {key: plain_value(value) for key, value in record.items()} for record in records
-    ]
     if node.where is not None:
         try:
             expression = Expression(node.where, names=ANY_NAME)

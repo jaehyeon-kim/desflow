@@ -1,4 +1,4 @@
-"""GD-E2: Run until a process ends and return its value. The plain SimPy program: from the SimPy program."""
+"""GD-E2: Run until a process ends. The plain SimPy program: from the SimPy program."""
 
 from tests.known_cases import simpy_harness
 from tests.known_cases.simpy_harness import go, new

@@ -495,17 +495,20 @@ def _resource_use(first: EventLog, second: EventLog) -> List[Measure]:
     ]
     if not all(names):
         return refused("a log names no resource")
-    if not names[0] & names[1]:
+    # A pool that did no work is in one log only. When each log has names of its own, one
+    # names people and the other pools, and a person who is a pool alone is in both
+    if names[0] - names[1] and names[1] - names[0]:
         return refused(
             "the logs name different resources; give the pools of the workers"
         )
     spans = [_hours_of(log) for log in (first, second)]
     times = [covered(*span) for span in spans]
     rows = []
+    work = [_work_of(log) for log in (first, second)]
     for pool in sorted(names[0] | names[1]):
         busy = [
-            _busy(log, pool, span)
-            for log, span in zip((first, second), spans, strict=True)
+            _busy(log, each.get(pool, []), span)
+            for log, each, span in zip((first, second), work, spans, strict=True)
         ]
         distance = _mean_difference(busy, times)
         if distance is None:
@@ -523,14 +526,18 @@ def _hours_of(log: EventLog) -> Tuple[int, int]:
     return first, max(first, math.ceil(ended.max() / HOUR) - 1)
 
 
-def _busy(log: EventLog, pool: str, span: Tuple[int, int]) -> np.ndarray:
-    """The hours of work that a pool did in each hour of the week."""
-    pieces = [
-        piece
-        for each in log.activities
-        if each.resource == pool
-        for piece in _worked(each)
-    ]
+def _work_of(log: EventLog) -> Dict[Optional[str], List[Tuple[float, float]]]:
+    """The times at which each pool was at work."""
+    found: Dict[Optional[str], List[Tuple[float, float]]] = {}
+    for each in log.activities:
+        found.setdefault(each.resource, []).extend(_worked(each))
+    return found
+
+
+def _busy(
+    log: EventLog, pieces: List[Tuple[float, float]], span: Tuple[int, int]
+) -> np.ndarray:
+    """The hours of work of one pool in each hour of the week."""
     totals = np.zeros(HOURS)
     if not pieces:
         return totals

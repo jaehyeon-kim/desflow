@@ -14,6 +14,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.services]
 @pytest.mark.asyncio
 async def test_redis_integration(redis_container):
     url = redis_container
+    client = redis.from_url(url)
+    await client.delete("test_stream")  # a server that stays up keeps the last run's
 
     # 1. Test Egress
     egress_queue = queue.Queue()
@@ -27,7 +29,6 @@ async def test_redis_integration(redis_container):
     await asyncio.sleep(2)
 
     # Verify via direct client
-    client = redis.from_url(url)
     streams = await client.xread({"test_stream": "0-0"})
     assert len(streams) > 0
     assert len(streams[0][1]) == 1

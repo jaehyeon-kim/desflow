@@ -10,11 +10,14 @@ context.
 """
 
 import contextlib
+import dis
+import inspect
 import logging
 import operator
 from typing import (
     TYPE_CHECKING,
     Any,
+    Callable,
     Dict,
     Iterator,
     Mapping,
@@ -31,8 +34,10 @@ from desflow.builder.scenario import apply_step
 from desflow.builder.task import TaskRun, TaskSpec
 from desflow.models.flow import Entity, Upstream
 from desflow.values.models import Gen, has_generator
+from desflow.values.template import Template
 
 if TYPE_CHECKING:
+    from desflow.builder.arrivals import Writer
     from desflow.builder.context import SimulationContext
     from desflow.builder.runs import Parts
 
@@ -53,6 +58,22 @@ def task_generator(run: TaskRun) -> Any:
     generator = run.run()
     generator.__name__ = run.spec.name  # type: ignore[attr-defined]
     return generator
+
+
+def _only_returns(function: Callable[..., Any]) -> bool:
+    """Whether a task's function takes the task id alone and its whole body returns one
+    name, such as `return ORDER`, so that a call of it has no effect."""
+    code = getattr(function, "__code__", None)
+    if code is None or code.co_flags & (inspect.CO_VARARGS | inspect.CO_VARKEYWORDS):
+        return False
+    if code.co_argcount != 1 or code.co_kwonlyargcount:
+        return False
+    steps = [
+        step.opname
+        for step in dis.get_instructions(code)
+        if step.opname not in ("RESUME", "NOP", "CACHE", "COPY_FREE_VARS")
+    ]
+    return steps in (["LOAD_GLOBAL", "RETURN_VALUE"], ["LOAD_DEREF", "RETURN_VALUE"])
 
 
 def _defuse(event: Any) -> None:
@@ -135,6 +156,8 @@ class Tasks:
             task_id: The instance id; the task's next instance id when not given.
         """
         spec = self.specs[task]
+        if task_id is not _NEXT:
+            parts.run.list_all()  # which reads the order of the start from the ids
         return TaskRun(
             context,
             parts,
@@ -177,19 +200,183 @@ class Tasks:
             arg_values: The names the flow reads as `arg.<name>`.
             handles: The table of the flow that starts it, read as `handle.<name>`.
         """
-        run = self.new_run(
+        run = TaskRun(
             context,
             parts,
-            task,
+            self.specs[task],
+            parts.run.next_instance(task),
             entity,
             upstream,
-            child=child,
-            args=args,
-            kwargs=kwargs or {},
-            arg_values=arg_values,
-            handles=handles,
+            self.args_for(context) if args is None else args,
+            kwargs or {},
+            child,
+            arg_values,
+            handles,
         )
         return self.start_run(context, parts, run)
+
+    def template_of(self, task: str) -> Optional[Template]:
+        """The template that makes every payload of a task that only writes it, or None
+        for any other task. No code of the user sees such a payload.
+
+        Args:
+            task: The task's name.
+        """
+        return self.payload_template(task) if self.specs[task].only_writes else None
+
+    def payload_template(self, task: str) -> Optional[Template]:
+        """The template that a task's function gives each time it is called, without any
+        other effect, or None for any other function.
+
+        Args:
+            task: The task's name.
+        """
+        function = self.specs[task].user_func
+        payload = getattr(function, "only_template", None)
+        if payload is None and _only_returns(function):
+            try:
+                payload = function(None)
+            except NameError:
+                return None  # the task's failure, when it runs
+        return payload if isinstance(payload, Template) else None
+
+    def starter(
+        self, context: "SimulationContext", parts: "Parts"
+    ) -> Callable[[str, Entity, Any], Any]:
+        """The function that starts the task of an arrival, for one run: as a plain flow
+        when its tasks are plain (`PlainFlows`), and as `start` does otherwise.
+
+        Args:
+            context: The context, for its public reads.
+            parts: The run's parts.
+        """
+        from desflow.builder.plain import PlainFlows
+
+        def begin(task: str, entity: Entity, upstream: Any) -> Any:
+            # At the first arrival, when the resources of the run are made
+            start = PlainFlows(self, context, parts).start
+            if parts.run.arrival_run is not None:
+                parts.run.arrival_run.start_task = start
+            return start(task, entity, upstream)
+
+        return begin
+
+    def writer(
+        self, context: "SimulationContext", parts: "Parts", task: str
+    ) -> "Optional[Writer]":
+        """The functions that do all the work of an instance of `task` in one call, for
+        a task that only writes its payload (`TaskSpec.only_writes`). Such an instance
+        needs no process, and a process costs more than the record.
+
+        They give the records and the counts that `start` gives. A start that a missing
+        row holds back, and one whose payload cannot be drawn, goes through `start`.
+
+        The first function takes the entity. The second takes the arrival and the key,
+        for a run in which nothing reads the entity: no statistics, nothing that waits
+        for a change and no drain. It returns False, with nothing done, in any other.
+
+        Args:
+            context: The context, for its public reads.
+            parts: The run's parts.
+            task: The task's name.
+
+        Returns:
+            Optional[Writer]: The two functions, or None when the task or the run
+                needs a process for each instance.
+        """
+        env, ends, run = context.env, parts.ends, parts.run
+        payload = self.template_of(task)
+        if (
+            payload is None
+            or type(payload.payload) is not dict
+            or payload.vars
+            or payload.vars_once
+            or payload.uses_previous
+            or run.steps
+            or run.on_unhandled_failure != "stop"
+            or not env.steps_are_unseen
+            or task in ends.ended
+            or task in ends.tracked
+            or task in ends.whole_flow
+            or ends.flow_waiters.get(task)
+        ):
+            return None
+        values, stats = context.values, env.stats
+        ready = values.template(payload)
+        if not ready.scopeless or ready.has_unique:
+            return None
+        draw = ready.value
+        looked_up = {*(self.gates.get(task) or ()), *(payload.looks_up or ())}
+        keeps, publish, record_of = values.keeps(task), env.publish_event, values.record
+        # Whether every task looked up has a row. A task that has one never has none
+        has_rows = not looked_up
+        counted = stats.enabled
+        # A function that returns a name, which can come to mean another template
+        function = self.specs[task].user_func
+        given = None if hasattr(function, "only_template") else function
+
+        def is_changed() -> bool:
+            try:
+                return given(None) is not payload  # type: ignore[misc]
+            except NameError:
+                return True
+
+        watchers, refused = env.change_watchers, values.refused
+        numbers = run.instances_of(task)
+
+        def fail(entity: Entity, number: int, error: Exception) -> None:
+            # The task's failure, as in a process
+            failed = self.new_run(context, parts, task, entity, None, task_id=number)
+            failed.drawn_error = error
+            self.start_run(context, parts, failed)
+
+        def write_key(arrival: str, key: str) -> bool:
+            nonlocal has_rows
+            if counted or run.draining or watchers or refused:
+                return False
+            if given is not None and is_changed():
+                return False
+            if not has_rows:
+                has_rows = values.ready(looked_up)
+                if not has_rows:
+                    return False
+            number = next(numbers)
+            try:
+                record = draw(None)
+            except Exception as error:
+                fail(Entity(key=key, arrival=arrival, attributes={}), number, error)
+                return True
+            publish(key, record, task, number, None, False, not keeps)
+            if keeps:
+                record_of(task, record, Entity(key=key, arrival=arrival, attributes={}))
+            return True
+
+        def write(entity: Entity) -> None:
+            if (
+                refused
+                or (given is not None and is_changed())
+                or not values.ready(looked_up)
+            ):
+                self.start(context, parts, task, entity, None)
+                return
+            number = next(numbers)
+            try:
+                record = draw(None)
+            except Exception as error:
+                fail(entity, number, error)
+                return
+            entity.entered = True
+            run.entity_entered(entity)
+            env.publish_event(entity.key, record, task, number)
+            values.record(task, record, entity)
+            stats.task_finished(task, number)
+            env.notify_change()
+            stats.flow_finished(entity.arrival)
+            entity.ending = True
+            if entity.ends_pending == 0:
+                run.entity_left(entity)
+
+        return write, write_key
 
     def start_run(
         self, context: "SimulationContext", parts: "Parts", run: TaskRun
@@ -297,9 +484,11 @@ class Tasks:
         """
         parent_key = parent.key if parent is not None else None
 
+        # Copied now, also with `after`, because the parent goes on and changes its own.
+        # A copy is one level deep: a nested mapping stays shared with the parent
+        copied = dict(parent.attributes) if copy_attributes and parent else {}
+
         def make() -> Any:
-            # A copy is one level deep: a nested mapping stays shared with the parent
-            copied = dict(parent.attributes) if copy_attributes and parent else {}
             entity = parts.run.arrivals.new_entity(
                 task, ({**copied, "parent": parent_key}, None)
             )

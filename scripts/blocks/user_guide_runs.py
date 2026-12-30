@@ -1,4 +1,4 @@
-"""The blocks of the User Guide pages on writing and running a model: Blueprints,
+"""The blocks of the pages on writing and running a model: Blueprints,
 Live Parameters, Ingress, Builder API, Replications and Experiment Results."""
 
 import contextlib
@@ -18,6 +18,11 @@ from .capture import (
     printed_lines,
     yaml_records,
 )
+
+
+def check_digit() -> List[str]:
+    """Call Python from YAML: the records with a check digit."""
+    return yaml_records("docs/snippets/full/yaml-advanced/check_digit.yaml")
 
 
 def replications_telemetry() -> List[str]:
@@ -40,6 +45,14 @@ def replications_summary() -> List[str]:
     result: List[object] = []
     capture(lambda: result.append(module.builder()))
     return result[0].summary_text().split("\n")  # type: ignore[attr-defined]
+
+
+def replications_warmup() -> List[str]:
+    """Replications: the warm-up suggested for the same shop."""
+    module = load_script("docs/snippets/pages/replications.py")
+    result: List[object] = []
+    capture(lambda: result.append(module.settled()))
+    return result[0].text().split("\n")  # type: ignore[attr-defined]
 
 
 def replications_file() -> List[str]:
@@ -88,9 +101,10 @@ def experiment_report() -> List[str]:
 
 def blueprint_error() -> List[str]:
     """Blueprints: what a blueprint with a mistake prints."""
-    with cwd(ROOT):
+    # The script reads the blueprint that stands beside it
+    with cwd(ROOT / "docs/snippets/full/blueprints"):
         return printed_lines(
-            lambda: load_script("docs/snippets/pages/blueprint_errors.py")
+            lambda: load_script("docs/snippets/full/blueprints/blueprint_errors.py")
         )
 
 
@@ -114,11 +128,6 @@ def change_lands() -> List[str]:
         for line in lines
         if "packers.capacity'" in line and fields(line)["sim_ts"] in (20.0, 30.0, 40.0)
     ]
-
-
-def ingress_old_keys() -> List[str]:
-    """Ingress: the line a message with the old keys is skipped with."""
-    return printed_lines(lambda: load_script("docs/snippets/pages/ingress_senders.py"))
 
 
 def builder_first() -> List[str]:
@@ -145,26 +154,13 @@ def run_steps() -> List[str]:
     return yaml_records("docs/snippets/yaml/run_steps.yaml")[:7]
 
 
-def generated_values() -> List[str]:
-    """Blueprints: the first records of the generated-values blueprint."""
-    return yaml_records("docs/snippets/yaml/generated_values.yaml")[:2]
-
-
 def expression_functions() -> List[str]:
     """Blueprints: the orders of the blueprint that reads pi and calls clamp."""
     return yaml_records("docs/snippets/yaml/expression_functions.yaml")
 
 
-def readable_formulas() -> List[str]:
-    """Best Practices: the strips of the rolling pass, which the file with the maths
-    generators prints too."""
-    lines = yaml_records("docs/snippets/yaml/readable_formulas.yaml")
-    assert lines == yaml_records("docs/snippets/yaml/maths_generators.yaml")
-    return lines
-
-
 def named_generators() -> List[str]:
-    """Best Practices: the demand of a wave and the clipped distances."""
+    """Choices, Numbers and Nulls: the demand of a wave and the clipped distances."""
     return yaml_records("docs/snippets/yaml/named_generators.yaml")
 
 
@@ -178,7 +174,7 @@ def scenario_switch() -> List[str]:
 def change_one_entry() -> List[str]:
     """Live Parameters: the orders of the blueprint whose scenario changes the price of
     one product and removes another."""
-    return yaml_records("docs/snippets/yaml/change_one_entry.yaml")
+    return yaml_records("docs/snippets/full/live-parameters/change_one_entry.yaml")
 
 
 def decided_record() -> List[str]:
@@ -237,7 +233,7 @@ def faults_labels() -> List[str]:
 def keyed_attributes() -> List[str]:
     """Arrivals and Services: the stores of the blueprint whose keys give their own
     attributes."""
-    return yaml_records("docs/snippets/yaml/keyed_attributes.yaml")
+    return yaml_records("docs/snippets/full/start-entities/keyed_attributes.yaml")
 
 
 def unique_reviews() -> List[str]:
@@ -254,18 +250,17 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "faults-received": faults_received,
     "faults-labels": faults_labels,
     "builder-first": builder_first,
-    "generated-values": generated_values,
-    "expression-functions": expression_functions,
-    "readable-formulas": readable_formulas,
     "named-generators": named_generators,
+    "expression-functions": expression_functions,
     "run-segments": run_segments,
     "run-steps": run_steps,
-    "ingress-old-keys": ingress_old_keys,
     "label-records": label_records,
     "change-lands": change_lands,
     "blueprint-error": blueprint_error,
     "replications-telemetry": replications_telemetry,
     "replications-summary": replications_summary,
+    "replications-warmup": replications_warmup,
     "replications-file": replications_file,
     "experiment-report": experiment_report,
+    "check-digit": check_digit,
 }

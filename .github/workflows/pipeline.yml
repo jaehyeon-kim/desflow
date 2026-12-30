@@ -45,7 +45,6 @@ jobs:
     needs: docs-strict-build
     permissions:
       contents: write
-      pages: write
     # One deploy pushes to gh-pages at a time
     concurrency:
       group: docs-deploy

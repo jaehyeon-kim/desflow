@@ -1,0 +1,108 @@
+# A Kestra flow that checks every night whether the shop still meets its target. The first
+# task installs desflow in a python:3.13-slim container, writes the study and the shop into
+# its working folder and keeps the report as an output file. The second logs the report.
+# pip install puts the desflow command on the container's PATH; the task's
+# `dependencies` list installs packages for Python code, without their commands.
+id: shop_check
+namespace: desflow.examples
+
+triggers:
+  # Every night at 02:00
+  - id: nightly
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 2 * * *"
+
+tasks:
+  # --8<-- [start:task]
+  - id: check_shop
+    type: io.kestra.plugin.scripts.python.Commands
+    containerImage: python:3.13-slim
+    beforeCommands:
+      - pip install --quiet desflow
+    inputFiles:
+      shop_check.yaml: |
+        experiment: packers
+
+        question: Do three packers keep the mean wait under 1 second?
+
+        model: {function: !python shop_low_level.model, sim_id: Shop}
+
+        until: 1 h
+
+        warmup: 3 min
+
+        replications: 20
+
+        seed: 42
+
+        measures: [tasks.pack.wait_mean]
+
+        variants:
+          three: {Shop.resources.packers.current_cap: 3}
+
+        checks:
+          # The upper end of the interval must be under 1 second
+          - {measure: tasks.pack.wait_mean, variant: three, max: 1}
+
+        output: results/packers
+      shop_low_level.py: |
+        """The shop of the Integrations section, low-level API. An order comes every 2 seconds
+        on average. factor=0 runs it as fast as it can, not at wall-clock speed.
+        """
+
+        import itertools
+
+        from desflow import (
+            CapacityConfig,
+            DistributionConfig,
+            DynamicResource,
+            SimParameter,
+        )
+
+        SERVICE = "Shop.service.packing"
+
+
+        def pack(env, sampler, packers, task_id):
+            """One order, which reports each step to the statistics."""
+            env.stats.task_queued("pack", task_id)
+            with packers.request() as request:
+                yield request
+                env.stats.task_started("pack", task_id)
+                yield env.timeout(sampler.sample(env.registry.get_config(SERVICE)))
+                env.publish_event(
+                    f"orders-{task_id + 1}",
+                    {"event_type": "order_packed"},
+                    task="pack",
+                    instance=task_id,
+                )
+                env.stats.task_finished("pack", task_id)
+
+
+        def orders(env, sampler, packers):
+            gap = env.registry.get_config("Shop.arrival.orders")
+            for task_id in itertools.count():
+                yield env.timeout(sampler.sample(gap))
+                env.process(pack(env, sampler, packers, task_id))
+
+
+        def model(env, sampler, packers=2):
+            """Builds the shop in the environment it is given."""
+            env.registry.register_sim_parameter(
+                SimParameter(
+                    sim_id="Shop",
+                    arrival={"orders": DistributionConfig(dist="exponential", rate=0.5)},
+                    service={"packing": DistributionConfig(dist="normal", mean=3, std=0.5)},
+                    resources={"packers": CapacityConfig(current_cap=packers, max_cap=5)},
+                )
+            )
+            env.process(orders(env, sampler, DynamicResource(env, "Shop", "packers")))
+    commands:
+      # Exits 1 when the check fails, which fails the task
+      - desflow experiment shop_check.yaml
+    outputFiles:
+      - results/packers/report.md
+  # --8<-- [end:task]
+
+  - id: read_report
+    type: io.kestra.plugin.core.log.Log
+    message: "{{ read(outputs.check_shop.outputFiles['results/packers/report.md']) }}"

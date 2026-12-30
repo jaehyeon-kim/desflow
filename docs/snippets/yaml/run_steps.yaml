@@ -5,7 +5,7 @@
 # `sync` calls `env.sync()` as the run starts.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/yaml/run_steps.yaml
+# Run it with: desflow run run_steps.yaml
 
 simulation:
   sim_id: Shop

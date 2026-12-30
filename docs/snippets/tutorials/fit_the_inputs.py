@@ -8,7 +8,7 @@ leaves out a 2-minute warm-up. The script prints the mean wait for each distribu
 
 import logging
 
-from desflow import SimulationContext, fit_column, replicate
+from desflow import DistributionConfig, SimulationContext, fit_column, replicate
 from measuring_a_run import MEASURED
 
 # The imported model logs at INFO; replications log only their warnings
@@ -28,14 +28,14 @@ def fitted():
 def shop(packing=None) -> SimulationContext:
     """The busy hour; `packing` is a fit's settings, or None for the 40 times."""
     if packing is None:
-        packing = {"dist": "empirical", "values": MEASURED}
+        packing = DistributionConfig("empirical", values=MEASURED)
     app = (
         SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup="2 min")
         .add_resource("packers", current_cap=3, max_cap=10)
         .add_arrival("orders", dist="exponential", rate=1.8)
         # --8<-- [start:service]
         # The best fit's settings: dist="triangular", low, mode and high
-        .add_service("packing", **packing)
+        .add_service("packing", packing)
         # --8<-- [end:service]
         .with_stats("typical")
     )
@@ -58,8 +58,8 @@ def shop(packing=None) -> SimulationContext:
 def mean_waits(result) -> dict:
     """The mean wait over 40 replications, with each packing distribution."""
     choices = {
-        "triangular": result.settings(),
-        "gamma": result.settings("gamma"),
+        "triangular": DistributionConfig(**result.settings()),
+        "gamma": DistributionConfig(**result.settings("gamma")),
         "empirical": None,
     }
     return {

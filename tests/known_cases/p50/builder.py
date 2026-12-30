@@ -1,4 +1,4 @@
-"""P50: A failure clock that runs on busy time only.
+"""P50: A failure clock that runs on calendar time.
 
 Builder form of `model.yaml`.
 """

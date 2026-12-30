@@ -1,5 +1,5 @@
 # Register row I10: no new key. An opened event waited for through its handle under
-# `resume` keeps its first end and its queue place.
+# `resume` keeps its first end.
 simulation: {sim_id: I10, factor: 0, random_seed: 42}
 
 resources:

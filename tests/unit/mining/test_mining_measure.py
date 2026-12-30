@@ -5,12 +5,12 @@ from copy import deepcopy
 
 import pytest
 import yaml
+from mining_shop import SHOP, shop_log
+from test_mining_numbers import MONDAY
 
 from desflow.mining import Activity, EventLog
 from desflow.mining.measure import measure, read_blueprint
 from desflow.mining.report import measured_report
-from mining_shop import SHOP, shop_log
-from test_mining_numbers import MONDAY
 
 # The shop with every number wrong, and a task that the log never shows
 WRONG = yaml.safe_load(SHOP)
@@ -77,7 +77,8 @@ def test_the_services_and_the_capacity_are_measured(measured):
 
 
 def test_opening_hours_are_steps_only_when_there_is_no_scenario(measured, shop):
-    assert measured.blueprint["scenario"][0]["at"] == "9 hours"
+    opens = {"daily": "09:00", "days": "mon-fri", "activate": "cases"}
+    assert opens in measured.blueprint["scenario"]
     path = "S.resources.packers.current_cap"
     own = {**WRONG, "scenario": [{"at": 5, "path": path, "value": 1}]}
     kept = measure(shop, own, run=False)

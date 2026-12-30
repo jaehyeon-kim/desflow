@@ -1,4 +1,4 @@
-"""The serializers and order readers of the Use Schema Serializers page.
+"""The serializers and order readers of the JSON Schema and Protobuf page.
 
 The code forms of the shop import the serializers from this file:
 json_schema_and_protobuf.py (builder) and json_schema_and_protobuf_low_level.py. It builds
@@ -14,6 +14,8 @@ order of each order topic back.
 # ruff: noqa: E402
 
 # --8<-- [start:json-schema]
+import os
+
 from desflow.connectors.egress.kafka import ConfluentJsonSchemaSerializer
 
 # The schema describes the whole record KafkaEgress sends, with the order as its value.
@@ -37,8 +39,9 @@ json_schema = """{
   "required": ["key", "sim_ts", "timestamp", "value"]
 }"""
 
+REGISTRY = os.environ.get("SCHEMA_REGISTRY_URL", "http://127.0.0.1:8081")
 json_serializer = ConfluentJsonSchemaSerializer(
-    registry_url="http://127.0.0.1:8081", schema_str=json_schema
+    registry_url=REGISTRY, schema_str=json_schema
 )
 # --8<-- [end:json-schema]
 
@@ -50,7 +53,7 @@ from desflow.connectors.egress.kafka import ConfluentProtobufSerializer
 
 # message_type is the class that protoc generated. The serializer registers its file.
 protobuf_serializer = ConfluentProtobufSerializer(
-    registry_url="http://127.0.0.1:8081", message_type=ShopRecord
+    registry_url=REGISTRY, message_type=ShopRecord
 )
 # --8<-- [end:protobuf]
 
@@ -107,11 +110,9 @@ from desflow.connectors.ingress.kafka import (
 
 # A consumer of the order topics reads each one with the deserializer of its format.
 order_readers: dict[str, MessageDeserializer] = {
-    "orders-json": ConfluentJsonSchemaDeserializer(
-        registry_url="http://127.0.0.1:8081"
-    ),
+    "orders-json": ConfluentJsonSchemaDeserializer(registry_url=REGISTRY),
     "orders-protobuf": ConfluentProtobufDeserializer(
-        registry_url="http://127.0.0.1:8081", message_type=ShopRecord
+        registry_url=REGISTRY, message_type=ShopRecord
     ),
 }
 

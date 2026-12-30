@@ -7,9 +7,12 @@ low-level part routes an entity with a Router and checks a refused expression.
 from desflow import (
     Entity,
     Expression,
+    Next,
     Router,
+    Rule,
     Sampler,
     SimulationContext,
+    Transfer,
     Upstream,
 )
 
@@ -39,16 +42,16 @@ app.add_arrival("returns", dist="exponential", rate=0.05, key=lambda n: f"ret-{n
 # --8<-- [start:builder-condition]
 # Rules are tried in order; the first match wins. Otherwise, use the default.
 @app.task(
-    next={
-        "when": [
-            {"condition": "level.stock == 0", "task": "backorder"},
-            {
-                "condition": "payload.total >= 100 or attr.gift == 1",
-                "task": "wrap_gift",
-            },
+    next=Next(
+        when=[
+            Rule(condition="level.stock == 0", task="backorder"),
+            Rule(
+                condition="payload.total >= 100 or attr.gift == 1",
+                task="wrap_gift",
+            ),
         ],
-        "default": "pack_order",
-    }
+        default="pack_order",
+    )
 )
 def check_order(task_id: int):
     return {"total": 80}
@@ -77,8 +80,8 @@ def wrap_gift(task_id: int):
 @app.task(
     service_id="packing",
     resource_id="packers",
-    get={"container": "stock", "amount": 1},
-    next={"weights": {"ship_order": 9, "pack_order": 1}},
+    get=Transfer(container="stock", amount=1),
+    next=Next(weights={"ship_order": 9, "pack_order": 1}),
 )
 def pack_order(task_id: int):
     return {"event_type": "order_packed"}
@@ -109,7 +112,7 @@ def inspect_return(task_id: int):
 # --8<-- [end:builder-upstream]
 
 
-@app.task(put={"container": "stock", "amount": 20})
+@app.task(put=Transfer(container="stock", amount=20))
 def restock(task_id: int):
     return {"event_type": "stock_delivered"}
 
@@ -132,10 +135,10 @@ app.arrival_loop("returns")(spawn("returns", inspect_return, "inspect_return"))
 # --8<-- [start:low-level-condition]
 # The same rules as next, as a Router; choose() returns the next task's name
 route = Router(
-    {
-        "when": [{"condition": "attr.gift == 1", "task": "wrap_gift"}],
-        "default": "pack_order",
-    }
+    Next(
+        when=[Rule(condition="attr.gift == 1", task="wrap_gift")],
+        default="pack_order",
+    )
 )
 order = Entity("orders-1", "orders", {"gift": 0})  # key, arrival, attributes
 finished = Upstream(0, order.key, order.attributes, {"total": 80})
@@ -144,7 +147,7 @@ assert route.choose(finished, env=None) == "pack_order"
 
 # --8<-- [start:low-level-weights]
 # Weights draw from a generator: the routing task's own stream, as the builder's do
-rework = Router({"weights": {"ship_order": 9, "pack_order": 1}})
+rework = Router(Next(weights={"ship_order": 9, "pack_order": 1}))
 rework.rng = Sampler(seed=42).generator("route.pack_order")
 choices = [rework.choose(finished) for _ in range(1000)]
 # --8<-- [end:low-level-weights]

@@ -10,6 +10,7 @@ from desflow.values import generator
 def build() -> SimulationContext:
     app = SimulationContext(sim_id="P", factor=0, random_seed=42)
     app.add_variable("open", 1)
+    app.add_step(at=5.5, path="P.variables.open", value=0)
     app.add_arrival(
         "a",
         "constant",

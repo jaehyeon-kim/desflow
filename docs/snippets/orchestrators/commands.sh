@@ -3,12 +3,12 @@
 # from its dependency group; the install commands were run once by hand in an empty
 # virtual environment.
 
-# --8<-- [start:direct]
-desflow run shop.yaml --var PACKERS=3 --until 3600 --seed 7 --summary result.json
-# --8<-- [end:direct]
+# --8<-- [start:check]
+desflow experiment shop_check.yaml
+# --8<-- [end:check]
 
 # --8<-- [start:airflow-install]
-pip install "desflow>=1.1" apache-airflow
+pip install desflow apache-airflow
 # --8<-- [end:airflow-install]
 
 # --8<-- [start:airflow-run]
@@ -17,8 +17,14 @@ airflow db migrate
 python airflow_dag.py
 # --8<-- [end:airflow-run]
 
+# --8<-- [start:airflow-data]
+# The JSONL sink needs the parquet extra
+pip install "desflow[parquet]"
+python airflow_data_dag.py
+# --8<-- [end:airflow-data]
+
 # --8<-- [start:dagster-install]
-pip install "desflow>=1.1" dagster
+pip install desflow dagster
 # --8<-- [end:dagster-install]
 
 # --8<-- [start:dagster-run]
@@ -26,7 +32,7 @@ python dagster_asset.py
 # --8<-- [end:dagster-run]
 
 # --8<-- [start:prefect-install]
-pip install "desflow>=1.1" "prefect>=3,<4"
+pip install desflow "prefect>=3,<4"
 # --8<-- [end:prefect-install]
 
 # --8<-- [start:prefect-run]
@@ -45,7 +51,7 @@ docker run --pull=always --rm -d --name kestra -p 127.0.0.1:8080:8080 --user=roo
       username: admin@example.com
       password: Desflow-shop-1' \
   -v /var/run/docker.sock:/var/run/docker.sock -v /tmp:/tmp \
-  kestra/kestra:v2.0.10-slim server local
+  kestra/kestra:v2.0.10-slim server local --no-tutorials
 # --8<-- [end:kestra-start]
 
 # --8<-- [start:kestra-run]
@@ -54,7 +60,7 @@ LOGIN=admin@example.com:Desflow-shop-1
 curl -sf -u "$LOGIN" -X POST -H "Content-Type: application/x-yaml" \
   --data-binary @kestra_flow.yaml http://localhost:8080/api/v1/main/flows > /dev/null
 curl -sf -u "$LOGIN" -X POST \
-  "http://localhost:8080/api/v1/main/executions/desflow.examples/shop_study?wait=true" |
+  "http://localhost:8080/api/v1/main/executions/desflow.examples/shop_check?wait=true" |
   python3 -c 'import json, sys; e = json.load(sys.stdin); print(e["id"], e["state"]["current"])'
 # --8<-- [end:kestra-run]
 

@@ -1,0 +1,8 @@
+repos:
+  - repo: local
+    hooks:
+      - id: desflow-check
+        name: desflow check
+        entry: desflow check
+        language: system
+        files: ^models/.*\.(ya?ml|py)$

@@ -9,6 +9,7 @@ import pytest
 from desflow.mining import Activity, EventLog
 from desflow.mining.numbers import Arrivals
 from desflow.mining.pools import Pools, find_pools, member_hours, pool_table
+from desflow.mining.settings import Settings
 from desflow.mining.timetable import Replay, Timetable
 from desflow.mining.week import (
     ALWAYS,
@@ -250,6 +251,48 @@ def test_a_break_at_noon_on_every_day_is_closed(noon):
     assert find_pools(log).pools["ann"].open_hours == OFFICE - hours
 
 
+def _four_weeks(starts):
+    """Work that starts at these hours on each weekday, and how long it takes on one day
+    and on the next."""
+    return tuple(
+        replace(act("Pick", "ann", at), end=at + lengths[day % 2] * HOUR)
+        for day in range(28)
+        if day % 7 < 5
+        for hour, *lengths in starts
+        for at in [MONDAY + (day * 24 + hour) * HOUR]
+    )
+
+
+def test_work_that_is_finished_after_closing_time_does_not_open_the_evening():
+    # The last work of a day begins at 16:30, and ends at 17:42 or 18:42
+    day = [*((hour, 0.8, 0.8) for hour in range(9, 16)), (16.5, 1.2, 2.2)]
+    found = find_pools(EventLog(_four_weeks(day)))
+    assert found.pools["ann"].open_hours == OFFICE
+    # With a start on each evening, the evening is a part of the day
+    found = find_pools(EventLog(_four_weeks([*day, (18.8, 0.1, 0.1)])))
+    assert {17, 18} < {hour % 24 for hour in found.pools["ann"].open_hours}
+
+
+def test_the_pool_shows_that_the_place_is_closed_when_one_member_cannot():
+    # Each of three does the last work of a day in turn, which ends after closing time
+    names = ("ann", "bob", "cy")
+    office = [
+        act("Check", names[n % 3], at, minutes=50) for n, at in enumerate(weeks(4))
+    ]
+    late = [
+        act("Check", names[n % 3], at + 0.5 * HOUR, minutes=70 + 40 * (n % 2))
+        for n, at in enumerate(weeks(4, hours=[16]))
+    ]
+    pool = find_pools(EventLog((*office, *late))).pools["check_pool"]
+    assert pool.open_hours == OFFICE
+
+
+def test_one_long_work_on_each_day_keeps_its_hours():
+    found = find_pools(EventLog(_four_weeks([(9.0, 7.0, 8.0)])))
+    hours = found.pools["ann"].open_hours
+    assert {hour for hour in OFFICE if hour % 24 < 16} <= hours <= OFFICE
+
+
 def test_the_hours_are_those_of_the_zone():
     shift = datetime(2026, 3, 2, tzinfo=SEOUL).timestamp() - MONDAY
     log = EventLog(tuple(act("Pick", "ann", at + shift) for at in weeks(2)), zone=SEOUL)
@@ -266,3 +309,33 @@ def test_a_run_lasts_until_the_last_arrival_that_it_replays():
     drawn = Timetable(arrivals, pools, clocks, "Shop", "cases")
     played = Timetable(arrivals, pools, clocks, "Shop", "cases", replay)
     assert drawn.run()["until"] == "1 hours" and played.run()["until"] == "2 hours"
+
+
+def test_two_pools_that_do_one_activity_most_have_names_of_their_own():
+    work = {"a": {"Check": 500, "Audit": 400}, "b": {"Check": 50, "Pay": 40}}
+    counted = [
+        (name, f"{who}{n}")
+        for who, counts in work.items()
+        for n in (1, 2)
+        for name, count in counts.items()
+        for _ in range(count)
+    ]
+    log = EventLog(
+        tuple(
+            act(name, who, MONDAY + 1000 * n) for n, (name, who) in enumerate(counted)
+        )
+    )
+    table = pool_table(find_pools(log))
+    assert table == {"check_pool": ["a1", "a2"], "check_pool_2": ["b1", "b2"]}
+
+
+def test_a_pool_whose_work_is_spread_thinly_is_open_when_it_was_seen_at_work():
+    # One short activity a day, at another hour each time
+    log = EventLog(
+        tuple(
+            act("Pick", "ann", MONDAY + (day * 24 + 9 + n % 8) * HOUR)
+            for n, day in enumerate(d for d in range(420) if d % 7 < 5)
+        )
+    )
+    pool = find_pools(log, Settings(confidence=0.4)).pools["ann"]
+    assert pool.open_hours and pool.open_hours <= OFFICE

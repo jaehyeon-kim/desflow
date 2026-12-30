@@ -188,17 +188,6 @@ def filtered_yaml() -> List[str]:
     )
 
 
-def trusting_yaml() -> List[str]:
-    """Trusting Results: the mean wait without the warm-up, then with it."""
-    return _each(
-        "trusting_results.yaml",
-        r'pack_order\.wait_mean"',
-        1,
-        "WARMUP",
-        ["0", None],
-    )
-
-
 def _fifo(text: str) -> str:
     text = text.replace(", queue: priority}", "}")
     return "\n".join(
@@ -211,15 +200,6 @@ def priorities_yaml() -> List[str]:
     path = f"{_YAML}/priorities.yaml"
     pattern = r'pack_(order|express)\.wait_mean"'
     return readings(path, pattern, 2, edit=_fifo) + readings(path, pattern, 2)
-
-
-def littles_yaml() -> List[str]:
-    """Queueing Basics: the statistics of Measuring a Run that Little's law needs."""
-    return readings(
-        f"{_YAML}/measuring_a_run.yaml",
-        r'utilization_avg"|queue_length_avg"|(wait|service)_mean"|orders\.finished"',
-        5,
-    )
 
 
 def streaming_rows() -> List[str]:
@@ -250,8 +230,6 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "interrupt-yaml": interrupt_yaml,
     "handoff-yaml": handoff_yaml,
     "filtered-yaml": filtered_yaml,
-    "trusting-yaml": trusting_yaml,
     "streaming-rows": streaming_rows,
     "priorities-yaml": priorities_yaml,
-    "littles-yaml": littles_yaml,
 }

@@ -242,8 +242,7 @@ def _guide_trace(machines_wanted):
 def test_items_setter(count):
     """`store.items = [...]` replaces what a store holds, as in the FilterStore
     example of the SimPy resources guide, and the users then take their machines
-    at the same times and in the same order. A get already waiting when the items
-    are assigned is served by the assignment."""
+    at the same times and in the same order."""
     sizes = list(range(1, count + 1))
     reference = _guide_trace(sizes)
     assert len(reference) == count

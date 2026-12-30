@@ -34,7 +34,9 @@ tasks:
     service: pack
     payload: {event_type: packed}
 
+# --8<-- [start:key]
 scenario:
   - {at: 20, path: Shop.resources.packers.current_cap, value: 1}
+# --8<-- [end:key]
 
 run: {until: 60}

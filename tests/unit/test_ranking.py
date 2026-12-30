@@ -91,8 +91,14 @@ REFUSED_TASKS = [
         "{priority: 'attr.x', open: {k: {request: {resource: p}}}, payload: {e: 1}}",
         "every request of this task is a mapping",
     ),
-    ("{resource: p, preempt: 3, service_time: 1, payload: {e: 1}}", "preempt"),
-    ("{resource: p, preempt: 'wait.x', service_time: 1, payload: {e: 1}}", "wait"),
+    (
+        "{resource: p, preempt: 3, service_time: 1, payload: {e: 1}}",
+        "tasks.t.preempt: Input should be a valid boolean",
+    ),
+    (
+        "{resource: p, preempt: 'wait.x', service_time: 1, payload: {e: 1}}",
+        "'wait.x' uses 'wait.x'",
+    ),
 ]
 
 
@@ -837,10 +843,12 @@ simulation: {sim_id: S, factor: 0}
 resources:
   m: {current_cap: 1, queue: {rank: "attr.x"}, preempt: {when: "request.rank < holder.rank"}}
   f: {current_cap: 1, queue: {rank: "attr.x"}}
-arrivals: {a: {dist: exponential, rate: 0.1, spawn: job, attributes: {x: 1}}, b: {dist: exponential, rate: 0.1, spawn: plain, attributes: {x: 1}}}
+  p: {current_cap: 1, queue: priority, preempt: true}
+arrivals: {a: {dist: exponential, rate: 0.1, spawn: job, attributes: {x: 1}}, c: {dist: exponential, rate: 0.1, spawn: urgent, attributes: {x: 1}}, b: {dist: exponential, rate: 0.1, spawn: plain, attributes: {x: 1}}}
 services: {s: {dist: exponential, rate: 1}}
 tasks:
-  job: {resource: m, service: s, preempt: "attr.x < 3", payload: {event_type: done}}
+  job: {resource: m, service: s, payload: {event_type: done}}
+  urgent: {resource: p, service: s, preempt: "attr.x < 3", payload: {event_type: done}}
   plain: {resource: f, service: s, payload: {event_type: done}}
 run: {until: 100}
 """
@@ -848,6 +856,7 @@ run: {until: 100}
     result = CliRunner().invoke(app, ["explain", str(path)])
     assert result.exit_code == 0, result.output
     assert "task job: it has preemption" in result.output
+    assert "task urgent: it has preemption" in result.output
     assert "task plain" not in result.output
 
 

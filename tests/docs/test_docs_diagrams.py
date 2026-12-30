@@ -91,7 +91,7 @@ CHARTS = ROOT / "docs" / "assets" / "charts"
 
 
 def test_every_chart_is_drawn_by_the_script_and_used_on_a_page():
-    """Charts are PNGs, and one Plotly HTML page, that scripts/charts.py draws."""
+    """Charts are PNGs that scripts/charts.py draws."""
     import ast
 
     tree = ast.parse((ROOT / "scripts" / "charts.py").read_text(encoding="utf-8"))
@@ -102,9 +102,7 @@ def test_every_chart_is_drawn_by_the_script_and_used_on_a_page():
         and getattr(node.target, "id", "") == "CHARTS"
         for key in node.value.keys  # type: ignore[union-attr]
     }
-    found = [
-        p for p in [*CHARTS.glob("*.png"), *CHARTS.glob("*.html")] if not _is_still(p)
-    ]
+    found = [p for p in CHARTS.glob("*.png") if not _is_still(p)]
     stems = [p.stem for p in found]
     assert len(stems) == len(set(stems)), "A chart name has two files"
     files = {p.stem: p.name for p in found}
@@ -137,41 +135,3 @@ def test_more_files_than_colours_is_an_error():
     files = {f"file{n}": [{"sim_ts": n}] for n in range(len(charts.FILE_COLOURS) + 1)}
     with pytest.raises(ValueError, match=r"4 files"):
         charts.coloured_files(files)
-
-
-def test_every_tape_is_recorded_by_the_script_and_its_gif_used_on_command_line():
-    """vhs tapes under docs/assets/tapes/ that scripts/diagrams.py records.
-
-    A recording of a command shows the YAML way only, so it goes on Command Line,
-    the page about the command, and on no page that teaches all three ways."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "diagrams", ROOT / "scripts" / "diagrams.py"
-    )
-    assert spec is not None and spec.loader is not None
-    diagrams = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(diagrams)
-    tapes = {p.stem for p in (ROOT / "docs" / "assets" / "tapes").glob("*.tape")}
-    assert tapes == set(diagrams.TAPES), (
-        "List every tape in TAPES in scripts/diagrams.py"
-    )
-    command_line = ROOT / "docs" / "cli" / "index.md"
-    missing = [str(gif) for gif in diagrams.TAPES.values() if not gif.exists()]
-    unused = [
-        gif.name
-        for gif in diagrams.TAPES.values()
-        if f"charts/{gif.name}" not in command_line.read_text()
-    ]
-    elsewhere = [
-        f"{page.relative_to(ROOT)}: {gif.name}"
-        for page in (ROOT / "docs").rglob("*.md")
-        if page != command_line
-        for gif in diagrams.TAPES.values()
-        if f"charts/{gif.name}" in page.read_text()
-    ]
-    assert not missing, f"Record these with scripts/diagrams.py: {missing}"
-    assert not unused, f"Command Line does not use these GIFs: {unused}"
-    assert not elsewhere, (
-        f"Recordings of a command go on Command Line only: {elsewhere}"
-    )

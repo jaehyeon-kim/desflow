@@ -8,7 +8,7 @@ import secrets
 import shlex
 import weakref
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -42,6 +42,7 @@ from desflow.config import (
 from desflow.core.environment import (
     DynamicRealtimeEnvironment,
     end_is_set,
+    in_zone,
     resolve_zone,
     schedule_urgent,
 )
@@ -50,6 +51,7 @@ from desflow.core.expressions import (
     Expression,
     Scope,
     boolean_word,
+    parse_once,
     rank_problem,
 )
 from desflow.builder.arrivals import (
@@ -59,6 +61,8 @@ from desflow.builder.arrivals import (
     distribution_of,
 )
 from desflow.builder.flow import (
+    refuse_beside_skill,
+    skill_expression,
     NextSpec,
     Listen,
     Open,
@@ -75,6 +79,13 @@ from desflow.core.families import (
     SECTIONS as _FAMILY_SECTIONS,
     Reference,
     name_of,
+)
+from desflow.builder.low_level import (
+    LowLevelFunction,
+    arrival_processes,
+    call_model,
+    declared_registry,
+    keep_configs,
 )
 from desflow.builder.signals import Signal, Signals, event_priority
 from desflow.builder.task import Batch, TaskRun, TaskSpec
@@ -93,7 +104,7 @@ from desflow.builder.holders import (
     check_level,
     check_queue_limit,
 )
-from desflow.core.sinks import Sink, Sinks
+from desflow.core.sinks import BY_STREAM, Sink, Sinks
 from desflow.builder.model_checks import ModelChecks, not_added
 from desflow.builder.runs import EndSets, Parts, RunState
 from desflow.builder.start_state import (
@@ -111,6 +122,8 @@ from desflow.connectors.decisions.base import BaseDecisions
 from desflow.connectors.ingress.base import stream_of
 from desflow.core.decisions import Decide, DecisionLog
 from desflow.core.streams import pace_problem
+from desflow.builder.daily import WEEK, has_daily
+from desflow.builder.incidents import run_incident
 from desflow.builder.scenario import check_step, run_scenario
 from desflow.values.models import (
     Gen,
@@ -123,8 +136,12 @@ from desflow.values.check import (
 )
 from desflow.values.models import Row as RowGenerator
 from desflow.values.template import bind as bind_values, looked_up
+from desflow.models import settings as kinds
+from desflow.models.scenario import Step
 from desflow.models.params import (
     BreakdownConfig,
+    IncidentConfig,
+    NotGiven,
     check_breakdown_advances,
     CapacityConfig,
     ContainerConfig,
@@ -144,7 +161,10 @@ from desflow.resources.resource import (
     check_resource_type,
 )
 from desflow.resources.store import DynamicStore, StoreBase, check_store_type
-from desflow.resources.units import check_units, refuse_beside_units
+from desflow.resources.units import (
+    check_units,
+    refuse_beside_units,
+)
 from desflow.utils import (
     _seconds,
     checked_count,
@@ -192,6 +212,8 @@ class RunDefaults:
             functions the run calls for it.
         pattern: The blueprint's `pattern` block, as plain values, for `desflow serve`.
         evaluation: The blueprint's `evaluation` block, as `pattern`.
+        module: The name under which `load_context` imported the Python file the
+            model came from.
     """
 
     until: Any = None
@@ -208,6 +230,7 @@ class RunDefaults:
     observer: Optional[RunObserver] = None
     pattern: Optional[Dict[str, Any]] = None
     evaluation: Optional[Dict[str, Any]] = None
+    module: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -260,20 +283,18 @@ def warn_of_streams(sim_id: str, names: Tuple[str, ...]) -> None:
 
 class SimulationContext:
     """
-    Builder and Orchestrator for Event-Driven Digital Twins.
+    A model of the builder API: declare its parts, then run it.
 
-    The `SimulationContext` implements the Builder Pattern to construct the
-    foundational architecture of a Digital Twin. It acts as the central control
-    plane, aggregating discrete machine capacities, continuous physical states
-    (wear and tear), and statistical distributions into a unified `SimParameter`
-    object.
+    Each `add_` method declares one part, such as an arrival, a resource or a sink, and
+    returns the context, so calls can follow one another. `task` turns a function into
+    a step of the model.
 
     Its public methods fall into four groups:
 
     - **Declaring parts:** `from_yaml`, `add_resource`, `add_container`,
       `add_store`, `add_breakdown`, `add_variable`, `add_service`, `add_arrival`,
       `add_initial_arrival`, `add_arrival_replay`, `add_arrival_stream`, `add_signal`,
-      `add_scenario`,
+      `add_scenario`, `add_incident`,
       `add_step`, `add_readings`, `add_process`, `add_ingress`, `add_egress`,
       `with_stats`, `with_batching`, `task`, `note_values`, `arrival_loop` and
       `telemetry_loop`.
@@ -289,31 +310,29 @@ class SimulationContext:
       `signal`, `interrupt`, `get_resource`, `get_store`, `get_container`,
       `next_instance`, `wait_for_arrival` and `stop_arrivals`.
 
-    Architectural Guarantees:
-    1.  **Immutability During Configuration**: The underlying `DynamicRealtimeEnvironment`
-        and its background asynchronous I/O threads are completely deferred until
-        `.run()` is explicitly invoked. This prevents partial state leaks or
-        unintended clock starts.
-    2.  **One registry**: All registered configurations are flattened
-        and managed by the internal `SimulationRegistry`, allowing external
-        Kafka Admin commands to mutate these states safely during runtime.
-    3.  **Deterministic Stochasticity**: The `Sampler` gives each distribution a
-        random sequence of its own, made from `random_seed`, so a seeded run repeats
-        exactly, and adding a distribution leaves the others' draws unchanged. A run
-        without `random_seed` draws a seed and logs it, so it can be repeated.
+    What holds for every model:
+
+    - **Nothing starts early:** the environment, its clock and the threads of the sinks
+      are made by `run()` or `start()`, not while the parts are declared.
+    - **One registry:** every rate, time and capacity is a path of the
+      `SimulationRegistry`, so a message, a scenario step or your own code can change
+      it during the run.
+    - **Repeatable:** the `Sampler` gives each distribution a
+      random sequence of its own, made from `random_seed`, so a seeded run repeats
+      exactly, and adding a distribution leaves the others' draws unchanged. A run
+      without `random_seed` draws a seed and logs it, so it can be repeated.
 
     Attributes:
-        sim_id (str): The unique namespace for this simulation instance (e.g., 'HotRolling').
-        factor (float): The real-time synchronization multiplier. A factor of 1.0
-            syncs strictly with wall-clock time, while 0.0 executes instantly in a
-            fast-forward loop (ideal for historical data processing).
+        sim_id (str): The simulation's name, the first part of every path (e.g., 'Shop').
+        factor (float): Real seconds for one simulated second. 1.0 keeps pace with
+            the clock on the wall, and 0.0 runs as fast as the computer can.
         go_live_at (Optional[datetime]): Logical instant at which `factor` is replaced
             by real-time pacing, so one run can backfill history and then tail live.
         warmup (Optional[float]): The end of the warm-up, in simulation seconds.
         random_seed (Optional[int]): The run's seed. When None, `run()` draws one,
             logs it and uses it; read it afterwards from `sampler.seed`.
-        sampler (Optional[Sampler]): The centralized Random Number Generator engine.
-            Accessible to user-defined raw generators only after `.run()` is called.
+        sampler (Optional[Sampler]): What draws the run's random numbers. None
+            until the run starts.
         on_change (List[Callable[[ParamChange], None]]): Callbacks that receive a
             `ParamChange` for every accepted registry change. Each `start()` copies
             the list into the registry of the run it builds, so a callback added
@@ -337,18 +356,19 @@ class SimulationContext:
         environment: Optional[Type[DynamicRealtimeEnvironment]] = None,
     ):
         """
-        Initializes the context builder with a designated namespace and temporal factor.
+        Makes a model with no parts.
 
         Args:
-            sim_id: The unique prefix for this group of parameters. All generated
-                telemetry and event paths will be prefixed with this ID.
-            factor: The real-time synchronization factor. Defaults to 1.0.
-            random_seed: Optional seed for deterministic execution.
-            logical_start_time: Optional override for the environment's base clock,
-                forwarded to `DynamicRealtimeEnvironment`. Crucial for historical
-                backfilling (e.g., generating data from last week).
-            go_live_at: Optional logical instant at which the run stops using `factor`
-                and switches to real time, forwarded to `DynamicRealtimeEnvironment`.
+            sim_id: The simulation's name, the first part of every registry path and
+                every telemetry name.
+            factor: Real seconds for one simulated second. Defaults to 1.0.
+            random_seed: The seed of the random draws. A run with the same seed gives
+                the same records.
+            logical_start_time: The date and time that simulation time 0 stands for,
+                such as a day last week for a history. By default the time at which
+                the run starts.
+            go_live_at: The date and time at which the run stops using `factor`
+                and goes on in real time.
                 With `factor=0.0` and a backdated `logical_start_time`, the history up
                 to this instant is generated as fast as the machine allows and the rest
                 arrives in real time, so a backfill and a live tail take one run.
@@ -364,7 +384,7 @@ class SimulationContext:
                 run is behind the wall clock. By default it is off at `factor` 0,
                 where lag means nothing, and every simulation second otherwise; a
                 run that goes live starts it then. 0 turns it off.
-            timezone: An IANA time zone name, such as `"Australia/Melbourne"`, that
+            timezone: An IANA time zone name, such as `"Australia/Sydney"`, that
                 record timestamps are written in, with their offset. By default the
                 zone of `logical_start_time`, or UTC. A `logical_start_time` or
                 `go_live_at` without an offset is read in it.
@@ -432,6 +452,7 @@ class SimulationContext:
         self._readings: List[Dict[str, Expression]] = []
         # The scenario's steps, which `_check_tasks`, the build and `explain` read
         self._scenario_steps: List[Dict[str, Any]] = []
+        self._incidents: Dict[str, IncidentConfig] = {}
         self._start_state: List[OpenEntity] = []
         # Whether the process that applies the steps was added, once for all calls
         self._scenario_added = False
@@ -465,6 +486,7 @@ class SimulationContext:
             self._arrivals,
             self._readings,
             self._scenario_steps,
+            self._incidents,
             self._services_config,
         )
         # Which tasks' instances need an end event, set by _check_tasks
@@ -498,6 +520,10 @@ class SimulationContext:
         self.values: ValueRuntime = None  # type: ignore[assignment]
         # The functions add_process started, which explain shows as opaque nodes
         self._processes: List[Callable] = []
+        # The function of a low-level model, and what puts its parameters back
+        # after a run
+        self._low_level: Optional[LowLevelFunction] = None
+        self._restore: Callable[[], None] = lambda: None
         # What a run takes when its caller does not say, and what builds the model
         # again; from_yaml and load_context set it
         self._defaults = RunDefaults()
@@ -605,7 +631,7 @@ class SimulationContext:
 
     def add_decision(self, name: str, source: Any) -> "SimulationContext":
         """
-        Adds what answers the decisions of the tasks with `decide={"from": name}`.
+        Adds what answers the decisions of the tasks with `decide=Decide(from_=name, ...)`.
 
         Args:
             name: The name tasks use in `from`.
@@ -640,7 +666,7 @@ class SimulationContext:
         name: Optional[str] = None,
     ) -> "SimulationContext":
         """
-        Registers an asynchronous egress provider for data exfiltration.
+        Adds a sink, which receives the records of the run.
 
         Every registered provider receives every record, so attaching a stream sink and
         a lake sink writes the same dataset to both in one pass. Pass `when` to send
@@ -652,6 +678,7 @@ class SimulationContext:
                 (e.g., `KafkaEgress` or `ParquetStorageEgress`).
             when: Optional predicate taking one record and returning True to send it to
                 this provider. None sends every record, which is the usual case.
+                `"events"` sends the events and `"telemetry"` the telemetry.
                 `"labels"` makes it a labels sink: it receives the ground-truth
                 records (`env.publish_label`) and nothing else, and no other sink
                 receives them. `"trace"` makes it a trace sink: it receives the
@@ -690,8 +717,9 @@ class SimulationContext:
             SimulationContext: The current instance for method chaining.
 
         Raises:
-            ValueError: If `when` is a string other than `"labels"` or `"trace"`, a
-                fault's setting is wrong, or two providers have the same name.
+            ValueError: If `when` is a string other than `"events"`, `"telemetry"`,
+                `"labels"` or `"trace"`, a fault's setting is wrong, or two providers
+                have the same name.
 
         Each provider has its own buffer and its own queue of batches. A record that
         several providers take is stored once, and stays in memory until the last
@@ -711,9 +739,12 @@ class SimulationContext:
             app.add_egress(parquet, batch_size=200_000, flush_interval=300)
             ```
         """
+        if isinstance(when, str):
+            when = BY_STREAM.get(when, when)
         if isinstance(when, str) and when not in (LABELS, TRACE):
             raise ValueError(
-                f"when takes a function, '{LABELS}' or '{TRACE}', got '{when}'"
+                f"when takes a function, 'events', 'telemetry', '{LABELS}' or "
+                f"'{TRACE}', got '{when}'"
             )
         if isinstance(when, str) and getattr(provider, "takes_visits", False):
             raise ValueError(
@@ -824,17 +855,16 @@ class SimulationContext:
         drain_stall_seconds: float = 30.0,
     ) -> "SimulationContext":
         """
-        Configures the internal egress buffering strategy to mitigate I/O lock contention.
+        Sets how many records the sinks receive at a time, and how often.
 
         `batch_size` and `flush_interval` are defaults. A provider that names either
         on `add_egress` uses its own instead, which is how a stream sink and a lake
         sink share one run.
 
         Args:
-            batch_size: The maximum number of standard events to hold in memory
-                before forcing an asynchronous flush to the egress thread.
-            flush_interval: The maximum simulation time (in seconds) to wait
-                before forcefully flushing the buffer, regardless of capacity.
+            batch_size: The number of records at which a batch is sent.
+            flush_interval: Simulation seconds after which a batch is sent, however
+                many records it has.
             max_queued_batches: Upper bound on batches waiting for the egress
                 threads. A full queue blocks the producer, so a sink that cannot keep
                 up slows the simulation instead of building a backlog that teardown
@@ -863,8 +893,8 @@ class SimulationContext:
         name: str,
         current_cap: Optional[Union[int, float]] = None,
         max_cap: Optional[Union[int, float]] = None,
-        queue: Union[str, Mapping[str, Any]] = DEFAULT_QUEUE_ORDER,
-        preempt: Union[bool, Mapping[str, Any]] = False,
+        queue: Union[str, kinds.QueueOrder, Mapping[str, Any]] = DEFAULT_QUEUE_ORDER,
+        preempt: Union[bool, kinds.PreemptRule, Mapping[str, Any]] = False,
         queue_limit: Optional[int] = None,
         type: Optional[Type[ResourceBase]] = None,
         family: bool = False,
@@ -873,23 +903,21 @@ class SimulationContext:
         choose: Optional[str] = None,
     ) -> "SimulationContext":
         """
-        Registers a discrete logical resource capable of processing tasks.
+        Adds a resource: a number of equal units, such as packers, that tasks hold
+        while they work.
 
-        Resources act as the primary gating mechanism in the simulation, blocking
-        concurrent processes to prevent physical collisions (e.g., restricting
-        the number of slabs inside a mill stand).
+        A task that finds every unit busy waits in the resource's queue.
 
         Args:
-            name: The internal identifier (e.g., 'mill_structural').
-            current_cap: The active physical token capacity at simulation start, a
+            name: The resource's name (e.g., 'packers').
+            current_cap: How many units there are when the run starts, a
                 whole number or `float("inf")` for a resource with no limit. Defaults
                 to 1.
-            max_cap: The absolute physical maximum bound of tokens allowed. Defaults
+            max_cap: The most units that a change during the run can set. Defaults
                 to `current_cap`.
             queue: The order waiting tasks are served in: `fifo` (the default),
                 `lifo` or `priority`, which serves the lowest task priority first and
-                the oldest first among equal priorities. A mapping `{"rank":
-                "<expression>", "ties": "fifo" or "lifo"}` serves the lowest value of
+                the oldest first among equal priorities. A `QueueOrder(rank="<expression>", ties="fifo" or "lifo")` serves the lowest value of
                 the expression first, read once as each request is made, in the scope
                 of the task that makes it. `ties` orders requests of one rank, the
                 oldest first (the default) or the latest first, and does not change who
@@ -899,7 +927,7 @@ class SimulationContext:
                 a task of a higher one when every unit is busy, as SimPy's
                 `PreemptiveResource` does; the task that loses it follows its
                 `on_interrupt`. Needs `queue="priority"` or a `queue` rank. A mapping
-                `{"when": "<expression>", "victim": "<expression>"}` changes the
+                `PreemptRule(when="<expression>", victim="<expression>")` changes the
                 rule: `victim` gives each holder a value and the highest is the one
                 `when` is tested on (the first granted among equals), and `when` says
                 whether the request takes its unit. Both read `request.rank`,
@@ -917,8 +945,7 @@ class SimulationContext:
             type: A subclass of `ResourceBase` to build the resource from, such as
                 one that overrides `_do_put`. Defaults to `DynamicResource`.
             family: When True, the entry is a family: a set of resources, one for each
-                key, made from this entry. A task names a member with `{"of": name,
-                "key": "<expression>"}` where it names a resource, and a member is made
+                key, made from this entry. A task names a member with a `Member` where it names a resource, and a member is made
                 at its first use. `current_cap` and `max_cap` may then be text, read
                 once when the member is made.
             members: With `family`, how many members exist when the run starts, with
@@ -932,9 +959,14 @@ class SimulationContext:
                 divided by the speed of the unit that serves the task, and
                 expressions read that unit as `unit.name` and `unit.speed`. Each
                 unit's `speed` and `on_duty` is a registry path,
-                `<sim_id>.resources.<name>.units.<unit>.speed`.
+                `<sim_id>.resources.<name>.units.<unit>.speed`. A unit with `skills`
+                serves only the tasks whose `skill` is one of them, and tasks with no
+                `skill`.
             choose: Which free unit takes the next request, with `units`:
-                `longest_idle` (the default) or `in_order`, the first as written.
+                `longest_idle` (the default), `in_order`, the first as written,
+                `fastest`, `least_busy`, the smallest share of its time on duty at
+                work, or `fewest_skills`, which keeps the units that can do most free.
+                Equal units go by the longest idle.
 
         Returns:
             SimulationContext: The current instance for method chaining.
@@ -953,6 +985,7 @@ class SimulationContext:
         (current_cap, max_cap), texts = _family_fields(
             "resource", name, family, members, current_cap=current_cap, max_cap=max_cap
         )
+        queue, preempt = kinds.plain(queue), kinds.plain(preempt)
         rank = None
         if isinstance(queue, Mapping):
             rank = _queue_rule(queue, f"resource '{name}' queue")
@@ -1011,8 +1044,8 @@ class SimulationContext:
         max_cap: Union[float, str, None] = None,
         level: Union[float, str] = 0.0,
         type: Optional[Type[ContainerBase]] = None,
-        get_queue: Optional[Mapping[str, Any]] = None,
-        put_queue: Optional[Mapping[str, Any]] = None,
+        get_queue: Union[kinds.QueueOrder, Mapping[str, Any], None] = None,
+        put_queue: Union[kinds.QueueOrder, Mapping[str, Any], None] = None,
         family: bool = False,
         members: Any = None,
     ) -> "SimulationContext":
@@ -1037,7 +1070,7 @@ class SimulationContext:
             level: The amount held at simulation start. Defaults to 0.
             type: A subclass of `ContainerBase` to build the container from, such as
                 one that overrides `_do_get`. Defaults to `ContainerBase`.
-            get_queue: A mapping `{"rank": "<expression>", "ties": "fifo" or "lifo"}`
+            get_queue: A `QueueOrder(rank="<expression>", ties="fifo" or "lifo")`
                 that ranks the waiting gets, lowest first, in place of first in, first
                 out. The expression is read once as each get is made, in the scope of
                 the task that makes it, and `ties` orders equal ranks. A get at the
@@ -1092,8 +1125,8 @@ class SimulationContext:
         priority: bool = False,
         items: Optional[List[Any]] = None,
         type: Optional[Type[StoreBase]] = None,
-        get_queue: Optional[Mapping[str, Any]] = None,
-        put_queue: Optional[Mapping[str, Any]] = None,
+        get_queue: Union[kinds.QueueOrder, Mapping[str, Any], None] = None,
+        put_queue: Union[kinds.QueueOrder, Mapping[str, Any], None] = None,
         family: bool = False,
         members: Any = None,
     ) -> "SimulationContext":
@@ -1120,7 +1153,7 @@ class SimulationContext:
             type: A subclass of `StoreBase` to build the store from, such as one
                 that overrides `_do_get`. Defaults to a `simpy.FilterStore`. It
                 cannot be combined with `priority`.
-            get_queue: A mapping `{"rank": "<expression>", "ties": "fifo" or "lifo"}`
+            get_queue: A `QueueOrder(rank="<expression>", ties="fifo" or "lifo")`
                 that ranks the waiting gets, lowest first, in place of first in, first
                 out. The expression is read once as each get is made, in the scope of
                 the task that makes it, and `ties` orders equal ranks. It ranks
@@ -1215,20 +1248,24 @@ class SimulationContext:
             else:
                 self._holders.holder_ranks.pop((name, direction), None)
 
-    def add_scenario(self, steps: List[Mapping[str, Any]]) -> "SimulationContext":
+    def add_scenario(
+        self, steps: Sequence[Union[Step, Mapping[str, Any]]]
+    ) -> "SimulationContext":
         """
         Adds scenario steps: changes and records at set simulation times.
 
-        Each step is a mapping: `at`, seconds or a duration from the start of the
-        run, and a `path` and `value` to set in the registry (with a `key`, one key of
+        Each is a `Step`, or a mapping with the names of its fields: `at`, seconds or
+        a duration from the start of the run, or `daily`, a time such as `"08:00"` on the clocks of the model's
+        `timezone`, with `days` such as `"mon-fri"`; and a `path` and `value` to set
+        in the registry (with a `key`, one key of
         a mapping variable, which a `value` of None removes), a `record` to publish
-        as a ground-truth label, an `interrupt` (`{"task": ..., "where": ...,
-        "cause": ...}`), an `activate` or `deactivate` (an arrival name or a list of
+        as a ground-truth label, an `interrupt` (an `Interrupt`), an `activate` or `deactivate` (an arrival name or a list of
         them, turned on or off as a task's `activate` and `deactivate` do, in place of
         a `path`), or more than one. A step applies before every other event
         at its time, so an arrival gap drawn at that moment uses a new rate; a step
-        at or after `until` never applies. Steps at equal times apply in the order
-        given.
+        at or after `until` never applies, except a daily one while the run drains.
+        Steps at equal times apply in the order given. A model with a daily step needs
+        a `logical_start_time`, and its run an `until`.
 
         Args:
             steps: The steps.
@@ -1256,18 +1293,19 @@ class SimulationContext:
         return self
 
     def add_start_state(
-        self, entities: Sequence[Mapping[str, Any]]
+        self, entities: Sequence[Union[kinds.StartEntity, Mapping[str, Any]]]
     ) -> "SimulationContext":
         """
         Adds entities that are in the model already when a run starts.
 
-        Each is a mapping with a `key` and the `task` it is at. One with `waiting`, in
+        Each is a `StartEntity`, or a mapping of the same names, with a `key` and the
+        `task` it is at. One with `waiting`, in
         seconds or as a duration, has waited there for so long and joins the queue by
         its length. One with `in_service` has been served for so long: it holds a unit
         when the run starts, `unit` when that is given, and the rest of its service is
         drawn from the service times that are longer. One with neither begins the task.
         `branches` gives the place of each child flow that the task waits for, `"done"`
-        or a mapping with a `task`, and a list of them for a branch with `each`.
+        or a `StartPlace`, and a list of them for a branch with `each`.
         `attributes` are what it carries, `args` the names its flow reads, and `arrival`
         the arrival it came from, which a model with one arrival can leave out.
 
@@ -1281,7 +1319,7 @@ class SimulationContext:
             ValueError: If an entity is malformed or its key is there twice. One that
                 does not fit the model is refused when the run starts.
         """
-        found = parse_entities(entities)
+        found = parse_entities(kinds.plain(entities))
         known = {each.key for each in self._start_state}
         for each in found:
             if each.key in known:
@@ -1293,33 +1331,42 @@ class SimulationContext:
 
     def add_step(
         self,
-        at: Union[float, str],
+        at: Optional[Union[float, str]] = None,
         path: Optional[str] = None,
         value: Any = None,
         record: Optional[Mapping[str, Any]] = None,
-        interrupt: Optional[Mapping[str, Any]] = None,
+        interrupt: Union[kinds.Interrupt, Mapping[str, Any], None] = None,
         activate: Optional[Union[str, List[str]]] = None,
         deactivate: Optional[Union[str, List[str]]] = None,
         key: Optional[str] = None,
+        daily: Optional[str] = None,
+        days: Optional[Union[str, List[str]]] = None,
     ) -> "SimulationContext":
         """
         Adds one scenario step; `add_scenario` describes the steps.
 
         Args:
             at: Seconds, or a duration such as `"10 min"`, from the start of the run.
+                A step has either this or `daily`.
             path: A registry path to set, with `value`.
             value: The value to set.
             record: A ground-truth record to publish.
-            interrupt: `{"task": ..., "where": ..., "cause": ...}` to interrupt.
+            interrupt: An `Interrupt` of the running instances of a task.
             activate: An arrival, or a list of them, to turn on.
             deactivate: An arrival, or a list of them, to turn off.
             key: The one key of the mapping variable at `path` to set, or to remove
                 when `value` is None.
+            daily: A time of day such as `"17:00"`, at which the step applies each day.
+            days: The days of a `daily` step: a day from `mon` to `sun`, a range such
+                as `"mon-fri"`, or a list of them. Every day by default.
 
         Returns:
             SimulationContext: The current instance for method chaining.
         """
-        step: Dict[str, Any] = {"at": at}
+        step: Dict[str, Any] = {}
+        for name, given in (("at", at), ("daily", daily), ("days", days)):
+            if given is not None:
+                step[name] = given
         if key is not None:
             step["key"] = key
         if path is not None:
@@ -1334,6 +1381,72 @@ class SimulationContext:
             step["deactivate"] = deactivate
         return self.add_scenario([step])
 
+    def add_incident(
+        self,
+        name: str,
+        targets: List[str],
+        every: Union[DistributionConfig, Mapping[str, Any]],
+        lasts: Union[DistributionConfig, Mapping[str, Any]],
+        factor: Optional[float] = None,
+        value: Any = NotGiven.VALUE,
+        hits: Optional[int] = None,
+        record: Optional[Mapping[str, Any]] = None,
+        active: bool = True,
+    ) -> "SimulationContext":
+        """
+        Adds a fault that comes at random, lasts for a drawn time, and ends, again and
+        again.
+
+        With a `factor` it multiplies each time drawn from its targets, which are
+        services or arrivals. With a `value` it sets its targets, which are registry
+        paths, and at the end each gets back the value it had. A target that a step, a
+        message or a person changes meanwhile keeps that change.
+        Each start and each end publishes a ground-truth record for every target, with
+        `incident`, `phase` (`start` or `end`) and what `record` holds, to the sinks
+        with `when="labels"`. The paths `<sim_id>.incidents.<name>.every` and `.lasts`
+        hold the two distributions, and `.active` turns the incident off and on; off
+        also ends one that is going on.
+
+        Args:
+            name: The incident's name.
+            targets: What it changes, such as `["Shop.service.pay"]` with a `factor`, or
+                `["Shop.resources.packers.current_cap"]` with a `value`.
+            every: The time from the end of one, or the start of the run, to the start
+                of the next: a `DistributionConfig`, such as
+                `DistributionConfig("exponential", mean="6 h")`, or a mapping of its
+                settings.
+            lasts: How long one goes on, a distribution too.
+            factor: What each time is multiplied by, above 0.
+            value: What each target is set to: a constant or a generator.
+            hits: How many of the targets each incident takes, drawn when it starts.
+                All of them by default.
+            record: What the ground-truth records hold beside `incident` and `phase`.
+            active: False for an incident that is off until its path turns it on.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If a distribution or a setting is invalid, neither or both of
+                `factor` and `value` are given, or both times always give 0. A target
+                that the model does not have, that refuses the value, or that two
+                incidents share is refused when the run starts.
+        """
+        place = ("incidents", name)
+        for key, given in (("value", value), ("record", record)):
+            self._bind_values(given, (*place, key), overwrite=False)
+        self._incidents[name] = IncidentConfig(
+            targets=targets,
+            every=distribution_of(every),
+            lasts=distribution_of(lasts),
+            factor=factor,
+            value=value,
+            hits=hits,
+            record=record,  # type: ignore[arg-type]
+            active=active,
+        )
+        return self
+
     def _run_scenario(self, context: "SimulationContext"):
         """The scenario process: `run_scenario` with this run's until."""
         return run_scenario(
@@ -1343,6 +1456,7 @@ class SimulationContext:
             interrupt=self.interrupt,
             evaluate=self._evaluate_free,
             switch=self._run.arrivals.set_arrivals,
+            drains=self._run.daily_drain,
         )
 
     def _evaluate_free(self, value: Any) -> Any:
@@ -1353,8 +1467,8 @@ class SimulationContext:
     def add_breakdown(
         self,
         resource: str,
-        time_to_failure: Mapping[str, Any],
-        repair: Mapping[str, Any],
+        time_to_failure: Union[DistributionConfig, Mapping[str, Any]],
+        repair: Union[DistributionConfig, Mapping[str, Any]],
         work: str = "interrupt",
         clock: str = "calendar",
     ) -> "SimulationContext":
@@ -1374,11 +1488,12 @@ class SimulationContext:
 
         Args:
             resource: The resource's name.
-            time_to_failure: A distribution, such as
-                `{"dist": "weibull", "shape": 1.5, "scale": "1 hour"}`, whose
+            time_to_failure: A `DistributionConfig`, such as
+                `DistributionConfig("weibull", shape=1.5, scale="1 hour")`, or a mapping
+                of its settings, whose
                 time-valued parameters take seconds or a duration, as for
                 `add_service`.
-            repair: A distribution, such as `{"dist": "exponential", "rate": 0.01}`,
+            repair: Another, such as `DistributionConfig("exponential", rate=0.01)`,
                 with the same durations.
             work: `interrupt` (the default) interrupts the tasks being served, which
                 follow their `on_interrupt`; `finish` lets them finish.
@@ -1406,15 +1521,14 @@ class SimulationContext:
 
     def add_variable(self, name: str, value: Any) -> "SimulationContext":
         """
-        Registers a dynamic, untyped variable accessible via the central Registry.
+        Adds a variable: a value of your own that can be changed during the run.
 
-        Variables act as arbitrary state payloads that can be targeted by the
-        Control Plane. For example, storing a JSON dictionary defining the
-        velocity and frequency of a gradual wear injection loop.
+        Its registry path is `<sim_id>.variables.<name>`. A message or a scenario step
+        can set it, and an expression, a generator or your own code can read it.
 
         Args:
-            name: The internal identifier (e.g., 'velocity_structural').
-            value: The initial payload (supports primitives, lists, and dicts).
+            name: The variable's name (e.g., 'discount').
+            value: The value at the start: a number, text, a list or a mapping.
 
         Returns:
             SimulationContext: The current instance for method chaining.
@@ -1425,7 +1539,7 @@ class SimulationContext:
     def add_service(
         self,
         name: str,
-        dist: str,
+        dist: Union[str, DistributionConfig],
         *,
         rate: Optional[float] = None,
         mean: Optional[Union[float, str]] = None,
@@ -1456,7 +1570,7 @@ class SimulationContext:
             name: The internal identifier (e.g., 'packing').
             dist: The family: exponential, normal, lognormal, truncated_normal,
                 poisson, geometric, constant, uniform, triangular, gamma, weibull or
-                empirical.
+                empirical. Or a whole `DistributionConfig`, given alone.
             rate: Events per second, for exponential.
             mean: The mean, for normal, lognormal, truncated_normal and poisson,
                 or an exponential's average gap in place of `rate`.
@@ -1487,7 +1601,7 @@ class SimulationContext:
     def add_arrival(
         self,
         name: str,
-        dist: Optional[str] = None,
+        dist: Union[str, DistributionConfig, None] = None,
         *,
         rate: Optional[float] = None,
         mean: Optional[Union[float, str]] = None,
@@ -1707,25 +1821,28 @@ class SimulationContext:
     def task(
         self,
         service_id: Optional[str] = None,
-        resource_id: Union[str, Mapping[str, Any], List[Any], None] = None,
+        resource_id: Union[
+            str, kinds.Member, Mapping[str, Any], List[Any], None
+        ] = None,
         *,
         name: Optional[str] = None,
         priority: Union[
             float, str, Callable[[Any, Dict[str, Any]], float], None
         ] = None,
+        skill: Optional[str] = None,
         get: Union[Transfer, Mapping[str, Any], None] = None,
         put: Union[Transfer, Mapping[str, Any], None] = None,
         next: NextSpec = None,
         set: Optional[Mapping[str, Any]] = None,
         patience: Union[float, str, Callable[[Any, Dict[str, Any]], float], Any] = None,
         balk: Optional[str] = None,
-        wait: Optional[Mapping[str, Any]] = None,
+        wait: Union[kinds.Wait, Mapping[str, Any], None] = None,
         open: Optional[Mapping[str, Any]] = None,
-        listen: Optional[Mapping[str, Any]] = None,
-        cancel: Union[str, Mapping[str, Any], None] = None,
-        seize: Union[str, Mapping[str, Any], None] = None,
-        release: Union[str, Mapping[str, Any], None] = None,
-        signal: Union[str, Mapping[str, Any], None] = None,
+        listen: Union[kinds.Listen, Mapping[str, Any], None] = None,
+        cancel: Union[str, kinds.Cancel, Mapping[str, Any], None] = None,
+        seize: Union[str, kinds.Request, Mapping[str, Any], None] = None,
+        release: Union[str, kinds.Release, Mapping[str, Any], None] = None,
+        signal: Union[str, kinds.Member, Mapping[str, Any], None] = None,
         fail: Union[str, Callable[[Any, Any], bool], None] = None,
         fail_reason: Any = None,
         on_fail: Optional[str] = None,
@@ -1739,12 +1856,12 @@ class SimulationContext:
         on_interrupt: str = "resume",
         on_interrupt_next: Optional[str] = None,
         on_interrupt_run: Optional[str] = None,
-        interrupt: Optional[Mapping[str, Any]] = None,
-        resume: Optional[Mapping[str, Any]] = None,
-        batch: Optional[Mapping[str, Any]] = None,
-        spawn: Optional[Mapping[str, Any]] = None,
-        subscribe: Optional[Mapping[str, Any]] = None,
-        on: Optional[List[Mapping[str, Any]]] = None,
+        interrupt: Union[kinds.Interrupt, Mapping[str, Any], None] = None,
+        resume: Union[kinds.Resume, Mapping[str, Any], None] = None,
+        batch: Union[kinds.Batch, Mapping[str, Any], None] = None,
+        spawn: Union[kinds.Spawn, Mapping[str, Any], None] = None,
+        subscribe: Union[kinds.Wait, Mapping[str, Any], None] = None,
+        on: Optional[List[Union[kinds.On, Mapping[str, Any]]]] = None,
         vars: Optional[Mapping[str, Any]] = None,
         vars_once: Optional[Mapping[str, Any]] = None,
         on_start: Optional[Mapping[str, Any]] = None,
@@ -1753,15 +1870,14 @@ class SimulationContext:
         activate: Union[str, List[str], None] = None,
         deactivate: Union[str, List[str], None] = None,
         history: Optional[int] = None,
-        decide: Optional[Mapping[str, Any]] = None,
+        decide: Union[kinds.Decide, Mapping[str, Any], None] = None,
     ) -> Callable:
         """
-        Transforms a standard Python function into an event-driven SimPy task.
+        Makes a step of the model from a function that returns the step's payload.
 
-        This decorator completely abstracts the boilerplate of resource acquisition,
-        clock synchronization, and standardized telemetry lineage.
+        desflow does the waiting, holds the resource, serves for the service time and
+        publishes the records. Each instance of the task does this, in order:
 
-        Lifecycle Execution:
         1. Checks `balk`; when it holds, emits `balked` and stops.
         2. Emits a `queued` event, when the task waits for anything: its `wait`, a
            resource or a `get`.
@@ -1810,8 +1926,8 @@ class SimulationContext:
                 records no `path_id`. An interrupt under `restart` reads it again.
             resource_id: The resource the task holds while it works, or a list of
                 them, acquired in the order listed while the earlier ones are held.
-                A member of a family is `{"of": family, "key": expression}` or
-                `{"of": family, "lowest": expression}`.
+                A `Member` names one of a family.
+                Each class named below can also be a mapping of its names.
             name: The task's name in records, statistics and `next` rules. Defaults
                 to the function's name.
             priority: For a resource whose queue order is `priority`, lowest first: a
@@ -1819,14 +1935,18 @@ class SimulationContext:
                 task id and the entity's attributes. It is read when the task joins
                 the queue, before its payload exists. A task with no priority ranks 0, as a
                 SimPy `PriorityRequest` does.
-            get: What the task takes before it starts: `{"container": name,
-                "amount": ...}` or `{"store": name}`. The amount is a number, an
+            skill: What the unit that serves the task must be able to do, for one
+                resource with named `units` that have `skills`: an expression such as
+                `"attr.device"`, or `"'phone'"` for one that is always the same. It is
+                read once, when the task first asks for its unit.
+            get: What the task takes before it starts: `Transfer(container=name,
+                amount=...)` or `Transfer(store=name)`. The amount is a number, an
                 expression such as `"payload.quantity"`, or a function of the task id
                 and the upstream payload. Defaults to an amount of 1.
             put: What the task adds when it finishes, in the same form; a store
                 receives the finished payload.
-            next: The task that follows: a task name, `{"when": [{"condition": ...,
-                "task": ...}], "default": ...}`, `{"weights": {name: weight}}`, or a
+            next: The task that follows: a task name, `Next(when=[Rule(condition=...,
+                task=...)], default=...)`, `Next(weights={name: weight})`, or a
                 function of the `Upstream` returning a name or None.
             set: Attribute values applied to the entity when the task finishes.
             patience: How long the task may wait, for its `wait`, its resources and
@@ -1840,37 +1960,36 @@ class SimulationContext:
             balk: A condition, such as `"t >= 3300"`, checked before the task joins
                 the queue; when it holds, the task publishes `balked` and never
                 requests the resource.
-            wait: What the task waits for before it queues for its resource: one
-                branch, `{"signal": name}`, `{"task": name}`, `{"timeout": seconds}`
-                or `{"condition": "..."}`, or `{"any": {...}}` or `{"all": {...}}`
-                of named branches. After it, `wait.<branch>.done`, `.ok` and
+            wait: What the task waits for before it queues for its resource: a `Wait`, such
+                as `Wait(signal=name)`, `Wait(task=name)`, `Wait(timeout=seconds)` or
+                `Wait(condition="...")`, or `Wait(any={...})` or `Wait(all={...})` of
+                named waits. After it, `wait.<branch>.done`, `.ok` and
                 `.value` are read in `next`, `fail` and amounts. A branch
-                `{"handle": name}` waits for an event `open` made.
+                `Wait(handle=name)` waits for an event `open` made.
             open: Events the task makes at its step, before its `wait`, and does not
-                wait for: a mapping of names to one wait branch each (`timeout`,
+                wait for: a mapping of names to one `Wait` each (`timeout`,
                 `request`, `get`, `put`, `task` or `signal`), or `any` or `all` of
                 named `timeout`, `task`, `signal` and `handle` branches. A `task`
                 branch may carry `args`. A name is read as `handle.<name>.triggered`,
-                `.processed`, `.ok`, `.value` and `.alive`, and by `{"handle": name}`
+                `.processed`, `.ok`, `.value` and `.alive`, and by its name as the `handle`
                 in a `wait`, `cancel`, `release` and `interrupt`, in this task, the
                 tasks after it in the flow and the child flows it starts. A request
                 keeps its place in the line and publishes `queued` when it is made and
                 `started` when it is granted. Opening a name again replaces it.
             listen: Callbacks added to an event when the task starts, after its
-                `open` and before its `wait`: `{"signal": name, "on": [...]}` (a
-                member of a family is `{"of": family, "key": expression}`), or
-                `{"handle": name, "on": [...]}` for an opened event, with `"index"` to
+                `open` and before its `wait`: `Listen(signal=name, on=[...])`, or
+                `Listen(handle=name, on=[...])` for an opened event, with `index` to
                 pick one element of an opened `each` group. The `on` entries are those
                 of a task's `on`. They run once, on the next firing of the event, after
                 the callbacks and waiters added before. Listening to a signal whose
                 firing was processed already, or to an event that was processed, fails
                 the task, as `event.callbacks.append` raises.
             cancel: The name of an opened request, get or put, taken out of its line
-                (`"slot"` or `{"handle": "slot"}`). A granted one is left as it is.
+                (`"slot"` or `Cancel(handle="slot")`). A granted one is left as it is.
                 A second cancel of one that left the line fails the run.
             seize: A unit of a resource the flow keeps across later tasks until a
-                `release`: a resource name, or `{"resource": ..., "priority": ...,
-                "preempt": ..., "patience": ...}`. The task asks at its step and goes
+                `release`: a resource name, or a `Request` with a `priority`, a
+                `preempt` and a `patience`. The task asks at its step and goes
                 on once the unit is granted. `priority` and `preempt` default to the
                 task's; `priority` is a number, an expression or a function of the
                 task id and the entity's attributes, and `preempt` is a bool or an
@@ -1878,12 +1997,12 @@ class SimulationContext:
                 the same name.
             release: Gives back units when the task finishes: a resource name (the
                 oldest unit of it the flow holds, and nothing if it holds none),
-                `{"handle": name}` (the unit of that opened request), or
-                `{"resource": ..., "task": ..., "where": ...}` (the units of that
+                `Release(handle=name)` (the unit of that opened request), or
+                `Release(resource=..., task=..., where=...)` (the units of that
                 resource that instances of that task hold, whichever flow they are in).
             signal: A signal, added with `add_signal`, that the task fires with its
-                finished payload, or fails with its reason when it fails. A member of
-                a family is `{"of": family, "key": expression}`.
+                finished payload, or fails with its reason when it fails. A
+                `Member` names one of a family.
             fail: A condition checked after the service, such as
                 `"payload.defect == 1"`, where `payload` is the task's own payload,
                 or a function of the task id and the payload. When it holds, the
@@ -1936,12 +2055,12 @@ class SimulationContext:
                 arrives while it runs reaches the child at its next wait and follows
                 the child's own `on_interrupt`.
             resume: An action applied when the task finishes:
-                `{"task": name, "where": condition, "value": value, "limit": n}` wakes
-                the instances of that task suspended in `wait={"suspend": True}`, in the
+                `Resume(task=name, where=condition, value=value, limit=n)` wakes
+                the instances of that task suspended in `wait=Wait(suspend=True)`, in the
                 order they suspended, up to `limit` (all when it is None), whose
                 `where` holds. Each reads `value` as `wait.suspend.value`.
-            batch: Members that wait together: `{"size": n, "timeout": seconds,
-                "close_when": condition, "name": text}`. The batch closes when `size`
+            batch: Members that wait together: `Batch(size=n, timeout=seconds,
+                close_when=condition, name=text)`. The batch closes when `size`
                 members have joined (a number, or an expression read when the first
                 member joins), `timeout` after its first member, or when `close_when`
                 holds as a member joins; it reads `batch.size` and `batch.age`. The
@@ -1956,9 +2075,9 @@ class SimulationContext:
                 does not include the wait for the resource.
                 It takes no `get`, `seize`, `open`, `cancel` or `decide`.
             interrupt: An action applied when the task finishes:
-                `{"task": name, "where": condition, "cause": value}` interrupts every
+                `Interrupt(task=name, where=condition, cause=value)` interrupts every
                 running instance of that task whose condition holds, and
-                `{"handle": name, "cause": value}` interrupts the child flow that
+                `Interrupt(handle=name, cause=value)` interrupts the child flow that
                 name was opened as; that is a run failure if the flow has ended.
             vars: Named values, each a generator mapping such as
                 `{"gen": "uniform", "low": 2, "high": 200}` or a constant, evaluated in
@@ -1988,8 +2107,8 @@ class SimulationContext:
                 searched, so a builder task that a `Template` looks up asks for its
                 rows here.
             decide: A decision the task asks a source for once it has its resource and
-                before its service: `{"from": name, "send": {...}, "into": attribute,
-                "timeout": seconds, "default": value}`. `from` is a source added with
+                before its service: `Decide(from_=name, send={...}, into=attribute,
+                timeout=seconds, default=value)`. `from_` is a source added with
                 `add_decision`, `send` holds the values it decides on, and the answer
                 is stored in the entity attribute `into`, which the function, the
                 service and `next` read. `default` is the answer after `timeout`
@@ -2010,11 +2129,13 @@ class SimulationContext:
                 return {"status": "packed"}
             ```
         """
+        wait, open = kinds.plain(wait), kinds.plain(open)
         spec_kwargs, generated, router, take, give, resource_id = _task_fields(
             service_id,
             resource_id,
             name=name,
             priority=priority,
+            skill=skill,
             get=get,
             put=put,
             next=next,
@@ -2214,13 +2335,13 @@ class SimulationContext:
 
     def arrival_loop(self, arrival_id: str) -> Callable:
         """
-        Registers an infinite generator loop to automatically start on boot.
+        Starts a generator function of your own when the run starts, as an arrival loop.
 
-        The wrapped function will be injected with the `SimulationContext`
-        instance at runtime, granting it access to `context.wait_for_arrival()`.
+        The function receives the `SimulationContext`, whose `wait_for_arrival()` waits
+        for the next arrival.
 
         Args:
-            arrival_id: The ID of the configured arrival rate to dynamically sample.
+            arrival_id: The name of the arrival, as given to `add_arrival`.
         """
 
         def decorator(user_func):
@@ -2231,10 +2352,10 @@ class SimulationContext:
 
     def telemetry_loop(self, interval: Union[float, str]) -> Callable:
         """
-        Registers an infinite background daemon loop for periodic data publishing.
+        Calls a function again and again during the run, to publish readings of your own.
 
-        This is primarily used for observing and extracting continuous state
-        (like wear containers) at strict intervals.
+        The function receives the `SimulationContext`, whose `publish()` writes a value,
+        such as the level of a container.
 
         Args:
             interval: Simulation seconds, or a duration such as `"10 s"`, to wait
@@ -2362,6 +2483,46 @@ class SimulationContext:
         """
         self._startup_loops.append((functools.partial(func, self, **kwargs), None))
         self._processes.append(func)
+        return self
+
+    def add_low_level(self, function: LowLevelFunction) -> "SimulationContext":
+        """
+        Runs a model written with the low-level API as the model of this context.
+
+        The context then gives it a seed, a pace, dates and connectors, and every
+        `desflow` command and the server can run it from its file. A model that needs
+        none of these is a `LowLevelModel` in its file.
+
+        Args:
+            function: Called as `function(env, sampler)` once per run, before the clock
+                starts. It registers its parameters under the `sim_id` of the context,
+                makes its resources and starts its processes. To be drained, it returns
+                the processes that start its arrivals, and reports its entities with
+                `env.stats.flow_started` and `flow_finished`. A run changes the
+                parameter objects it registers and puts them back at its end, so two
+                runs open at once in one process need a function that creates its own.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If the context has a low-level model already.
+
+        Example:
+            ```python
+            def model(env, sampler):
+                env.registry.register_sim_parameter(PARAMS)
+                env.process(orders(env, sampler))
+
+            app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+            app.add_low_level(model)
+            ```
+        """
+        if self._low_level is not None:
+            raise ValueError(
+                "add_low_level was called twice; call both functions from one"
+            )
+        self._low_level = function
         return self
 
     # ==========================================
@@ -2699,8 +2860,7 @@ class SimulationContext:
         """
         Starts a generator as a SimPy process, such as a task instance.
 
-        This acts as the "escape hatch" for complex logic (like physical slab
-        tracking) that outgrows the strict abstraction of the `@task` decorator.
+        Use it for logic that a task cannot express, written as in SimPy.
 
         Args:
             process: A generator, such as `pack_order(task_id, entity=entity)`.
@@ -2762,10 +2922,23 @@ class SimulationContext:
                 if getattr(self.env, "on_unhandled_failure", "stop") == "stop":
                     raise
                 result = getattr(error, "reason", str(error))
+            finally:
+                # A process that subscribes again and again would keep each event
+                if receiver.callbacks is not None and leave in receiver.callbacks:
+                    receiver.callbacks.remove(leave)
             if receiver.is_alive:
                 receiver.interrupt({"event": name, "value": result})
 
-        self._env.process(signaller(event, subscriber))
+        waiting = self._env.process(signaller(event, subscriber))
+
+        def leave(_: Any) -> None:
+            # An event that happens late, or never, would keep every subscriber
+            resume = waiting._resume
+            if event.callbacks is not None and resume in event.callbacks:
+                event.callbacks.remove(resume)
+
+        if subscriber.callbacks is not None:
+            subscriber.callbacks.append(leave)
 
     def call(
         self,
@@ -2827,7 +3000,7 @@ class SimulationContext:
         self,
         name: str,
         once: bool = True,
-        on: Optional[List[Mapping[str, Any]]] = None,
+        on: Optional[List[Union[kinds.On, Mapping[str, Any]]]] = None,
         family: bool = False,
         members: Any = None,
         defused: bool = False,
@@ -2836,7 +3009,7 @@ class SimulationContext:
         Declares a signal that tasks fire and wait for.
 
         A task fires it with `signal=name` when it finishes, and fails it when the
-        task fails; a task waits for it with `wait={"signal": name}`; a process
+        task fails; a task waits for it with `wait=Wait(signal=name)`; a process
         reaches it with `context.signal(name)`.
 
         Args:
@@ -2845,11 +3018,10 @@ class SimulationContext:
                 does: it does not re-arm, a wait after the firing resumes at once,
                 and a second firing is an error under `stop`. When False it re-arms
                 after each firing, and a wait after a firing waits for the next.
-            on: Actions run when the signal fires, each a mapping with one of `fire`,
+            on: Actions run when the signal fires, each an `On` with one of `fire`,
                 `spawn`, `interrupt` or `path`, as a task's `on` takes them.
             family: When True, the entry is a family of signals, one for each key,
-                made from this entry. A task names a member with `{"of": name, "key":
-                "<expression>"}` where it names a signal, and a member is made at its
+                made from this entry. A task names a member with a `Member` where it names a signal, and a member is made at its
                 first use.
             members: With `family`, how many members exist when the run starts, with
                 the keys 0 to n - 1: a whole number, an expression text, or a
@@ -2876,7 +3048,10 @@ class SimulationContext:
                 )
         self._families.declare("signal", name, family, members, {})
         self._signals.declare(
-            name, once, defused, (_parse_on_action(entry) for entry in on or [])
+            name,
+            once,
+            defused,
+            (_parse_on_action(entry) for entry in kinds.plain(on) or []),
         )
         self._bind_values(
             self._signals.on[name], ("signals", name, "on"), overwrite=False
@@ -2943,7 +3118,7 @@ class SimulationContext:
                 f"no task is called '{task}'"
                 + (suggestion(task, self._tasks.specs) or "; add it with @app.task()")
             )
-        condition = Expression(where) if isinstance(where, str) else where
+        condition = parse_once(where) if isinstance(where, str) else where
         active = self._env.active_process
         count = 0
         for run in list(self._run.running.get(task, [])):
@@ -2981,14 +3156,15 @@ class SimulationContext:
             arrival=self._arrivals.configs,
             variables=self._variables_config,
             faults=self._sinks.fault_rates(),
+            incidents=self._incidents,
         )
 
     def registry_paths(self) -> Dict[str, Any]:
         """
         Returns the registry paths a run will have, with their starting values.
 
-        It builds the registry the way a run does, runs no model code and starts no
-        connector or thread. A server's inspector uses it to list the paths a live
+        It builds the registry the way a run does, runs no model code but the
+        function of `add_low_level`, and starts no connector or thread. A server's inspector uses it to list the paths a live
         change can set.
 
         A capacity with no limit has the value `math.inf`, which JSON cannot hold,
@@ -3043,16 +3219,23 @@ class SimulationContext:
                 comparison.
 
         Raises:
-            ValueError: If the model names a task or another part that is not
-                added, as `run()` does; if `target` is out of range; or if
+            ValueError: If the model is a low-level one; if it names a task or
+                another part that is not added, as `run()` does; if `target` is out of range; or if
                 `verify` is asked of a context built in code, which cannot be
                 built again, or with no end time.
         """
         from desflow.explain.analysis import analyze
-        from desflow.explain.verify import verify as run_verify
         from desflow.explain.graph import build_graph
         from desflow.explain.periods import periods
+        from desflow.explain.verify import verify as run_verify
 
+        if self._low_level is not None:
+            raise ValueError(
+                "explain needs a YAML or a builder model. A low-level model does not "
+                "declare which task follows which, or which resource a task uses: its "
+                "code decides both during the run. Measure it with desflow run "
+                "--replications"
+            )
         self._check_tasks()
         graph = build_graph(self)
         explanation = analyze(
@@ -3081,31 +3264,29 @@ class SimulationContext:
         sync: Optional[bool] = None,
     ) -> Any:
         """
-        Compiles the defined infrastructure architecture and triggers the simulation loop.
+        Runs the model to its end.
 
         `run()` is `start()`, then SimPy's `env.run` until the end, then `close()`,
         which runs even when the run stops with an error or Ctrl+C.
 
         Args:
-            until: The absolute simulation termination time. Can be a numeric float
-                (representing base seconds) or a human-readable string parsed by
-                the utility module (e.g., "1 week", "8 hours"). If None, a context
+            until: The simulation time at which the run ends, in seconds or as a
+                duration such as "1 week" or "8 hours". If None, a context
                 built by `from_yaml` uses the blueprint's `run.until`, and otherwise
-                the simulation runs infinitely. An event due at exactly `until` does
-                not run, as in SimPy.
-            stop: Ends the run before `until` when it happens: `{"signal": name}`,
+                the run goes on until nothing is left to happen. An event due at
+                exactly `until` does not run, as in SimPy.
+            stop: Ends the run before `until` when it happens: `Stop(signal=name)`,
                 or the signal's name, for the next firing of a signal;
-                `{"condition": "..."}` for the first moment a condition holds; or
+                `Stop(condition="...")` for the first moment a condition holds; or
                 a function of the context, called once the run is built, that
                 returns a SimPy event, such as `lambda c: c.signal("closing").wait()`.
                 When it happens at the same time as `until`, `until` ends the run.
             drain: At `until`, stop the arrivals and keep running until no entity
-                is in the model: True, or `{"limit": duration}` to stop at the
+                is in the model: True, or `Drain(limit=duration)` to stop at the
                 latest that long after `until`. Needs `until`.
             on_unhandled_failure: `"stop"` or `"continue"`, as `run.on_unhandled_failure`.
             segments: Runs the model in parts and publishes `system.simulation.segment`
-                after each, as `run.segments` does: a list of mappings with the keys
-                `until`, `stop`, `look` and `sync` of a blueprint's entry, or
+                after each, as `run.segments` does: a list of `Segment`, or
                 `{"every": seconds}` for equal parts up to `until`. A context built
                 by `from_yaml` uses the blueprint's `run.segments` when this is None.
             steps: True publishes `system.simulation.step` after each model event,
@@ -3475,6 +3656,11 @@ class SimulationContext:
                 exist or its value is refused, or a trace sink has no
                 `with_stats(trace=True)`.
         """
+        stop, drain, segments = (
+            kinds.plain(stop),
+            kinds.plain(drain),
+            kinds.plain(segments),
+        )
         if until is None and run_settings:
             until = self._defaults.until
         if stop is None and run_settings:
@@ -3563,6 +3749,25 @@ class SimulationContext:
                 f"stats must be one of {', '.join(STATS_LEVELS)}, got {stats!r}"
             )
         _check_end(until, stop, drain, self._signals.entries, self._families.by_name)
+        if has_daily(self._scenario_steps):
+            if self.logical_start_time is None:
+                raise ValueError(
+                    "a scenario step with daily needs logical_start_time, which says "
+                    "what time of day the run starts at"
+                )
+            # An entry with neither an until nor a stop runs to the end of the run
+            ends = isinstance(run_segments, list) and (
+                run_segments
+                and all(
+                    each.get("until") is not None or each.get("stop") is not None
+                    for each in run_segments
+                )
+            )
+            if until is None and not ends:
+                raise ValueError(
+                    "a scenario step with daily needs an until, because its days "
+                    "never end"
+                )
         self._check_tasks(overrides)
         if self._sinks.traces and not self._sinks.stats_trace:
             raise ValueError(
@@ -3598,6 +3803,7 @@ class SimulationContext:
             on_unhandled_failure=on_unhandled_failure,
         )
         self._env = None
+        self._restore = lambda: None
         self.started = False
         self._built = False
 
@@ -3621,8 +3827,11 @@ class SimulationContext:
         except BaseException:
             # The connectors may have started their threads; stop them, as run()
             # would, so a failed start leaves no thread behind
-            if self._env is not None:
-                self._env.teardown()
+            try:
+                if self._env is not None:
+                    self._env.teardown()
+            finally:
+                self._restore()
             raise
 
     def _check_streams(self, ingress: bool, steps: bool) -> None:
@@ -3699,15 +3908,22 @@ class SimulationContext:
         self._run.values = self.values
         self._new_arrival_and_holder_runs(self._env, self.sampler, self._scope, parts)
         self._keep_value_history(self.sampler)
-        self._set_up_statistics(self._env, settings.stats, settings.egress)
+        self._set_up_statistics(self._env, settings)
         self._new_signal_and_family_runs(self._env, parts)
         self._read_replay_rows(self._env)
         self._run.arrivals.open_streams()
-        self._register_parameters(self._env, settings)
+        self._register_parameters(self._env)
+        if self._low_level is None:
+            self._apply_overrides(self._env, settings)
         self._connect(self._env, settings.egress, settings.ingress)
+        if self._low_level is not None:
+            self._start_low_level(self._env, self._low_level, settings)
+            self._apply_overrides(self._env, settings)
         self._make_holders(self._env)
-        # Set before the loops start: the scenario process reads it as it starts
+        # Set before the loops start: the scenario process reads both as it starts
         self._run.until = settings.until
+        if settings.drain and has_daily(self._scenario_steps):
+            self._run.daily_drain = True
         self._start_loops(self._env)
         self._run.end = self._end_event(settings.until, settings.stop, settings.drain)
         self._closed = False
@@ -3776,7 +3992,8 @@ class SimulationContext:
             self.values,
             sampler,
             self.sim_id,
-            functools.partial(self._tasks.start, self, parts),
+            self._tasks.starter(self, parts),
+            functools.partial(self._tasks.writer, self, parts),
         )
         self._run.holder_run = self._holders.new_run(
             env, self.values, sampler, self.sim_id, scope.scope
@@ -3790,7 +4007,9 @@ class SimulationContext:
             | {n for n, spec in self._tasks.specs.items() if spec.history is not None}
         ):
             self.values.keep_rows(
-                task_name, self._tasks.specs[task_name].history or DEFAULT_HISTORY
+                task_name,
+                self._tasks.specs[task_name].history or DEFAULT_HISTORY,
+                fixed=self._tasks.template_of(task_name) is not None,
             )
         for task_name in self._tasks.previous_users:
             self.values.keep_previous(task_name)
@@ -3799,9 +4018,10 @@ class SimulationContext:
                 self._run.routes[task_name] = sampler.generator(f"route.{task_name}")
 
     def _set_up_statistics(
-        self, env: DynamicRealtimeEnvironment, stats: Optional[str], egress: bool
+        self, env: DynamicRealtimeEnvironment, settings: _RunSettings
     ) -> None:
         """Sets the run's statistics level, and its timer when the run has sinks."""
+        stats, egress = settings.stats, settings.egress
         level = self._sinks.stats_level
         if stats is not None and STATS_LEVELS.index(stats) > STATS_LEVELS.index(level):
             level = stats
@@ -3811,6 +4031,16 @@ class SimulationContext:
         ) > STATS_LEVELS.index(level):
             env.stats.shared_level = level
             level = observer.stats_level
+        if (
+            self._low_level is not None
+            and settings.drain
+            and STATS_LEVELS.index(level) < STATS_LEVELS.index("basic")
+        ):
+            # The drain of a low-level model reads how many entities are left, which
+            # the statistics count from `basic`
+            if env.stats.shared_level is None:
+                env.stats.shared_level = level
+            level = "basic"
         if level != "none" and egress:
             env.setup_stats(self.sim_id, level, self._sinks.stats_interval)
         elif level != "none":
@@ -3874,14 +4104,33 @@ class SimulationContext:
             return f"arrival '{name}' replays {source}"
         return f"arrival '{name}' replays its rows"
 
-    def _register_parameters(
-        self, env: DynamicRealtimeEnvironment, settings: _RunSettings
-    ) -> None:
-        """Registers the run's copy of the parameters, then applies the overrides."""
+    def _register_parameters(self, env: DynamicRealtimeEnvironment) -> None:
+        """Registers the run's copy of the parameters."""
         # The run registers its own copy of the parameters, so a live change or an
         # override changes the copy and the declarations stay as written: a second
         # run starts from the values the first one started from
         env.registry.register_sim_parameter(_run_parameters(self.compile_parameters()))
+
+    def _start_low_level(
+        self,
+        env: DynamicRealtimeEnvironment,
+        function: LowLevelFunction,
+        settings: _RunSettings,
+    ) -> None:
+        """Calls the function of a low-level model, and keeps its parameters as they
+        are now, because a run changes the function's own objects."""
+        assert self.sampler is not None  # a run is under way
+        returned = call_model(function, env, self.sampler)
+        self._restore = keep_configs(env.registry)
+        if settings.drain:
+            for process in arrival_processes(returned):
+                process.callbacks.append(defuse_stopped)
+                self._run.arrivals.processes.append(process)
+
+    def _apply_overrides(
+        self, env: DynamicRealtimeEnvironment, settings: _RunSettings
+    ) -> None:
+        """Gives the parameters the values they take before the clock starts."""
         for path, value in (settings.overrides or {}).items():
             env.registry.set_exactly(
                 path,
@@ -3936,8 +4185,20 @@ class SimulationContext:
 
     def _start_loops(self, env: DynamicRealtimeEnvironment) -> None:
         """Starts the arrival loops, with each arrival's `initial` entities, and the
-        other startup loops, in the order they were added. The entities of the start
-        state come before them."""
+        other startup loops, in the order they were added. The incidents and the
+        entities of the start state come before them."""
+        assert self.sampler is not None  # a run is under way
+        for name, incident in self._incidents.items():
+            env.start_internal(
+                run_incident(
+                    env,
+                    self.sim_id,
+                    name,
+                    incident,
+                    self.sampler,
+                    evaluate=self._evaluate_free,
+                )
+            )
         if self._start_state:
             assert self._parts is not None  # the build has made them
             start_entities(self._start_state, self, self._parts)
@@ -4000,7 +4261,7 @@ class SimulationContext:
         Sends the records a started run has published so far, and waits until each
         sink has written the ones routed to it.
 
-        Each sink writes from its own thread, so after `advance()` returns a sink can
+        The sinks write from another thread, so after `advance()` returns a sink can
         still be writing records of the segment. Call `flush()` when something outside
         the run must see all of them before the run goes on, such as another process
         that writes to the same Kafka topic and must not get ahead of this one. The run
@@ -4010,8 +4271,9 @@ class SimulationContext:
         batch when it asks its queue for the next one.
 
         Raises:
-            RuntimeError: If the run has not started or is closed, or a sink writes
-                nothing for 30 seconds while it still has records to write.
+            RuntimeError: If the run has not started or is closed, a sink has ended
+                with an error, or a sink writes nothing for 30 seconds while it still
+                has records to write.
         """
         self._started_env("flush()").flush_egress()
 
@@ -4059,7 +4321,10 @@ class SimulationContext:
                 self.values.report_refused()
             if self._run.arrival_run is not None:
                 self._run.arrival_run.report_streams()
-            self._env.teardown()
+            try:
+                self._env.teardown()
+            finally:
+                self._restore()
 
     def stop_arrivals(self) -> None:
         """
@@ -4113,26 +4378,36 @@ class SimulationContext:
             horizon = schedule_urgent(env, env.internal_event(), until - env.now)
             if drain:
 
+                def finish_when_empty() -> None:
+                    if self._still_in() == 0:
+                        finish()
+
                 def begin_drain(_event: Any) -> None:
                     self.stop_arrivals()
                     self._run.draining = True
-                    if self._run.in_system == 0:
+                    if self._low_level is not None:
+                        env.stats.on_leave = finish_when_empty
+                    if self._still_in() == 0:
                         finish()
                     elif limit is not None:
                         timer = schedule_urgent(env, env.internal_event(), limit)
                         timer.callbacks.append(finish)
                     else:
 
-                        def end_idle_drain() -> None:
+                        def end_idle_drain() -> bool:
+                            if self._a_step_may_help():
+                                return True
                             logger.warning(
                                 "the drain ended with %d entities still in the model, "
                                 "which no event can move",
-                                self._run.in_system,
+                                self._still_in(),
                             )
                             finish()
+                            return False
 
                         # no model event is left and no limit will end the drain
                         env._when_idle = end_idle_drain
+                        env.settle_step()
 
                 horizon.callbacks.append(begin_drain)
             else:
@@ -4142,11 +4417,30 @@ class SimulationContext:
         end.callbacks.append(self._mark_end)
         return end
 
+    def _still_in(self) -> int:
+        """How many entities are in the model now. A low-level model reports them to
+        the statistics."""
+        if self._low_level is not None:
+            return self.env.stats.in_system()
+        return self._run.in_system
+
+    def _a_step_may_help(self) -> bool:
+        """Whether a drain in which no entity can move goes on, because a daily step,
+        such as one that opens a pool, has not applied for a full week of no moves."""
+        run, env = self._run, self.env
+        if not run.daily_drain:
+            return False
+        if run.idle_since is None or env._moved:
+            run.idle_since, env._moved = env.now, False
+        # An hour more, for a week in which the clocks change
+        return env.now - run.idle_since <= WEEK + 3600
+
     def _mark_end(self, _event: Any) -> None:
         """Records that the end event has been processed, for `advance()`."""
         self._run.end_done = True
         if self._env is not None:
             self._env._when_idle = None
+            self._env.settle_step()
 
     def _stop_event(self, stop: Any) -> simpy.Event:
         """The event a `stop` names: a signal's next firing, a condition, or an event."""
@@ -4229,6 +4523,7 @@ class SimulationContext:
             overrides,
             lambda: scratch_registry(self),
             self._order_warned,
+            clock_of(self),
         )
         if self._start_state:
             registry = scratch_registry(self)
@@ -4270,6 +4565,7 @@ def _queue_rule(rule: Mapping[str, Any], what: str) -> Tuple[Expression, str]:
         ValueError: If the mapping is malformed, `ties` is not `fifo` or `lifo`, or the
             rank is not an expression or reads what a request does not have.
     """
+    rule = kinds.plain(rule)
     if (
         not isinstance(rule, Mapping)
         or set(rule) - {"rank", "ties"}
@@ -4597,6 +4893,7 @@ def _run_parameters(params: SimParameter) -> SimParameter:
         arrival=copied(params.arrival),
         variables=dict(params.variables),
         faults={name: dict(rates) for name, rates in params.faults.items()},
+        incidents=copied(params.incidents),
     )
 
 
@@ -4613,9 +4910,30 @@ def scratch_registry(context: SimulationContext) -> SimulationRegistry:
     Args:
         context: The context, read through its public `compile_parameters`.
     """
-    registry = SimulationRegistry(simpy.Environment())
+    low_level = parts_of(context).low_level
+    if low_level is not None:
+        registry = declared_registry(low_level)
+    else:
+        registry = SimulationRegistry(simpy.Environment())
     registry.register_sim_parameter(_run_parameters(context.compile_parameters()))
     return registry
+
+
+def clock_of(
+    context: SimulationContext,
+) -> Tuple[float, Optional[datetime], Optional[tzinfo]]:
+    """The simulation clock when a run of `context` starts, the logical time at 0 on
+    that clock, and the run's time zone, as `due_steps` takes them. The last two are
+    None for a model without a `logical_start_time`.
+
+    Args:
+        context: The context.
+    """
+    start = context.logical_start_time
+    if start is None:
+        return context.initial_time, None, None
+    zone = resolve_zone(context.timezone, start)
+    return context.initial_time, in_zone(start, zone), zone
 
 
 def parts_of(context: SimulationContext) -> Parts:
@@ -4636,6 +4954,7 @@ def parts_of(context: SimulationContext) -> Parts:
         sinks=context._sinks,
         defaults=context._defaults,
         scenario_steps=context._scenario_steps,
+        incidents=context._incidents,
         start_state=context._start_state,
         startup=context._startup_loops,
         ends=context._ends,
@@ -4645,28 +4964,30 @@ def parts_of(context: SimulationContext) -> Parts:
         processes=context._processes,
         run_scenario=context._run_scenario,
         readings=context._readings,
+        low_level=context._low_level,
     )
 
 
 def _task_fields(
     service_id: Optional[str] = None,
-    resource_id: Union[str, Mapping[str, Any], List[Any], None] = None,
+    resource_id: Union[str, kinds.Member, Mapping[str, Any], List[Any], None] = None,
     *,
     name: Optional[str] = None,
     priority: Union[float, str, Callable[[Any, Dict[str, Any]], float], None] = None,
+    skill: Optional[str] = None,
     get: Union[Transfer, Mapping[str, Any], None] = None,
     put: Union[Transfer, Mapping[str, Any], None] = None,
     next: NextSpec = None,
     set: Optional[Mapping[str, Any]] = None,
     patience: Union[float, str, Callable[[Any, Dict[str, Any]], float], Any] = None,
     balk: Optional[str] = None,
-    wait: Optional[Mapping[str, Any]] = None,
+    wait: Union[kinds.Wait, Mapping[str, Any], None] = None,
     open: Optional[Mapping[str, Any]] = None,
-    listen: Optional[Mapping[str, Any]] = None,
-    cancel: Union[str, Mapping[str, Any], None] = None,
-    seize: Union[str, Mapping[str, Any], None] = None,
-    release: Union[str, Mapping[str, Any], None] = None,
-    signal: Union[str, Mapping[str, Any], None] = None,
+    listen: Union[kinds.Listen, Mapping[str, Any], None] = None,
+    cancel: Union[str, kinds.Cancel, Mapping[str, Any], None] = None,
+    seize: Union[str, kinds.Request, Mapping[str, Any], None] = None,
+    release: Union[str, kinds.Release, Mapping[str, Any], None] = None,
+    signal: Union[str, kinds.Member, Mapping[str, Any], None] = None,
     fail: Union[str, Callable[[Any, Any], bool], None] = None,
     fail_reason: Any = None,
     on_fail: Optional[str] = None,
@@ -4680,12 +5001,12 @@ def _task_fields(
     on_interrupt: str = "resume",
     on_interrupt_next: Optional[str] = None,
     on_interrupt_run: Optional[str] = None,
-    interrupt: Optional[Mapping[str, Any]] = None,
-    resume: Optional[Mapping[str, Any]] = None,
-    batch: Optional[Mapping[str, Any]] = None,
-    spawn: Optional[Mapping[str, Any]] = None,
-    subscribe: Optional[Mapping[str, Any]] = None,
-    on: Optional[List[Mapping[str, Any]]] = None,
+    interrupt: Union[kinds.Interrupt, Mapping[str, Any], None] = None,
+    resume: Union[kinds.Resume, Mapping[str, Any], None] = None,
+    batch: Union[kinds.Batch, Mapping[str, Any], None] = None,
+    spawn: Union[kinds.Spawn, Mapping[str, Any], None] = None,
+    subscribe: Union[kinds.Wait, Mapping[str, Any], None] = None,
+    on: Optional[List[Union[kinds.On, Mapping[str, Any]]]] = None,
     vars: Optional[Mapping[str, Any]] = None,
     vars_once: Optional[Mapping[str, Any]] = None,
     on_start: Optional[Mapping[str, Any]] = None,
@@ -4694,10 +5015,18 @@ def _task_fields(
     activate: Union[str, List[str], None] = None,
     deactivate: Union[str, List[str], None] = None,
     history: Optional[int] = None,
-    decide: Optional[Mapping[str, Any]] = None,
+    decide: Union[kinds.Decide, Mapping[str, Any], None] = None,
 ) -> "_TaskFields":
     """The first phase of `task()`: checks its arguments, in the order `task()`
     documents its refusals, and turns them into the fields of its `TaskSpec`."""
+    resource_id, wait, open, listen, cancel, seize, release = (
+        kinds.plain(each)
+        for each in (resource_id, wait, open, listen, cancel, seize, release)
+    )
+    signal, interrupt, resume, batch, spawn, subscribe, on, decide = (
+        kinds.plain(each)
+        for each in (signal, interrupt, resume, batch, spawn, subscribe, on, decide)
+    )
     # The name is None until the decorator reads it from the function
     place = f"task '{name}'" if name is not None else "a task's"
     prefix = f"task '{name}': " if name is not None else ""
@@ -4826,6 +5155,16 @@ def _task_fields(
             "a task with a resource needs a service; give service_id or "
             "service_time too"
         )
+    if skill is not None:
+        skill_expression(skill)
+        refuse_beside_skill(
+            resources,
+            {
+                "a seize": seized is not None,
+                "a request in its wait": wait is not None and Wait(wait).requests(),
+                "a request in its open": opened is not None and opened.requests(),
+            },
+        )
     if (
         priority is not None
         and resource_id is None
@@ -4902,6 +5241,7 @@ def _task_fields(
             "resource, a seize or an open"
         )
     spec_kwargs = dict(
+        skill=skill,
         patience=patience,
         balk=balk,
         wait=None if wait is None else Wait(wait),

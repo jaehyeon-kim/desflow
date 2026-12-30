@@ -1,0 +1,22 @@
+name: Model
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      # desflow, numpy, pytest and mypy, each with its version
+      - run: pip install -r requirements.txt
+
+      # Builds the model without running it. The file needs an `app` at its top level
+      - run: desflow check test_a_model.py
+
+      - run: mypy --strict test_a_model.py
+      - run: pytest test_a_model.py

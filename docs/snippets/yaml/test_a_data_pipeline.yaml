@@ -1,0 +1,45 @@
+# The Data Pipeline Tests page: three hours of a shop, sent to two places. One gets
+# every record as it is, and the other gets some of them twice, late or not at all.
+# Run it with: desflow run test_a_data_pipeline.yaml
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-01-05T09:00:00
+
+resources:
+  packers: {current_cap: 2}
+
+services:
+  packing: {dist: constant, value: 4}
+
+arrivals:
+  orders: {dist: exponential, rate: 0.4, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload:
+      event_type: order_packed
+      weight: {gen: uniform, low: 1, high: 5, decimals: 2}
+
+# --8<-- [start:sinks]
+egress:
+  # The truth: every record once, in order
+  - type: Jsonl
+    batch_size: 100000  # more than the run has, so one file holds them all
+    config: {default_path: data/right.jsonl}
+  # What your pipeline reads
+  - type: Jsonl
+    name: pipeline
+    batch_size: 100000
+    config: {default_path: data/faulty.jsonl}
+    faults:
+      where: record.value.event_type == 'order_packed'
+      drop: {rate: 0.02}
+      repeat: {rate: 0.03}
+      delay: {rate: 0.05, seconds: 5 min}
+# --8<-- [end:sinks]
+
+run: {until: 3 h}

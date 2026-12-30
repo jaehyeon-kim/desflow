@@ -2,7 +2,7 @@
 
 The low-level version of `builder/patience_example.py`. More orders arrive than one
 packer can pack. An online order waits at most 20 seconds for the packer, and a
-walk-in order at most 10. An order that waits longer leaves the queue and publishes
+express order at most 10. An order that waits longer leaves the queue and publishes
 reneged.
 From 100 seconds the courier has made its last collection, so new orders balk: they
 publish balked and never join the queue.
@@ -31,14 +31,14 @@ PARAMS = SimParameter(
     sim_id="Shop",
     arrival={
         "orders": DistributionConfig(dist="exponential", rate=0.5),
-        "walk_ins": DistributionConfig(dist="exponential", rate=0.1),
+        "express_orders": DistributionConfig(dist="exponential", rate=0.1),
     },
     service={
         "packing": DistributionConfig(dist="triangular", low=1, mode=2, high=4),
     },
     resources={"packers": CapacityConfig(current_cap=1, max_cap=4)},
 )
-PATIENCE = {"orders": 20, "walk_ins": 10}
+PATIENCE = {"orders": 20, "express_orders": 10}
 
 
 # --8<-- [start:pack]
@@ -100,7 +100,7 @@ def pack(env, sampler, packers, key, patience, task_id):
 
 # --8<-- [end:pack]
 def order_generator(env, sampler, packers, arrival, pack_ids):
-    """Spawns a pack task for every arrival, keyed orders-1, walk_ins-1 and so on."""
+    """Spawns a pack task for every arrival, keyed orders-1, express_orders-1 and so on."""
     gap = env.registry.get_config(f"Shop.arrival.{arrival}")
     for number in itertools.count(1):
         yield env.timeout(sampler.sample(gap))
@@ -118,7 +118,7 @@ def processes(env, sampler, packers):
     pack_ids = itertools.count()
     return [
         order_generator(env, sampler, packers, "orders", pack_ids),
-        order_generator(env, sampler, packers, "walk_ins", pack_ids),
+        order_generator(env, sampler, packers, "express_orders", pack_ids),
     ]
 
 

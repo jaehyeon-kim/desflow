@@ -46,18 +46,21 @@ operand that cannot be evaluated fails the expression. Each name carries its sou
 """
 
 import ast
+import copy
+import functools
 import math
 import operator
 import threading
 import unicodedata
 from numbers import Integral as _Integral
 from numbers import Number as _Number
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pydantic import TypeAdapter, ValidationError
 from simpy import PriorityItem
 from typing import (
     Any,
     Callable,
+    Collection,
     Container,
     Dict,
     Iterable,
@@ -88,6 +91,9 @@ _CALLS = ("count", "items")
 _PROCESS = ("name", "instance", "target", "key", "flow_name")
 # The sources that read a number, so no field or index follows them
 _NUMBERS = ("level", "users", "queue", "putters", "getters")
+# The types of a value that is not another one later, while it is the same object
+_UNCHANGING = frozenset((int, float, str, bool, type(None)))
+_NOT_FOLLOWED = object()
 # Names with no prefix that read the state of the task
 _FLAGS = ("item", "item_priority", "done_count")
 # An exponent above this with a base other than -1, 0 or 1 is refused, because
@@ -520,11 +526,7 @@ def rank_problem(expression: "Expression") -> Optional[str]:
 def _nested(node: ast.Attribute) -> Optional[Tuple[str, List[str]]]:
     """`wait.<branch>.<part>`, `signal.<name>.<part>` or `handle.<name>.<part>` as its
     word and parts."""
-    parts: List[str] = []
-    current: ast.AST = node
-    while isinstance(current, ast.Attribute):
-        parts.insert(0, current.attr)
-        current = current.value
+    current, parts = _chain(node)
     if isinstance(current, ast.Name) and current.id in _PARTS:
         return current.id, parts
     return None
@@ -533,11 +535,7 @@ def _nested(node: ast.Attribute) -> Optional[Tuple[str, List[str]]]:
 def _record_parts(node: ast.Attribute) -> Optional[List[str]]:
     """`record.<name>` or `record.value.<field>` as its parts, or None for any
     other name."""
-    parts: List[str] = []
-    current: ast.AST = node
-    while isinstance(current, ast.Attribute):
-        parts.insert(0, current.attr)
-        current = current.value
+    current, parts = _chain(node)
     if isinstance(current, ast.Name) and current.id == "record":
         return parts
     return None
@@ -589,12 +587,18 @@ def _read_handle(scope: "Scope", name: str, part: str, fields: List[str]) -> Any
 
 
 def _chain(node: ast.AST) -> Tuple[Optional[ast.AST], List[str]]:
-    """The base of a chain of dotted reads, and the names read on it, in order."""
+    """The base of a chain of dotted reads, and the names read on it, in order. An
+    expression reads the same chain at each evaluation, so its node keeps them."""
+    known = node.__dict__.get("_desflow_chain")
+    if known is not None:
+        return known
     parts: List[str] = []
+    top = node
     current = node
     while isinstance(current, ast.Attribute):
         parts.insert(0, current.attr)
         current = current.value
+    top._desflow_chain = current, parts  # type: ignore[attr-defined]
     return current, parts
 
 
@@ -733,7 +737,7 @@ class Scope:
     done_count: Optional[int] = None
     loops: Mapping[str, Any] = field(default_factory=dict)
     peek: Optional[Callable[[], Any]] = None
-    instances: Optional[Callable[[str], List["Scope"]]] = None
+    instances: Optional[Callable[[str], Collection["Scope"]]] = None
     has_item: bool = False
     stream: Any = None
     handles: Optional[Callable[[str], Any]] = None
@@ -745,6 +749,56 @@ class Scope:
     families: Mapping[str, Any] = field(default_factory=dict)
     family_keys: Mapping[str, List[Any]] = field(default_factory=dict)
     unit: Optional[Mapping[str, Any]] = None
+
+    def with_names(self, names: Mapping[str, Any]) -> "Scope":
+        """This scope with other bare names; the rest is shared, not copied. It is
+        `dataclasses.replace(scope, names=names)` at a fraction of the cost, for the
+        places that need it at every record.
+
+        Args:
+            names: The bare names of the new scope.
+        """
+        return self._with(names=names)
+
+    def _with(self, **changes: Any) -> "Scope":
+        """This scope with other values of these fields, as `dataclasses.replace` gives
+        at a multiple of the cost."""
+        inner = object.__new__(type(self))
+        inner.__dict__.update(self.__dict__)
+        inner.__dict__.update(changes)
+        return inner
+
+
+@functools.lru_cache(maxsize=256)
+def parse_once(text: str) -> "Expression":
+    """The `Expression` of a condition that a model gives as text while it runs, so a
+    condition used again is not parsed again.
+
+    Args:
+        text: The condition.
+    """
+    return Expression(text)
+
+
+# The nodes of an expression that `Expression.compared` takes
+_COMPARED_NODES = (
+    ast.Constant,
+    ast.Name,
+    ast.Attribute,
+    ast.Compare,
+    ast.BoolOp,
+    ast.UnaryOp,
+    ast.Not,
+    ast.USub,
+    ast.UAdd,
+    ast.cmpop,
+    ast.boolop,
+    ast.expr_context,
+)
+
+
+class _NotCompared(Exception):
+    """An expression is not one that `Expression.compared` takes."""
 
 
 class AnyName:
@@ -785,6 +839,7 @@ class Expression:
         rule: bool = False,
         batch: bool = False,
         member: bool = False,
+        strings: bool = False,
     ):
         """
         Parses and checks an expression.
@@ -805,6 +860,7 @@ class Expression:
             member: True for the `lowest` of a reference, which also reads
                 `member.key`, `member.users`, `member.queue`, `member.level`,
                 `member.count`, `member.putters` and `member.getters`.
+            strings: True where the whole expression may be a text, such as `'phone'`.
 
         Raises:
             ValueError: If it is not valid Python or uses anything outside the
@@ -875,8 +931,23 @@ class Expression:
         self.record_names: Set[str] = set()
         # True inside the arguments of count() and items()
         self._in_call = False
-        self._check(tree.body, strings=False)
+        self._check(tree.body, strings=strings)
         self._tree = tree.body
+
+    @property
+    def constant(self) -> Any:
+        """Any: The value of an expression that is one constant, such as `'phone'`, or
+        None for any other."""
+        return self._tree.value if isinstance(self._tree, ast.Constant) else None
+
+    def __getstate__(self) -> Dict[str, Any]:
+        # The function is made again where it is needed, because it cannot be pickled
+        return {name: held for name, held in self.__dict__.items() if name != "_read"}
+
+    @functools.cached_property
+    def _read(self) -> Callable[[Any], Any]:
+        """The function that gives its value for a scope."""
+        return self._reader(self._tree)
 
     @property
     def reads_queues(self) -> bool:
@@ -940,6 +1011,94 @@ class Expression:
             found.append("the name " + ", ".join(sorted(bare)))
         return ", ".join(found) if found else None
 
+    def inputs(self, scope: Scope) -> Optional[Callable[[], Any]]:
+        """What the expression depends on, for a wait that checks it after each change.
+
+        Many tasks may wait on conditions while the model changes thousands of times a
+        second, and to evaluate all of them after each change takes most of the run.
+
+        Args:
+            scope: What its names read. The function returned reads the same objects.
+
+        Returns:
+            Optional[Callable[[], Any]]: A function that gives the values of the levels,
+                queues, attributes and parameters it reads, as a tuple that is equal
+                while the result cannot change, or None at a moment when that cannot be
+                told. None when the expression also reads something else, such as `t`.
+        """
+        readers: List[Callable[[], Any]] = []
+        if not self._add_inputs(self._tree, scope, readers):
+            return None
+
+        def read() -> Any:
+            try:
+                found = tuple([reader() for reader in readers])
+            except Exception:
+                return None  # the evaluation raises it, with the place
+            for value in found:
+                if type(value) not in _UNCHANGING:
+                    return None
+            return found
+
+        return read
+
+    def _add_inputs(
+        self, node: ast.AST, scope: Scope, readers: List[Callable[[], Any]]
+    ) -> bool:
+        """Adds a function for each thing a part of the expression reads. False when
+        one of them cannot be followed."""
+        if isinstance(node, ast.Constant):
+            return True
+        if isinstance(node, ast.Name):
+            # A var of a task has its value before the task waits, and keeps it
+            return (
+                node.id not in scope.loops
+                and node.id not in RESERVED_NAMES
+                and type(scope.names.get(node.id, _NOT_FOLLOWED)) in _UNCHANGING
+            )
+        if isinstance(node, ast.Attribute):
+            base, parts = _chain(node)
+            if not isinstance(base, ast.Name) or len(parts) != 1:
+                return False
+            source, name = base.id, parts[0]
+            if source in scope.loops:
+                return False
+            if source in ("level", "putters", "getters") and name in scope.levels:
+                part = "level" if source == "level" else f"{source}_waiting"
+                readers.append(functools.partial(getattr, scope.levels[name], part))
+                return True
+            if source in ("users", "queue") and name in scope.resources:
+                resource = scope.resources[name]
+                readers.append(lambda: len(getattr(resource, source)))
+                return True
+            if source == "attr":
+                attributes = scope.attributes
+                # A key in another spelling gives way to this one when it is added
+                if name in attributes:
+                    readers.append(lambda: attributes[name])
+                    return True
+            return False
+        if isinstance(node, ast.Subscript):
+            registry = scope.registry
+            if (
+                isinstance(node.value, ast.Name)
+                and node.value.id == "registry"
+                and registry is not None
+            ):
+                path = node.slice.value  # type: ignore[attr-defined]
+                readers.append(lambda: registry.get(path).value)
+                return True
+            return False
+        if isinstance(
+            node, (ast.BoolOp, ast.BinOp, ast.UnaryOp, ast.Compare, ast.IfExp)
+        ):
+            return all(
+                self._add_inputs(child, scope, readers)
+                for child in ast.iter_child_nodes(node)
+                if isinstance(child, ast.expr)
+            )
+        return False
+
     def evaluate(self, scope: Scope) -> Any:
         """
         Evaluates the expression.
@@ -960,7 +1119,7 @@ class Expression:
         _WORK.depth += 1
         place = f"{self.where}: " if self.where else ""
         try:
-            return self._value(self._tree, scope)
+            return self._read(scope)
         except RecursionError:
             raise ValueError(f"{place}'{self.text}' is nested too deeply") from None
         except MemoryError:
@@ -1555,7 +1714,7 @@ class Expression:
         if len(node.args) == 1:
             return len(held) if name == "count" else held
         values = [
-            self._value(node.args[1], replace(scope, item=entry, has_item=True))
+            self._value(node.args[1], scope._with(item=entry, has_item=True))
             for entry in held
         ]
         return sum(1 for value in values if value) if name == "count" else values
@@ -1581,7 +1740,7 @@ class Expression:
             return sum(
                 1
                 for each in scopes
-                if self._value(node.args[1], replace(each, loops=scope.loops))
+                if self._value(node.args[1], each._with(loops=scope.loops))
             )
         if name in ("held", "waiting"):
             if target not in scope.resources:
@@ -1672,6 +1831,112 @@ class Expression:
                 )
             )
         return self._value(node, scope)
+
+    def compared(self) -> Optional[Callable[[Any, Any], Any]]:
+        """The value as one Python function of the attributes and the payload, for an
+        expression that only compares `attr.<name>`, `payload.<field>` and constants.
+        None for any other.
+
+        It raises where `evaluate` may still find a value or names the expression in
+        its error, so a caller evaluates the expression after an error."""
+        if not all(isinstance(node, _COMPARED_NODES) for node in ast.walk(self._tree)):
+            return None
+        known: Dict[str, Any] = {}
+
+        class Fields(ast.NodeTransformer):
+            def visit_Constant(self, node: ast.Constant) -> ast.AST:
+                name = f"c{len(known)}"
+                known[name] = node.value
+                return ast.Name(name, ast.Load())
+
+            def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
+                base, parts = _chain(node)
+                if not isinstance(base, ast.Name) or len(parts) != 1:
+                    raise _NotCompared
+                if base.id not in ("attr", "payload"):
+                    raise _NotCompared
+                name = f"c{len(known)}"
+                known[name] = parts[0]
+                return ast.Subscript(
+                    ast.Name(base.id, ast.Load()),
+                    ast.Name(name, ast.Load()),
+                    ast.Load(),
+                )
+
+            def visit_Name(self, node: ast.Name) -> ast.AST:
+                raise _NotCompared
+
+        try:
+            body = Fields().visit(copy.deepcopy(self._tree))
+        except _NotCompared:
+            return None
+        whole = ast.parse("lambda attr, payload: 0", mode="eval")
+        whole.body.body = body  # type: ignore[attr-defined]
+        code = compile(ast.fix_missing_locations(whole), "<condition>", "eval")
+        return eval(code, known)  # type: ignore[no-any-return]
+
+    def _reader(self, node: ast.AST) -> Callable[[Any], Any]:
+        """The function that gives what `_value` gives for a node, with the walk over
+        the usual kinds of node done once. Any other node is left to `_value`."""
+        if isinstance(node, ast.Constant):
+            value = node.value
+            return lambda _scope: value
+        if isinstance(node, ast.Attribute):
+            base, parts = _chain(node)
+            if (
+                isinstance(base, ast.Name)
+                and base.id in ("attr", "payload")
+                and len(parts) == 1
+            ):
+                return self._field_reader(node, base.id, parts[0])
+        if isinstance(node, ast.Compare) and len(node.ops) == 1:
+            holds = _COMPARISONS[type(node.ops[0])]
+            left, right = self._reader(node.left), self._reader(node.comparators[0])
+            if isinstance(node.comparators[0], ast.Constant):
+                limit = node.comparators[0].value
+                return lambda scope: bool(holds(left(scope), limit))
+            return lambda scope: bool(holds(left(scope), right(scope)))
+        if isinstance(node, ast.BoolOp):
+            readers = [self._reader(value) for value in node.values]
+            ends_at = not isinstance(node.op, ast.And)
+
+            def combined(scope: Any) -> Any:
+                result: Any = None
+                for read in readers:
+                    result = read(scope)
+                    if bool(result) is ends_at:
+                        return result
+                return result
+
+            return combined
+        if isinstance(node, ast.BinOp):
+            compute = _ARITHMETIC[type(node.op)]
+            one, other = self._reader(node.left), self._reader(node.right)
+            return lambda scope: compute(one(scope), other(scope))
+        return functools.partial(self._value, node)
+
+    def _field_reader(
+        self, node: ast.Attribute, source: str, name: str
+    ) -> Callable[[Any], Any]:
+        """The function that reads `attr.<name>` or `payload.<field>`. A name that is not
+        there as it is written is left to `_value`, which looks further and refuses it."""
+        if source == "attr":
+
+            def read(scope: Any) -> Any:
+                held = scope.attributes
+                if name in held and not scope.loops:
+                    return held[name]
+                return self._value(node, scope)
+
+        else:
+
+            def read(scope: Any) -> Any:
+                held = scope.payload
+                if held is not None and name in held and not scope.loops:
+                    return held[name]
+                return self._value(node, scope)
+
+        return read
 
     def _value(self, node: ast.AST, scope: Scope) -> Any:
         if isinstance(node, ast.Constant):
@@ -1768,7 +2033,7 @@ class Expression:
             made = []
             for entry in self._value(clause.iter, scope):
                 _spend(1)
-                inner = replace(scope, loops={**scope.loops, name: entry})
+                inner = scope._with(loops={**scope.loops, name: entry})
                 if all(self._value(test, inner) for test in clause.ifs):
                     made.append(self._value(node.elt, inner))
             return made

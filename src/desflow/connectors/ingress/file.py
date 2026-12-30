@@ -79,6 +79,7 @@ class FileIngress(BaseIngress):
         modified: Optional[Tuple[int, int]] = None
         seen: Optional[bytes] = None
         previous: Dict[Any, Any] = {}
+        away = False
         try:
             while True:
                 try:
@@ -86,7 +87,16 @@ class FileIngress(BaseIngress):
                 except FileNotFoundError:
                     # Waited for without a log line; a file created later is read
                     modified = None
+                except OSError as error:
+                    # Such as a network drive that is away for a moment
+                    if not away:
+                        logger.warning(
+                            f"Cannot look at the ingress file {self.path}: {error}. "
+                            f"It is tried again every {self.poll:g} s"
+                        )
+                    away, modified = True, None
                 else:
+                    away = False
                     stamp = (stat.st_mtime_ns, stat.st_size)
                     # A second save within one tick of the file system's clock keeps
                     # the modification time, and can keep the size. While the file

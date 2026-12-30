@@ -1,0 +1,27 @@
+# The Number of Workers example page: an online shop on a Monday morning.
+#
+# Orders come at random, wait for a packer and are packed. The morning starts with no
+# order waiting, takes orders for four hours, and then packs every order that is left.
+# Run it with: desflow run monday_packers.yaml --stdout
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+resources:
+  packers: {current_cap: 2, max_cap: 10}
+
+services:
+  # The shortest packing time, the usual one and the longest
+  packing: {dist: triangular, low: 6 min, mode: 10 min, high: 20 min}
+
+arrivals:
+  # An order every 5 minutes on average
+  orders: {dist: exponential, mean: 5 min, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
+stats: typical
+
+run: {until: 4 h, drain: true}

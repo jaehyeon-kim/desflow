@@ -19,7 +19,7 @@ from desflow.blueprint.build import (
     _task_value,
     _value_sites,
 )
-from desflow.blueprint.models import Blueprint
+from desflow.blueprint.models import Blueprint, WhenExpr
 from desflow.core.expressions import ANY_NAME, Expression
 from desflow.core.trial import Possible, operations, trial
 from desflow.values.check import Problem, task_value_places
@@ -81,6 +81,10 @@ def expression_problems(blueprint: Blueprint) -> List[Problem]:
     for expressions in (_arrival_expressions, _rule_expressions, _reading_expressions):
         for expression, at in expressions(blueprint):
             _try(expression, at, {}, found)
+    for index, egress in enumerate(blueprint.egress):
+        if isinstance(egress.when, WhenExpr):
+            condition = Expression(egress.when.expr, records=True)
+            _try(condition, ("egress", index, "when", "expr"), {}, found)
     # A place that two of the walks above read is reported once
     return list({where: (where, text) for where, text in reversed(found)}.values())[
         ::-1

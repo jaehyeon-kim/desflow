@@ -1,9 +1,11 @@
 """The tools of `/mcp`. Each calls the services and views that the REST API calls, and a
 change also passes the limits of the simulation's `pattern` block.
 
-No tool takes a blueprint or Python code, so an agent cannot add code to the server.
+No tool takes Python code. `create_pattern`, which a setting turns on, takes a blueprint,
+and refuses one that names code, an address or a file.
 """
 
+from datetime import datetime
 from typing import Annotated, Any, Dict, List, Optional, Tuple
 
 from mcp.server.mcpserver import MCPServer
@@ -13,6 +15,7 @@ from desflow import __version__
 from desflow.server import auth, schemas, services, views
 from desflow.server.context import Server
 from desflow.server.child.protocol import thinned
+from desflow.server.db import utc_now
 from desflow.server.errors import Conflict, Invalid, NotFound
 from desflow.server.mcp.answers import (
     CHANGES,
@@ -33,6 +36,9 @@ search_patterns, read what it models and what can be changed with describe_patte
 start it with run_pattern. While it runs, get_state and get_metrics show how it goes, and
 set_parameter changes it within the limits of the simulation. All times are seconds of
 simulation time unless a tool says otherwise."""
+CREATE_INSTRUCTIONS = """
+save_variant keeps values that worked well as a simulation of its own, and create_pattern
+adds a simulation from a blueprint."""
 # The most points of one reading that an answer holds
 POINTS = 60
 RunId = Annotated[str, Field(description="The id that run_pattern or list_runs gave")]
@@ -40,6 +46,7 @@ Path = Annotated[str, Field(description="A path that list_parameters gives")]
 Reason = Annotated[
     str, Field(min_length=1, description="Why, in a sentence, for the run's history")
 ]
+_NEW_NAME = "A new name of lower-case letters, digits, hyphens and underscores"
 
 
 class Found(BaseModel):
@@ -137,8 +144,14 @@ def make_server(server: Server) -> MCPServer:
     Args:
         server: The server that the tools act on.
     """
-    made = MCPServer("desflow", version=__version__, instructions=INSTRUCTIONS)
+    create = server.settings.mcp_create
+    made = MCPServer(
+        "desflow",
+        version=__version__,
+        instructions=INSTRUCTIONS + (CREATE_INSTRUCTIONS if create else ""),
+    )
     tools = _Tools(server)
+    adding = ((tools.save_variant, STARTS), (tools.create_pattern, STARTS))
     for tool, hints in (
         (tools.search_patterns, READS),
         (tools.describe_pattern, READS),
@@ -150,6 +163,7 @@ def make_server(server: Server) -> MCPServer:
         (tools.set_parameter, CHANGES),
         (tools.get_state, READS),
         (tools.get_metrics, READS),
+        *(adding if create else ()),
     ):
         made.add_tool(answered(tool), annotations=hints)
     return made
@@ -160,8 +174,9 @@ class _Tools:
         self._server = server
         self._pace = Pace()
         self._turns = Turns()
-        # The last value of each parameter that its run has not answered yet
-        self._unanswered: Dict[Tuple[str, str], Any] = {}
+        # The last value of each parameter that its run has not answered yet, and
+        # when it was asked for
+        self._unanswered: Dict[Tuple[str, str], Tuple[Any, datetime]] = {}
 
     @property
     def _actor(self) -> str:
@@ -247,6 +262,42 @@ class _Tools:
         run, _ = await services.start_run(self._server, request, "mcp")
         return run
 
+    async def save_variant(
+        self,
+        name: str,
+        new_name: Annotated[str, Field(description=_NEW_NAME)],
+        overrides: Annotated[
+            Dict[str, Any],
+            Field(
+                min_length=1, description="The new values by path, within the limits"
+            ),
+        ],
+    ) -> Description:
+        """Saves a copy of a simulation with other values as a new simulation. The copy
+        has the same limits, and the first one stays as it is. A value is changed only
+        where the blueprint writes it as a plain number."""
+        found = await self._simulation(name)
+        for path, value in overrides.items():
+            check_range(path, value, limits_of(found.pattern, path))
+        await services.add_variant(
+            self._server, found, new_name, overrides, self._actor
+        )
+        return await self.describe_pattern(new_name)
+
+    async def create_pattern(
+        self,
+        name: Annotated[str, Field(description=_NEW_NAME)],
+        blueprint: Annotated[str, Field(description="The YAML text of the blueprint")],
+    ) -> Description:
+        """Adds a simulation from a desflow blueprint. It is checked first, and a refusal
+        names each mistake with its line, so correct them and call this again. Give it a
+        pattern section, whose description says what it models and whose adjustable lists
+        the parameters that can be changed. It has no sinks, inputs, files, Python code,
+        tags such as !include, aliases or ${NAME}. The server keeps the records of its
+        runs."""
+        await services.add_draft(self._server, name, blueprint, self._actor)
+        return await self.describe_pattern(name)
+
     async def stop_run(self, run_id: RunId) -> schemas.RunStatus:
         """Stops a run once its sinks have written their records, or cancels one that is
         still queued."""
@@ -309,16 +360,19 @@ class _Tools:
             held = (await self._held(run_id, path)).value
             check_step(path, held, value, limits)
             # The run may still store the change before, so the step holds from it too
-            check_step(path, self._unanswered.get((run_id, path), held), value, limits)
+            waiting = await self._waiting(run_id, path)
+            if waiting is not None:
+                check_step(path, waiting[0], value, limits)
             request = schemas.ParamsRequest(
                 params={path: value}, actor=self._actor, reason=reason
             )
+            asked_at = utc_now()
             # A value of the wrong type and one the run refuses raise here
             result = await services.change_params(self._server, run_id, request)
             self._pace.changed(run_id, path, limits.pace)
         applied = result.applied.get(path)
         if applied is None:
-            self._unanswered[run_id, path] = value
+            self._unanswered[run_id, path] = value, asked_at
             return Changed(status="pending", path=path)
         self._unanswered.pop((run_id, path), None)
         return Changed(
@@ -326,6 +380,20 @@ class _Tools:
             path=path,
             **applied.model_dump(include={"old", "new", "sim_ts"}),
         )
+
+    async def _waiting(self, run_id: str, path: str) -> Optional[Tuple[Any, datetime]]:
+        """The last value that the run has not answered, unless it has stored that
+        change since."""
+        waiting = self._unanswered.get((run_id, path))
+        if waiting is None:
+            return None
+        value, asked_at = waiting
+        for change in await views.get_changes(self._server, run_id):
+            same = change.path == path and change.new_value == value
+            if same and change.applied_at >= asked_at:
+                del self._unanswered[run_id, path]
+                return None
+        return waiting
 
     async def get_state(
         self,

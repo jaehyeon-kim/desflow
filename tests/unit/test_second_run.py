@@ -20,6 +20,7 @@ import contextlib
 import functools
 import importlib.util
 import inspect
+from functools import cached_property
 import logging
 import os
 import textwrap
@@ -48,7 +49,11 @@ twins, _harness = regression._load(ROOT)
 # capture records it, so there is no context to run twice
 _AT_LOAD = "refused at load, so there is no context to run twice: "
 NOT_COMPARED: Dict[str, str] = {
-    "file:docs/snippets/pages/blueprint_error.yaml": _AT_LOAD
+    "file:docs/snippets/ci/.pre-commit-config.yaml": _AT_LOAD
+    + "a file for a CI service",
+    "file:docs/snippets/ci/model-tests.yml": _AT_LOAD + "a file for a CI service",
+    "file:docs/snippets/ci/pipeline.yml": _AT_LOAD + "a file for a CI service",
+    "file:docs/snippets/full/blueprints/blueprint_error.yaml": _AT_LOAD
     + "it shows an error message on purpose",
     "file:docs/snippets/yaml/python_error.yaml": _AT_LOAD
     + "it shows an error message on purpose",
@@ -221,7 +226,13 @@ def _fingerprint(value: Any, depth: int = 0, seen: FrozenSet[int] = frozenset())
     if inspect.isfunction(value) or inspect.ismethod(value) or isinstance(value, type):
         return f"<{value.__qualname__}>"
     if hasattr(value, "__dict__"):
-        return (type(value).__name__, _fingerprint(dict(vars(value)), depth + 1, seen))
+        # What a cached property keeps is worked out from the other attributes
+        kept = {
+            name: part
+            for name, part in vars(value).items()
+            if not isinstance(getattr(type(value), name, None), cached_property)
+        }
+        return (type(value).__name__, _fingerprint(kept, depth + 1, seen))
     if hasattr(value, "__slots__"):
         slots = {name: getattr(value, name, None) for name in value.__slots__}
         return (type(value).__name__, _fingerprint(slots, depth + 1, seen))
@@ -346,4 +357,4 @@ def test_a_list_attribute_a_task_changes_starts_empty_for_every_entity_and_run()
 
     app.run(until=10)
     app.run(until=10)
-    assert all(tags == [] for tags in seen), seen
+    assert seen == [[]] * 6

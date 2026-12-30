@@ -17,6 +17,8 @@ from desflow.server.errors import ConfigError
 
 SIMS, VERSIONS, RUNS = "sims", "versions", "runs"
 _CHUNK = 1024 * 1024
+# The most bytes that are read for the last lines of a file
+_MOST_TAIL = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,14 @@ class Storage:
             return None
         with self._fs.open_input_stream(key) as stream:
             return stream.read()
+
+    def has(self, key: str) -> bool:
+        """Whether a file has this key.
+
+        Args:
+            key: The key.
+        """
+        return self._fs.get_file_info(key).type == self._kinds.File
 
     def last_lines(self, key: str, count: int) -> List[str]:
         """The last lines of a text file, or none when it is missing.
@@ -251,8 +261,8 @@ def read_tail(stream: Any, size: int, count: int) -> List[str]:
         size: Its size.
         count: How many lines at most.
     """
-    # Enough for that many lines of any usual length
-    stream.seek(max(0, size - max(65_536, count * 400)))
+    # Enough for that many lines of any usual length, up to what fits in memory
+    stream.seek(max(0, size - min(max(65_536, count * 400), _MOST_TAIL)))
     return stream.read().decode("utf-8", "replace").splitlines()[-count:]
 
 

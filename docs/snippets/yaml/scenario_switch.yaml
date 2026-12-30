@@ -1,7 +1,7 @@
 # A scenario step that turns an arrival off and on: the phone line closes at 1 min
 # and opens again at 2 min, while web orders keep arriving.
 #
-# Run it with: desflow run docs/snippets/yaml/scenario_switch.yaml
+# Run it with: desflow run scenario_switch.yaml
 
 simulation: {sim_id: Shop, factor: 0, random_seed: 3}
 

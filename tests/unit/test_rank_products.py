@@ -9,7 +9,7 @@ import yaml
 from desflow import SimulationContext
 from desflow.connectors.egress.memory import InMemoryEgress
 
-FILE = Path(__file__).parents[2] / "docs/snippets/yaml/rank_products.yaml"
+FILE = Path(__file__).with_name("rank_products.yaml")
 MODELS = "Shop.variables.models"
 
 

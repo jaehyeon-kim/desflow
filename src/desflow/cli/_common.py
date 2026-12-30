@@ -12,6 +12,12 @@ from desflow.utils import checked_seconds, time_to_seconds
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 LOG_DATEFMT = "%H:%M:%S"
 
+# What a command says when the pool of processes is broken
+WORKER_ENDED = (
+    "a process that ran the model was ended from outside, which happens when the memory "
+    "is used up"
+)
+
 
 def setup_logging(level: int) -> None:
     """Logs to stderr at `level` in the format every command uses."""

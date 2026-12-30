@@ -53,6 +53,8 @@ from desflow.server.storage import RUNS, VERSIONS
 
 MAX_RUNS_LISTED = 500
 _RECENT_RUNS = 10
+# Of how many runs the changes stay in memory
+_KEPT_CHANGES = 5
 # How old the scheduler's last pass may be; one starts every few seconds
 _PASS_WITHIN = timedelta(seconds=30)
 
@@ -467,16 +469,57 @@ async def get_history(
     if paths:
         series = document.get("series", {})
         document = {**document, "series": {p: series[p] for p in paths if p in series}}
-    history = schemas.TelemetryHistory(**document)
-    if history.series:
+    version = None
+    if document.get("series"):
         version = await version_row(server, row["simulation"], row["version"])
-        for path, one in history.series.items():
-            named = readings.reading(path, version["sim_id"], version["explain"])
-            if named is not None:
-                one.label, one.unit = named.label, named.unit
-                one.description = named.description
-                one.node = named.nodes[0] if named.nodes else None
+    # A long history takes a while, in which the server has to answer others
+    return await asyncio.to_thread(_named_history, document, version)
+
+
+def _named_history(
+    document: Mapping[str, Any], version: Optional[Mapping[str, Any]]
+) -> schemas.TelemetryHistory:
+    """A telemetry history with the name of each series in words."""
+    history = schemas.TelemetryHistory(**document)
+    if version is None:
+        return history
+    for path, one in history.series.items():
+        named = readings.reading(path, version["sim_id"], version["explain"])
+        if named is not None:
+            one.label, one.unit = named.label, named.unit
+            one.description = named.description
+            one.node = named.nodes[0] if named.nodes else None
     return history
+
+
+async def get_movements(server: Server, run_id: str) -> schemas.Movements:
+    """The way of every entity through a run that has ended, up to a limit. It is empty
+    before the end, and for a run whose process was killed.
+
+    Args:
+        server: The server.
+        run_id: The run.
+
+    Raises:
+        NotFound: If there is no such run.
+    """
+    row = await run_row(server, run_id)
+    data = await asyncio.to_thread(server.storage.read, _movements_key(row["run_id"]))
+    return schemas.Movements(**(orjson.loads(data) if data else {}))
+
+
+async def has_movements(server: Server, run_id: str) -> bool:
+    """Whether the movements of a run are stored.
+
+    Args:
+        server: The server.
+        run_id: The run.
+    """
+    return await asyncio.to_thread(server.storage.has, _movements_key(run_id))
+
+
+def _movements_key(run_id: str) -> str:
+    return f"{RUNS}/{run_id}/movements.json"
 
 
 async def _history_document(server: Server, run_id: str) -> Dict[str, Any]:
@@ -517,7 +560,7 @@ async def get_run_graph(server: Server, run_id: str) -> schemas.RunGraph:
         active=row["status"] in ACTIVE,
         as_estimated=not (row["params"] or changes or row["changes_not_stored"]),
     )
-    return run_graph.build(run)
+    return await asyncio.to_thread(run_graph.build, run)
 
 
 def _present(
@@ -529,9 +572,11 @@ def _present(
     """The parameters of a run's version with the values the run has now."""
     listed = _parameters(version)
     first = {**{one.path: one.value for one in listed}, **row["params"]}
-    values = values_after(first, changes)
-    if live is not None:
-        values.update(live.values)
+    if live is not None and live.values:
+        # The run reports the value of every parameter
+        values = {**first, **live.values}
+    else:
+        values = values_after(first, changes)
     return [
         one.model_copy(update={"value": values.get(one.path, one.value)})
         for one in listed
@@ -682,14 +727,26 @@ async def get_changes(server: Server, run_id: str) -> List[schemas.ParamChange]:
         NotFound: If there is no such run.
     """
     row = await run_row(server, run_id)
+    # An open page asks each second, and a run can have many. A change that is stored
+    # stays as it is, so only the later ones are read
+    known = server.changes.setdefault(row["run_id"], [])
+    server.changes.move_to_end(row["run_id"])
+    while len(server.changes) > _KEPT_CHANGES:
+        server.changes.popitem(last=False)
     query = (
         sa.select(param_changes)
         .where(param_changes.c.run_id == row["run_id"])
         .order_by(param_changes.c.change_id)
     )
+    if known:
+        query = query.where(param_changes.c.change_id > known[-1].change_id)
     async with server.database.read() as connection:
         rows = (await connection.execute(query)).mappings().all()
-    return [schemas.ParamChange(**change) for change in rows]
+    made = [schemas.ParamChange(**change) for change in rows]
+    # Another request can have added some of them during the read
+    last = known[-1].change_id if known else None
+    known += [one for one in made if last is None or one.change_id > last]
+    return list(known)
 
 
 async def get_log(server: Server, run_id: str, tail: int = 200) -> str:
@@ -794,7 +851,12 @@ async def get_health(server: Server) -> schemas.Health:
     except Exception:  # any error means it cannot be used
         database = "error"
     try:
-        await asyncio.wait_for(asyncio.to_thread(server.storage.check), 5.0)
+        # One look at a time, for everyone who asks: on a storage that does not answer,
+        # each would keep a thread
+        if server.storage_look is None or server.storage_look.done():
+            look = asyncio.to_thread(server.storage.check)
+            server.storage_look = asyncio.create_task(look)
+        await asyncio.wait_for(asyncio.shield(server.storage_look), 5.0)
     except Exception:
         storage = "error"
     last = server.scheduler_pass_at

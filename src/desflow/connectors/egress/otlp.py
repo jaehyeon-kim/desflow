@@ -214,10 +214,16 @@ class OtlpEgress(BaseEgress):
 
     async def _send(self, spans: Any, metrics: Any, batch: list) -> None:
         """Sends the traces and the metrics of one batch, each in its own request."""
-        records = [extract_dict(data) for data in batch]
-        visits = [r for r in records if r.get("stream_type") == "visit"]
+        visits, numbers = [], []
+        for data in batch:
+            record = data if type(data) is dict else extract_dict(data)
+            kind = record.get("stream_type")
+            if kind == "telemetry":
+                numbers.append(record)
+            elif kind == "visit":
+                visits.append(record)
         found = [span for record in visits for span in self._spans(record)]
-        gauges, readings = self._gauges(records)
+        gauges, readings = self._gauges(numbers)
         if found:
             # The exporters block while they try again, and other sinks share this loop
             await self._export(
@@ -232,10 +238,12 @@ class OtlpEgress(BaseEgress):
         """Runs one request, unless the receiver has just failed to take another."""
         if time.monotonic() < self._rest_until:
             self._lost += count
+            self.lost_records += count
             return
         if await asyncio.to_thread(export):
             return
         self._lost += count
+        self.lost_records += count
         self._rest_until = time.monotonic() + _REST_SECONDS
         logger.error(
             "OtlpEgress lost %d records: %s did not take them. It is tried again in "
@@ -303,26 +311,34 @@ class OtlpEgress(BaseEgress):
         return spans
 
     def _gauges(self, records: List[dict]) -> Tuple[Optional[MetricsData], int]:
-        """The telemetry numbers of a batch as gauges, and how many there are."""
+        """The numbers of the telemetry records of a batch as gauges, and how many there
+        are."""
         points: Dict[Tuple[str, str], List[NumberDataPoint]] = defaultdict(list)
+        # A path and a time come many times in a batch, and each is read once. The points
+        # of a path share their labels, which the exporter only reads
+        paths: Dict[str, Tuple[List[NumberDataPoint], Dict[str, str]]] = {}
+        moment, at = None, 0
         count = 0
         for record in records:
             value = record.get("value")
-            if record.get("stream_type") != "telemetry":
-                continue
             if not isinstance(value, (int, float)) or not math.isfinite(value):
                 continue
-            name, unit, labels = _metric_of(record["path_id"])
-            at = _nanoseconds(record["timestamp"])
+            path = record["path_id"]
+            found = paths.get(path)
+            if found is None:
+                name, unit, labels = _metric_of(path)
+                found = points[(name, unit)], {**labels, "run_id": self._run}
+                paths[path] = found
+            if record["timestamp"] != moment:
+                moment = record["timestamp"]
+                at = _nanoseconds(moment)
             count += 1
-            points[(name, unit)].append(
-                NumberDataPoint({**labels, "run_id": self._run}, at, at, float(value))
-            )
+            found[0].append(NumberDataPoint(found[1], at, at, float(value)))
         if not points:
             return None, 0
         metrics = [
-            Metric(name, "", unit, Gauge(found))
-            for (name, unit), found in points.items()
+            Metric(name, "", unit, Gauge(gauge))
+            for (name, unit), gauge in points.items()
         ]
         scope = ScopeMetrics(_SCOPE, metrics, "")
         return MetricsData([ResourceMetrics(self._resource, [scope], "")]), count

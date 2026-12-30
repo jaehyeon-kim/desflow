@@ -69,8 +69,6 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "gd-choices-and-numbers": _first("choices_and_numbers", 5),
     "gd-timestamps-and-gaps": _first("timestamps_and_gaps", 3),
     "gd-stop-after-a-count": _first("stop_after_a_count", 5),
-    "gd-many-entities": _first("many_entities", 3),
-    "gd-many-entities-named": _first("many_entities_named", 4),
     "gd-build-on-the-last-value": _first("build_on_the_last_value", 6),
     "gd-skewed-keys": _first("skewed_keys", 6),
     "gd-change-state-over-time": _first("change_state_over_time", 8),

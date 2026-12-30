@@ -2,7 +2,7 @@
 # data. Fit, then run it:
 #   desflow fit packing_times.csv --column packing_seconds --lower 0 \
 #     --out fitted/packing.yaml
-#   desflow run fit_the_inputs.yaml
+#   desflow run fit_the_inputs.yaml --stdout
 # 40 replications: desflow run fit_the_inputs.yaml --replications 40 --measure \
 #   tasks.pack_order.wait_mean
 # The gamma fit instead: write fitted/packing_gamma.yaml with --candidates gamma, then

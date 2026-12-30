@@ -3,7 +3,8 @@
 One packer, orders every 2 seconds on average (exponential gaps) and 1.5 seconds of packing.
 Both versions run 10 times for one simulated hour from an empty shop, and each reports the mean wait
 of each run. The check asserts that the two mean waits differ by less than the sum of their 95% half-widths,
-and the values the page shows: 2.30 ± 0.20 s for plain SimPy and 2.45 ± 0.27 s for desflow.
+and the values the page shows: 2.30 ± 0.20 s for plain SimPy and 2.18 ± 0.24 s for desflow.
+The SimPy model on desflow's environment gives exactly the numbers of plain SimPy.
 """
 
 import random
@@ -11,7 +12,7 @@ import statistics
 
 import simpy
 
-from desflow import SimulationContext, replicate
+from desflow import DynamicRealtimeEnvironment, SimulationContext, replicate
 
 
 # --8<-- [start:globals]
@@ -74,6 +75,19 @@ class Model:
 # --8<-- [end:model]
 
 
+class PortedModel(Model):
+    """The same model on desflow's environment: one line differs."""
+
+    # --8<-- [start:port]
+    def __init__(self, run_number):
+        self.env = DynamicRealtimeEnvironment(factor=0)  # was simpy.Environment()
+        self.random = random.Random(run_number)
+        self.packers = simpy.Resource(self.env, capacity=G.packers)
+        self.waits = []
+
+    # --8<-- [end:port]
+
+
 # --8<-- [start:trial]
 class Trial:
     """The runs of one design: one result for each."""
@@ -89,7 +103,7 @@ class Trial:
 def shop() -> SimulationContext:
     """The same shop: parameters in the registry, the entity and the statistics built in."""
     app = SimulationContext(sim_id="Shop", factor=0)
-    app.add_arrival("orders", dist="exponential", rate=1 / 2.0)
+    app.add_arrival("orders", dist="exponential", mean=2.0, spawn="pack_order")
     app.add_service("packing", dist="constant", value=1.5)
     app.add_resource("packers", current_cap=1, max_cap=10)
     app.with_stats("typical", interval=3600)
@@ -97,14 +111,6 @@ def shop() -> SimulationContext:
     @app.task(service_id="packing", resource_id="packers")
     def pack_order(task_id):
         return {"event_type": "order_packed"}
-
-    @app.arrival_loop("orders")
-    def order_generator(context):
-        task_id = 0
-        while True:
-            order = yield context.wait_for_arrival("orders")
-            context.spawn(pack_order(task_id, entity=order))
-            task_id += 1
 
     return app
 
@@ -127,6 +133,7 @@ if __name__ == "__main__":
         statistics.stdev(waits) * 2.262 / len(waits) ** 0.5
     )  # 95% half-width, 9 degrees of freedom
     print(f"plain SimPy: mean wait {mean:.2f} ± {spread:.2f} s over {len(waits)} runs")
+    assert [PortedModel(run).run() for run in range(G.runs)] == waits
     row = trial()
     print(
         f"desflow:     mean wait {row['mean']:.2f} ± {row['half_width']:.2f} s over {row['n']} runs"

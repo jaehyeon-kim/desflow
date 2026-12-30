@@ -1,0 +1,46 @@
+# Little room between two machines: a machine that seals parcels, a belt with room for
+# three, and a machine that labels them. A parcel stays in the sealer until there is
+# room on the belt.
+# Run it with: desflow run finite_buffer.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+services:
+  sealing: {dist: exponential, mean: 6 s}
+  labelling: {dist: exponential, mean: 7 s}
+
+arrivals:
+  parcels: {dist: exponential, mean: 8 s, spawn: seal_parcel}
+
+# --8<-- [start:buffer]
+resources:
+  sealer: {current_cap: 1}
+  place: {current_cap: 3, max_cap: 10}  # the room on the belt between the machines
+  labeller: {current_cap: 1}
+
+tasks:
+  seal_parcel:
+    service: sealing
+    resource: sealer
+    keep: [sealer]  # the parcel stays in the sealer
+    payload: {event_type: sealed}
+    next: move_to_belt
+  # Starts as soon as a place is free, and gives the sealer back then
+  move_to_belt:
+    resource: place
+    service_time: 0
+    keep: [place]
+    payload: null
+    next: label_parcel
+  # Gives the place back when the labeller takes the parcel
+  label_parcel:
+    service: labelling
+    resource: labeller
+    payload: {event_type: labelled}
+# --8<-- [end:buffer]
+
+stats: {level: typical, interval: 1 h}
+
+egress:
+  - {type: Console}
+
+run: {until: 8 h}

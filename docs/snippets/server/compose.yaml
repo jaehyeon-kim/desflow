@@ -1,13 +1,15 @@
 # A server that runs no simulation itself, two workers that do, and their PostgreSQL.
-# Set DESFLOW_PASSWORD and DATABASE_PASSWORD, then: docker compose up -d
+# Put DESFLOW_PASSWORD and DATABASE_PASSWORD into .env, then: docker compose up -d
 x-desflow: &desflow
-  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.11.0}
+  image: ${DESFLOW_IMAGE:-ghcr.io/jaehyeon-kim/desflow:1.12.0}
   environment: &settings
     DESFLOW_EXECUTOR: postgres
     DESFLOW_DATABASE_URL: >-
       postgresql://desflow:${DATABASE_PASSWORD:?}@postgres:5432/desflow
     # The server and the workers share the simulations and the files of the runs
     DESFLOW_STORAGE_URI: file:///data/storage
+    # Needed to add secrets: the same key for the server and the workers
+    DESFLOW_SECRET_KEYS: ${DESFLOW_SECRET_KEYS:-}
     # Each container has a work folder of its own
     DESFLOW_WORK_DIR: /home/desflow/work
   volumes: ["storage:/data"]
@@ -20,6 +22,7 @@ x-desflow: &desflow
 services:
   postgres:
     image: postgres:18
+    restart: unless-stopped
     environment:
       POSTGRES_USER: desflow
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
@@ -50,6 +53,10 @@ services:
   worker:
     <<: *desflow
     command: desflow worker
+    environment:
+      <<: *settings
+      # For each worker. Without it, each takes as many as the machine has cores
+      DESFLOW_MAX_RUNS: ${DESFLOW_MAX_RUNS:-2}
     deploy: {replicas: 2}
 
 volumes:

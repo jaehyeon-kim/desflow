@@ -6,7 +6,7 @@ unpaced and short.
 
 from datetime import datetime, timezone
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Listen, Member, On, Request, SimulationContext, Wait
 
 app = SimulationContext(
     sim_id="Shop",
@@ -28,18 +28,18 @@ app.add_arrival("orders", dist="constant", value=10, spawn="pack", max_events=3)
 
 # --8<-- [start:tasks]
 @app.task(
-    # A name, or a mapping with priority, preempt and patience
-    seize={"resource": "bench", "priority": 1, "preempt": "f", "patience": 15},
+    # A name, or a Request with priority, preempt and patience
+    seize=Request(resource="bench", priority=1, preempt="f", patience=15),
     service_time=18,
     release="bench",  # frees the oldest unit of bench the flow holds
     # A request for desk[1], opened as a handle, and cancelled again
-    open={"spare": {"request": {"of": "desk", "key": 1}}},
+    open={"spare": Wait(request=Member(of="desk", key=1))},
     cancel="spare",
     on_renege="gave_up",  # the task a flow goes to after it leaves the line
-    listen={
-        "signal": "closing",
-        "on": [{"path": "Shop.variables.closings_seen", "value": 1}],
-    },
+    listen=Listen(
+        signal="closing",
+        on=[On(path="Shop.variables.closings_seen", value=1)],
+    ),
 )
 def pack(task_id: int):
     return {"event_type": "packed"}

@@ -1,4 +1,4 @@
-"""The blocks of End Conditions, Patience and Live Changes."""
+"""The blocks of End Conditions and Patience."""
 
 from typing import Callable, Dict, List
 
@@ -15,13 +15,7 @@ def patience_reneged() -> List[str]:
     return records_with("docs/snippets/yaml/patience.yaml", '"reneged"', 2)
 
 
-def live_labels() -> List[str]:
-    """Live Changes: the two labels of `desflow run --stdout`."""
-    return records_with("docs/snippets/yaml/live_changes.yaml", '"label"', 2)
-
-
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "end-explain": end_explain,
     "patience-reneged": patience_reneged,
-    "live-labels": live_labels,
 }

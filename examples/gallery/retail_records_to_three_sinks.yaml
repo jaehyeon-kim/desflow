@@ -37,7 +37,7 @@ egress:
   - type: Kafka
     when: {expr: "record.task == 'order'"}
     config:
-      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-localhost:9092}
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
       event_topic: retail-orders
   - type: Parquet
     when: {expr: "record.task == 'invoice'"}
@@ -65,6 +65,7 @@ tasks:
         choices: [Desk lamp, Notebook, Water bottle, Backpack, Headphones, Keyboard]
       price: {gen: uniform, low: 2, high: 200, decimals: 2}
 
+  # --8<-- [start:key]
   order:
     vars:
       product: {gen: lookup, task: product}
@@ -82,5 +83,6 @@ tasks:
     payload:
       order_id: {gen: upstream, path: order_id}
       amount: {gen: upstream, path: total}
+  # --8<-- [end:key]
 
 run: {until: 10 min}

@@ -1,0 +1,29 @@
+# The Search and Calibrate page: the fitted arrival rate, used to compare three and four
+# packers. Run it with: desflow experiment staffing_experiment.yaml
+experiment: staffing
+
+question: How long do orders wait with three and with four packers?
+
+model: trusting_results.yaml
+
+until: 1 h
+
+replications: 20
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean]
+
+# --8<-- [start:variants]
+variants:
+  # The rate from results/fitted-rate/best.yaml
+  three_packers: {Shop.arrival.orders.rate: 1.8354}
+  four_packers:
+    Shop.arrival.orders.rate: 1.8354
+    Shop.resources.packers.current_cap: 4
+
+compare:
+  - {baseline: three_packers, variant: four_packers}
+# --8<-- [end:variants]
+
+output: results/staffing

@@ -15,11 +15,10 @@ import dataclasses
 import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from desflow.builder.context import parts_of
 from desflow.explain import features
 from desflow.explain.edges import EXIT, child_flows, node_id, signal_edges, task_edges
 from desflow.explain.models import PROCESS_ID_PREFIX, Edge, Graph, Node
-
-from desflow.builder.context import parts_of
 
 if TYPE_CHECKING:
     from desflow.builder.context import SimulationContext
@@ -139,7 +138,7 @@ def _parameters(config: Any) -> Optional[Dict[str, Any]]:
     return {
         key: value
         for key, value in dataclasses.asdict(config).items()
-        if value is not None and key != "stream"
+        if value is not None and key not in ("stream", "factor")
     }
 
 

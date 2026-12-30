@@ -1,40 +1,29 @@
-"""A Prefect flow whose task runs the shop with desflow and returns its figures.
+"""A Prefect flow that checks whether the shop still meets its target.
 
-Keep this file beside shop.yaml. `python prefect_flow.py` runs the flow once; with no
-Prefect server set, Prefect starts a temporary one for the run.
+Keep this file beside shop_check.yaml and the shop. `python prefect_flow.py` runs the flow
+once; with no Prefect server set, Prefect starts a temporary one for the run.
 """
 
 from pathlib import Path
 
-from desflow import SimulationContext
+from desflow import run_experiment
 from prefect import flow, task
 
-# The folder that holds this file and shop.yaml
+# The folder that holds this file and shop_check.yaml
 FOLDER = Path(__file__).resolve().parent
-# The figures the task returns
-FIGURES = (
-    "tasks.pack.finished",
-    "tasks.pack.wait_mean",
-    "resources.packers.utilization_avg",
-)
 
 
 @task
-def run_shop(packers: int) -> dict:
-    app = SimulationContext.from_yaml(
-        FOLDER / "shop.yaml", variables={"PACKERS": str(packers)}
-    )
-    app.random_seed = 7
-    app.with_stats("typical")  # keeps the mean wait as well as the counts
-    app.run(until=3600)
-    readings = app.env.stats.readings()
-    return {name: readings[f"Shop.stats.{name}"] for name in FIGURES}
+def check_shop() -> dict:
+    # A check that fails raises CheckFailed, which fails the task and the flow
+    result = run_experiment(FOLDER / "shop_check.yaml")
+    return {row["measure"]: row["value"] for row in result.checks}
 
 
 @flow
-def shop_study(packers: int = 3) -> dict:
-    return run_shop(packers)
+def shop_check() -> dict:
+    return check_shop()
 
 
 if __name__ == "__main__":
-    print(shop_study())
+    print(shop_check())

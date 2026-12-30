@@ -15,15 +15,18 @@ leaves the draws of every other field unchanged. The stream follows the path, so
 inserting an item into a list, a scenario step or an `on:` entry moves the streams of the
 items after it. Without a seed every run differs.
 
-Each model has an `evaluate(run, scope)` method, which `ValueRuntime.evaluate` calls
-after the modifiers have been applied.
+Each model has a `prepare(run)` method, which gives the function that makes its values
+for one run, or an `evaluate(run, scope)` method. `ValueRuntime` calls `prepare` once
+for each generator, keeps the function and applies the modifiers around it.
 """
 
+import functools
 import keyword
 import math
 import numbers
+import re
+import string
 import uuid
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone as dt_timezone
 from typing import (
     TYPE_CHECKING,
@@ -32,10 +35,12 @@ from typing import (
     Callable,
     ClassVar,
     Dict,
+    Iterator,
     List,
     Literal,
     Mapping,
     Optional,
+    Set,
     Tuple,
     Union,
 )
@@ -72,6 +77,18 @@ if TYPE_CHECKING:
 EPOCH = datetime(1970, 1, 1, tzinfo=dt_timezone.utc)
 _MILLISECOND = timedelta(milliseconds=1)
 _SECOND = timedelta(seconds=1)
+
+
+# What `Gen.prepare` gives: the function that makes a value from a scope, and whether
+# that function gives plain data at every call and raises no `ArithmeticError`
+Prepared = Tuple[Callable[[Any], Any], bool]
+# A Python expression whose names stand in braces, and the value of each name
+Short = Tuple[str, Dict[str, Any]]
+
+# The types of a constant that is used as it is written
+_SCALARS = (str, int, float, bool, type(None))
+# What stands for an attribute that an entity does not have
+_MISSING: Any = object()
 
 
 class ValueGenerationError(ValueError):
@@ -114,6 +131,15 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, numbers.Real) and not isinstance(value, bool)
 
 
+def _not_a_number(what: str, value: str) -> str:
+    """The message for text where a number belongs, with the seconds of a duration."""
+    try:
+        seconds = f". Write a duration as its seconds here: {seconds_of(value):.12g}"
+    except ValueError:
+        seconds = ""
+    return f"{what} must be a number, got {value!r}{seconds}"
+
+
 def rounded(value: Any, decimals: Optional[int]) -> Any:
     """`round(value, decimals)`, an integer when `decimals` is 0; the value as it is
     when `decimals` is None or the value is not a number.
@@ -127,6 +153,12 @@ def rounded(value: Any, decimals: Optional[int]) -> Any:
     if decimals == 0:
         return int(round(value))
     return round(value, decimals)
+
+
+def _small_numbers(*values: Any) -> bool:
+    """Whether every value is a constant number so far from the largest float that the
+    arithmetic of a draw cannot overflow."""
+    return all(type(value) in (int, float) and abs(value) < 1e150 for value in values)
 
 
 def part_of(value: Any, path: Optional[str]) -> Any:
@@ -198,16 +230,20 @@ class Gen(BaseModel):
     # The fields that hold a number argument, such as a bound or a weight, which a
     # literal NaN or infinity cannot be; the values a generator gives are not here
     _number_arguments: ClassVar[Tuple[str, ...]] = ()
+    # Those of them that also take text, such as a duration or the text of a time
+    _text_arguments: ClassVar[Tuple[str, ...]] = ()
 
     @model_validator(mode="after")
     def _finite_arguments(self) -> "Gen":
-        # A literal NaN or infinity in a number argument is refused at load, by the
-        # check every distribution parameter uses; a value an expression gives is
+        # A literal text, NaN or infinity in a number argument is refused at load, by
+        # the check every distribution parameter uses; a value an expression gives is
         # checked by `number` when it is read
         for name in self._number_arguments:
             for place, value in self._argument_values(name):
                 if isinstance(value, float):
                     finite_number(place, value)
+                elif isinstance(value, str) and name not in self._text_arguments:
+                    raise ValueError(_not_a_number(place, value))
         return self
 
     def _argument_values(self, name: str) -> List[Tuple[str, Any]]:
@@ -272,8 +308,50 @@ class Gen(BaseModel):
             raise self.fail(f"{what} must be a whole number, got {value!r}")
         return int(value)
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:  # pragma: no cover
-        """The generator's value; each kind defines it.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """The function that makes this generator's values for the rest of the run.
+
+        The runtime calls it once for a generator and keeps the function, so what does
+        not change during a run, such as the random stream and the constant arguments,
+        is read here once and not for each value. Each kind defines this method or
+        `evaluate`, and the other one follows from it. It raises nothing: an argument
+        that cannot work is reported by the function, when a value is asked for.
+
+        Args:
+            run: The state the generators of the run share.
+
+        Returns:
+            Prepared: The function of the scope, and whether it always gives plain data
+                and raises no `ArithmeticError`, so the runtime need not check.
+        """
+        return functools.partial(self.evaluate, run), False
+
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """The generator as one Python expression, when its arguments are constants and
+        it reads nothing of the scope but the attributes, or None.
+
+        A payload is made for every record, and a call for each of its fields costs more
+        than the draw. So the runtime writes these expressions into one function for the
+        whole payload. `prepare` gives a function of the same expression, so a value is
+        the same in both. The text is always one of desflow's own: what the user wrote is
+        only ever the value of a name.
+
+        Args:
+            run: The state the generators of the run share.
+        """
+        return None
+
+    def _short_draw(self, run: "ValueRuntime") -> Optional[Prepared]:
+        """What `prepare` returns for a generator that has a `short` form, or None."""
+        found = self.short(run)
+        if found is None:
+            return None
+        text, values = found
+        names = {name: name for name in values}
+        return eval(f"lambda _scope: {text.format(**names)}", dict(values)), True
+
+    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
+        """The generator's value.
 
         Args:
             run: The state the generators of the run share.
@@ -282,7 +360,7 @@ class Gen(BaseModel):
         Returns:
             Any: The value.
         """
-        raise NotImplementedError
+        return self.prepare(run)[0](scope)
 
 
 # --- numbers ----------------------------------------------------------------
@@ -300,22 +378,45 @@ class Uniform(Gen):
     decimals: Optional[int] = Field(default=None, ge=0)
     _whole_decimals = _whole_number_fields("decimals")
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        low = self.number(run.evaluate(self.low, scope), "low")
-        high = self.number(run.evaluate(self.high, scope), "high")
-        if high < low:
-            raise self.fail(f"high {high!r} is below low {low!r}")
-        draw = run.rng(self).random()
-        return rounded(float(low + (high - low) * draw), self.decimals)
+        if not (_small_numbers(self.low, self.high) and self.low <= self.high):
+            return None
+        text = "float({first} + {span} * {random}())"
+        if self.decimals:
+            text = f"round({text}, {{decimals}})"
+        elif self.decimals == 0:
+            text = f"int(round({text}))"
+        return text, {
+            "first": self.low,
+            "span": self.high - self.low,
+            "random": run.rng(self).random,
+            "decimals": self.decimals,
+        }
+
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
+
+        Args:
+            run: The value runtime, which holds the generator's random stream.
+        """
+        if found := self._short_draw(run):
+            return found
+        random, decimals = run.rng(self).random, self.decimals
+        low_of, high_of = run.reader(self.low), run.reader(self.high)
+
+        def evaluated(scope: Any) -> Any:
+            low = self.number(low_of(scope), "low")
+            high = self.number(high_of(scope), "high")
+            if high < low:
+                raise self.fail(f"high {high!r} is below low {low!r}")
+            return rounded(float(low + (high - low) * random()), decimals)
+
+        return evaluated, False
 
 
 # The range of the whole numbers NumPy draws between
@@ -325,6 +426,8 @@ _INT64_HIGH = 2**63 - 1
 
 class Integer(Gen):
     """`integer`: a whole number between `bounds[0]` and `bounds[1]`, both included."""
+
+    _number_arguments: ClassVar[Tuple[str, ...]] = ("bounds",)
 
     gen: Literal["integer"]
     bounds: List["Value"] = Field(min_length=2, max_length=2)
@@ -343,26 +446,53 @@ class Integer(Gen):
                 )
         return self
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        low = self.whole(run.evaluate(self.bounds[0], scope), "the lower bound")
-        high = self.whole(run.evaluate(self.bounds[1], scope), "the upper bound")
-        if high < low:
-            raise self.fail(f"the upper bound {high} is below the lower bound {low}")
-        if not (_INT64_LOW <= low and high <= _INT64_HIGH):
-            raise self.fail(
-                f"the bounds must be from {_INT64_LOW} to {_INT64_HIGH}, got "
-                f"{low} and {high}"
-            )
-        return int(run.rng(self).integers(low, high + 1))
+        first, last = self.bounds
+        if (
+            type(first) is int
+            and type(last) is int
+            and _INT64_LOW <= first <= last <= _INT64_HIGH
+        ):
+            integers = run.rng(self).integers
+            return "int({integers}({first}, {end}))", {
+                "integers": integers,
+                "first": first,
+                "end": last + 1,
+            }
+        return None
+
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
+
+        Args:
+            run: The value runtime, which holds the generator's random stream.
+        """
+        if found := self._short_draw(run):
+            return found
+        integers = run.rng(self).integers
+        first, last = self.bounds
+        low_of, high_of = run.reader(first), run.reader(last)
+
+        def evaluated(scope: Any) -> Any:
+            low = self.whole(low_of(scope), "the lower bound")
+            high = self.whole(high_of(scope), "the upper bound")
+            if high < low:
+                raise self.fail(
+                    f"the upper bound {high} is below the lower bound {low}"
+                )
+            if not (_INT64_LOW <= low and high <= _INT64_HIGH):
+                raise self.fail(
+                    f"the bounds must be from {_INT64_LOW} to {_INT64_HIGH}, got "
+                    f"{low} and {high}"
+                )
+            return int(integers(low, high + 1))
+
+        return evaluated, False
 
 
 class Normal(Gen):
@@ -376,21 +506,28 @@ class Normal(Gen):
     decimals: Optional[int] = Field(default=None, ge=0)
     _whole_decimals = _whole_number_fields("decimals")
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        mean = self.number(run.evaluate(self.mean, scope), "mean")
-        std = self.number(run.evaluate(self.std, scope), "std")
-        if not std >= 0:
-            raise self.fail(f"std must be 0 or more, got {std!r}")
-        return rounded(float(run.rng(self).normal(mean, std)), self.decimals)
+        normal, decimals = run.rng(self).normal, self.decimals
+        if _small_numbers(self.mean, self.std) and self.std >= 0:
+            fixed_mean, fixed_std = self.mean, self.std
+            return (
+                lambda _scope: rounded(float(normal(fixed_mean, fixed_std)), decimals)
+            ), True
+        mean_of, std_of = run.reader(self.mean), run.reader(self.std)
+
+        def evaluated(scope: Any) -> Any:
+            mean = self.number(mean_of(scope), "mean")
+            std = self.number(std_of(scope), "std")
+            if not std >= 0:
+                raise self.fail(f"std must be 0 or more, got {std!r}")
+            return rounded(float(normal(mean, std)), decimals)
+
+        return evaluated, False
 
 
 def _mean_for_rate(dist: Optional[str], name: str) -> bool:
@@ -420,6 +557,8 @@ class Sample(Gen):
         "counts",
         "clip",
     )
+    # A parameter in time can be a duration, which the distribution reads
+    _text_arguments: ClassVar[Tuple[str, ...]] = _number_arguments
 
     gen: Literal["sample"]
     dist: Optional[str] = None
@@ -468,9 +607,14 @@ class Sample(Gen):
             except ValueError as exc:
                 raise self.fail(f"clip: {exc}") from None
         low, high = bounds
+        if math.isnan(low) or math.isnan(high):
+            raise self.fail(f"clip: a bound is not a number, got {low!r} and {high!r}")
         if low > high:
             raise self.fail(f"clip: the low bound {low!r} is above the high {high!r}")
         return min(max(value, low), high)
+
+    # The distribution when every parameter is a constant, made at the first draw
+    _constant: Optional[DistributionConfig] = PrivateAttr(default=None)
 
     def parameters(self) -> Dict[str, Any]:
         """The parameters written, by name."""
@@ -534,6 +678,8 @@ class Sample(Gen):
         """
         if self.service is not None:
             value = run.draw_service(self, self.service)
+        elif self._constant is not None:
+            value = get_distribution(self.dist).draw(self._constant, run.rng(self))
         else:
             evaluated = {
                 name: run.evaluate(value, scope)
@@ -547,6 +693,8 @@ class Sample(Gen):
                 config = self.config(evaluated)
             except (TypeError, ValueError) as exc:
                 raise self.fail(str(exc)) from None
+            if not any(has_generator(v) for v in self.parameters().values()):
+                self._constant = config
             value = get_distribution(self.dist).draw(config, run.rng(self))
         return self.clipped(rounded(value, self.decimals), run, scope)
 
@@ -559,20 +707,34 @@ class Boolean(Gen):
     gen: Literal["boolean"]
     p: "Value" = 0.5
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        p = self.number(run.evaluate(self.p, scope), "p")
-        if not 0 <= p <= 1:
-            raise self.fail(f"p must be between 0 and 1, got {p!r}")
-        return bool(run.rng(self).random() < p)
+        if type(self.p) in (int, float) and 0 <= self.p <= 1:
+            return "{random}() < {p}", {"random": run.rng(self).random, "p": self.p}
+        return None
+
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
+
+        Args:
+            run: The value runtime, which holds the generator's random stream.
+        """
+        if found := self._short_draw(run):
+            return found
+        random, given = run.rng(self).random, self.p
+        p_of = run.reader(given)
+
+        def evaluated(scope: Any) -> Any:
+            p = self.number(p_of(scope), "p")
+            if not 0 <= p <= 1:
+                raise self.fail(f"p must be between 0 and 1, got {p!r}")
+            return bool(random() < p)
+
+        return evaluated, False
 
 
 # --- choices ----------------------------------------------------------------
@@ -585,18 +747,35 @@ class OneOf(Gen):
     gen: Literal["one_of"]
     choices: List["Value"] = Field(min_length=1)
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        index = int(run.rng(self).integers(len(self.choices)))
-        return run.evaluate(self.choices[index], scope)
+        if not all(type(choice) in _SCALARS for choice in self.choices):
+            return None
+        return "{choices}[{integers}({count})]", {
+            "choices": self.choices,
+            "integers": run.rng(self).integers,
+            "count": len(self.choices),
+        }
+
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
+
+        Args:
+            run: The value runtime, which holds the generator's random stream.
+        """
+        if found := self._short_draw(run):
+            return found
+        integers, choices, count = (
+            run.rng(self).integers,
+            self.choices,
+            len(self.choices),
+        )
+        evaluate = run.evaluate
+        return lambda scope: evaluate(choices[integers(count)], scope), False
 
 
 class WeightedChoice(BaseModel):
@@ -648,16 +827,13 @@ class Weighted(Gen):
                 )
         return self
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
+        random = run.rng(self).random
         if self.options is not None:
             values: List[Any] = list(self.options)
             raw = list(self.options.values())
@@ -665,29 +841,41 @@ class Weighted(Gen):
             assert self.choices is not None
             values = [choice.value for choice in self.choices]
             raw = [choice.weight for choice in self.choices]
-        weights = [self.number(run.evaluate(w, scope), "a weight") for w in raw]
-        if any(not w >= 0 for w in weights) or not sum(weights) > 0:
-            raise self.fail(
-                f"weights must be 0 or more with a sum above 0, got {weights!r}"
-            )
-        if not math.isfinite(sum(weights)):
-            raise self.fail(
-                "the weights add up past the largest float; use smaller weights"
-            )
-        point = run.rng(self).random() * sum(weights)
-        total = 0.0
-        picked = len(weights) - 1
-        for index, weight in enumerate(weights):
-            total += weight
-            if weight > 0 and point < total:
-                picked = index
-                break
-        else:
+        keyed, evaluate = self.options is not None, run.evaluate
+
+        def pick(weights: List[Any], whole: Any) -> int:
+            point = random() * whole
+            total = 0.0
+            for index, weight in enumerate(weights):
+                total += weight
+                if weight > 0 and point < total:
+                    return index
+            picked = len(weights) - 1
             while weights[picked] == 0:  # rounding put the point past the last weight
                 picked -= 1
-        if self.options is not None:
-            return values[picked]
-        return run.evaluate(values[picked], scope)
+            return picked
+
+        if _small_numbers(*raw) and min(raw) >= 0 and sum(raw) > 0:
+            fixed = sum(raw)
+            if keyed or all(type(value) in _SCALARS for value in values):
+                plain = all(type(value) in _SCALARS for value in values)
+                return lambda _scope: values[pick(raw, fixed)], plain
+            return lambda scope: evaluate(values[pick(raw, fixed)], scope), False
+
+        def evaluated(scope: Any) -> Any:
+            weights = [self.number(evaluate(w, scope), "a weight") for w in raw]
+            if any(not w >= 0 for w in weights) or not sum(weights) > 0:
+                raise self.fail(
+                    f"weights must be 0 or more with a sum above 0, got {weights!r}"
+                )
+            if not math.isfinite(sum(weights)):
+                raise self.fail(
+                    "the weights add up past the largest float; use smaller weights"
+                )
+            picked = values[pick(weights, sum(weights))]
+            return picked if keyed else evaluate(picked, scope)
+
+        return evaluated, False
 
 
 class Pick(Gen):
@@ -743,6 +931,9 @@ def _is_case(key: Any, on: Any) -> bool:
     return False
 
 
+_NO_CASE = object()
+
+
 class Switch(Gen):
     """`switch`: the value of the first case that matches `on`, evaluated only when
     picked. `cases` is a mapping from a value to its result, or a list of ranges;
@@ -753,6 +944,8 @@ class Switch(Gen):
     on: "Value"
     cases: Union[Dict[Any, "Value"], List[SwitchRange]]
     default: "Value" = None
+    # The cases by their text, when each is a text or a whole number
+    _by_text: Optional[Dict[str, Any]] = PrivateAttr(default=None)
 
     def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
         """The value of this generator.
@@ -766,6 +959,17 @@ class Switch(Gen):
         """
         on = run.evaluate(self.on, scope)
         if isinstance(self.cases, dict):
+            if self._by_text is None:
+                plain = all(type(key) in (str, int) for key in self.cases)
+                # The first of two cases with one text is the one that matches
+                self._by_text = (
+                    {str(key): key for key in reversed(self.cases)} if plain else {}
+                )
+            if self._by_text and type(on) in (str, int):
+                # Two such values are equal only when their texts are
+                key = self._by_text.get(str(on), _NO_CASE)
+                found = self.default if key is _NO_CASE else self.cases[key]
+                return run.evaluate(found, scope)
             for key, result in self.cases.items():
                 if _is_case(key, on):
                     return run.evaluate(result, scope)
@@ -844,6 +1048,19 @@ class Uuid(Gen):
         return str(uuid.UUID(int=value))
 
 
+def template_fields(template: str) -> Iterator[str]:
+    """The fields of a template, and those inside a format, as in `{value:>{width}}`.
+
+    Args:
+        template: The text with its fields in braces.
+    """
+    for _, field, form, _ in string.Formatter().parse(template):
+        if field is not None:
+            yield field
+        if form:
+            yield from template_fields(form)
+
+
 class Sequence(Gen):
     """`sequence`: the next integer of a counter, `start` plus `step` times the
     count of calls so far, restarting after `loop_after` calls. With `format`, the
@@ -865,23 +1082,63 @@ class Sequence(Gen):
                 value.format(0)
             except (AttributeError, IndexError, KeyError, ValueError) as exc:
                 raise ValueError(f"format cannot take a number: {exc}") from None
+            for field in template_fields(value):
+                for part in re.split(r"[.\[\]]", field):
+                    if part.startswith("_"):
+                        raise ValueError(
+                            f"format field {{{field}}} reads '{part}'; a format reads "
+                            "no name that starts with _"
+                        )
         return value
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def short(self, run: "ValueRuntime") -> Short:
+        """See `Gen.short`.
 
         Args:
-            run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
+            run: The value runtime, which counts the values.
         """
-        count = run.count(self)
+        text = "{count}()"
         if self.loop_after is not None:
-            count %= self.loop_after
-        number = self.start + self.step * count
-        return number if self.format is None else self.format.format(number)
+            text += " % {loop_after}"
+        text = f"{{start}} + {{step}} * ({text})"
+        values: Dict[str, Any] = {
+            "count": run.counter(self),
+            "loop_after": self.loop_after,
+            "start": self.start,
+            "step": self.step,
+        }
+        if self.format is not None:
+            text, values["written"] = f"{{written}}({text})", self._writer()
+        return text, values
+
+    def _writer(self) -> Callable[[int], str]:
+        """What writes a number in the format. Only a format such as `{:c}` or `{:.2f}`
+        can refuse a number, so only its text is made in a function that says so."""
+        assert self.format is not None
+        written = self.format.format
+        try:
+            written(-(2**2000))
+            return written
+        except ArithmeticError:
+            pass
+
+        def checked(number: int) -> str:
+            try:
+                return written(number)
+            except ArithmeticError as exc:
+                raise self.fail(f"the result cannot be computed: {exc}") from None
+
+        return checked
+
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
+
+        Args:
+            run: The value runtime, which counts the values.
+        """
+        found = self._short_draw(run)
+        assert found is not None
+        return found
 
 
 class Now(Gen):
@@ -890,6 +1147,7 @@ class Now(Gen):
     wall clock."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = ("offset",)
+    _text_arguments: ClassVar[Tuple[str, ...]] = ("offset",)
 
     gen: Literal["now"]
     offset: "Value" = 0
@@ -1010,28 +1268,31 @@ class Format(Gen):
     template: str
     names: Dict[str, "Value"] = Field(default_factory=dict)
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        names = {k: run.evaluate(v, scope) for k, v in self.names.items()}
-        try:
-            return self.template.format_map(
-                {
-                    **scope.names,
-                    "attr": _TemplateAttributes(scope.attributes),
-                    # A `names` entry called attr wins, as it did before 1.3.0
-                    **names,
-                }
-            )
-        except (KeyError, IndexError, AttributeError, ValueError, TypeError) as exc:
-            raise self.fail(f"template {self.template!r}: {exc!r}") from None
+        text = self.template.format_map
+        readers = {name: run.reader(value) for name, value in self.names.items()}
+        reads_attributes = "attr" in self.template
+
+        def draw(scope: Any) -> Any:
+            names = {name: read(scope) for name, read in readers.items()}
+            given = scope.names
+            if reads_attributes:
+                # A `names` entry called attr wins, as it did before 1.3.0
+                attributes = _TemplateAttributes(scope.attributes)
+                given = {**given, "attr": attributes, **names}
+            elif names:
+                given = {**given, **names}
+            try:
+                return text(given)
+            except (KeyError, IndexError, AttributeError, ValueError, TypeError) as exc:
+                raise self.fail(f"template {self.template!r}: {exc!r}") from None
+
+        return draw, False
 
 
 class Lower(Gen):
@@ -1070,6 +1331,25 @@ class Upper(Gen):
             Any: The value.
         """
         return str(run.evaluate(self.value, scope)).upper()
+
+
+def fake_methods(faker: Any) -> Set[str]:
+    """The methods that the providers of a Faker have, which are those that make a value.
+    A Faker has others, such as the one that gives its formatters, and they return
+    objects of the program.
+
+    Args:
+        faker: The Faker, of one locale.
+
+    Returns:
+        Set[str]: Their names.
+    """
+    return {
+        name
+        for provider in faker.factories[0].get_providers()
+        for name in dir(provider)
+        if not name.startswith("_") and callable(getattr(provider, name))
+    }
 
 
 class Fake(Gen):
@@ -1113,10 +1393,20 @@ class _Arithmetic(Gen):
     the result."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = ("args",)
+    # The first argument can be the text of a time
+    _text_arguments: ClassVar[Tuple[str, ...]] = ("args",)
 
     args: List["Value"] = Field(min_length=2)
     decimals: Optional[int] = Field(default=None, ge=0)
     _whole_decimals = _whole_number_fields("decimals")
+
+    @field_validator("args")
+    @classmethod
+    def _numbers_after_the_first(cls, value: List[Any]) -> List[Any]:
+        for index, item in enumerate(value[1:], start=2):
+            if isinstance(item, str):
+                raise ValueError(_not_a_number(f"argument {index}", item))
+        return value
 
     def operands(self, run: "ValueRuntime", scope: Scope) -> Tuple[Any, List[Any]]:
         """The arguments, each evaluated once. When the first is the ISO text of a
@@ -1293,6 +1583,7 @@ class Wave(Gen):
     seconds or a duration such as `1 day`."""
 
     _number_arguments: ClassVar[Tuple[str, ...]] = ("base", "amplitude", "period")
+    _text_arguments: ClassVar[Tuple[str, ...]] = ("period",)
 
     gen: Literal["wave"]
     base: "Value"
@@ -1375,23 +1666,26 @@ class Expr(Gen):
             self._parsed = Expression(self.expr, names=ANY_NAME)
         return self._parsed
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        names = {k: run.evaluate(v, scope) for k, v in self.names.items()}
-        inner = replace(scope, names={**scope.names, **names})
-        try:
-            value = self.parsed().evaluate(inner)
-        except ValueError as exc:
-            raise self.fail(str(exc)) from None
-        return rounded(value, self.decimals)
+        expression, decimals = self.parsed(), self.decimals
+        readers = {name: run.reader(value) for name, value in self.names.items()}
+
+        def draw(scope: Any) -> Any:
+            if readers:
+                names = {name: read(scope) for name, read in readers.items()}
+                scope = scope.with_names({**scope.names, **names})
+            try:
+                value = expression.evaluate(scope)
+            except ValueError as exc:
+                raise self.fail(str(exc)) from None
+            return value if decimals is None else rounded(value, decimals)
+
+        return draw, False
 
 
 # --- reading the model ---------------------------------------------------------
@@ -1405,22 +1699,26 @@ class Var(Gen):
     name: str
     path: Optional[str] = None
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        if self.name not in scope.names:
-            raise self.fail(f"'{self.name}' is not a var that has a value yet")
-        try:
-            return run.copy(part_of(scope.names[self.name], self.path))
-        except KeyError as exc:
-            raise self.fail(f"var '{self.name}': {exc.args[0]}") from None
+        name, path, copy = self.name, self.path, run.copy
+
+        def draw(scope: Any) -> Any:
+            if name not in scope.names:
+                raise self.fail(f"'{name}' is not a var that has a value yet")
+            value = scope.names[name]
+            if path is not None:
+                try:
+                    value = part_of(value, path)
+                except KeyError as exc:
+                    raise self.fail(f"var '{name}': {exc.args[0]}") from None
+            return copy(value)
+
+        return draw, False
 
 
 class Attr(Gen):
@@ -1430,22 +1728,46 @@ class Attr(Gen):
     name: str
     path: Optional[str] = None
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`. It reads the attributes of the scope, and leaves a value that
+        has to be copied, or is missing, to `prepare`.
+
+        Args:
+            run: The value runtime, which copies a mapping or a list.
+        """
+        if self.path is not None:
+            return None
+        return (
+            "(value if type(value := scope.attributes.get({name}, {missing}))"
+            " in {scalars} else {read}(scope))",
+            {
+                "name": self.name,
+                "missing": _MISSING,
+                "scalars": _SCALARS,
+                "read": run.reader(self),
+            },
+        )
+
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        if self.name not in scope.attributes:
-            raise self.fail(f"the entity has no attribute '{self.name}'")
-        try:
-            return run.copy(part_of(scope.attributes[self.name], self.path))
-        except KeyError as exc:
-            raise self.fail(f"attribute '{self.name}': {exc.args[0]}") from None
+        name, path, copy = self.name, self.path, run.copy
+
+        def draw(scope: Any) -> Any:
+            if name not in scope.attributes:
+                raise self.fail(f"the entity has no attribute '{name}'")
+            value = scope.attributes[name]
+            if path is not None:
+                try:
+                    value = part_of(value, path)
+                except KeyError as exc:
+                    raise self.fail(f"attribute '{name}': {exc.args[0]}") from None
+            return copy(value)
+
+        return draw, False
 
 
 class Entity(Gen):
@@ -1557,17 +1879,13 @@ class Object(Gen):
     gen: Literal["object"]
     fields: Dict[str, "Value"]
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        return run.evaluate(self.fields, scope)
+        return run.mapping(self.fields), False
 
 
 class Call(Gen):
@@ -1699,17 +2017,34 @@ class Lookup(Gen):
                 )
         return self
 
-    def evaluate(self, run: "ValueRuntime", scope: Scope) -> Any:
-        """The value of this generator.
+    def prepare(self, run: "ValueRuntime") -> Prepared:
+        """See `Gen.prepare`.
 
         Args:
             run: The value runtime, which holds the generator's random stream.
-            scope: What the expressions here read.
-
-        Returns:
-            Any: The value.
         """
-        return run.lookup(self, scope)
+        return run.lookup_of(self), False
+
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`.
+
+        Args:
+            run: The value runtime, which holds the rows and the random stream.
+        """
+        found = run.cells_of(self)
+        if found is None:
+            return None
+        rows, cells = found
+        return (
+            "({cells}[{rows}.start + int({integers}(len({cells}) - {rows}.start))]"
+            " if {cells} else {read}(None))",
+            {
+                "cells": cells,
+                "rows": rows,
+                "integers": run.rng(self).integers,
+                "read": run.reader(self),
+            },
+        )
 
 
 class Previous(Gen):

@@ -163,12 +163,17 @@ def text_of(open_hours: FrozenSet[int]) -> str:
             continue
         same = list(group)
         name = names[same[0]] + (f"-{names[same[-1]]}" if len(same) > 1 else "")
-        spans = [f"{first:02d}:00-{last + 1:02d}:00" for first, last in _spans(hours)]
-        parts.append(f"{name} {' and '.join(spans)}")
+        times = [f"{first:02d}:00-{last + 1:02d}:00" for first, last in spans(hours)]
+        parts.append(f"{name} {' and '.join(times)}")
     return ", ".join(parts)
 
 
-def _spans(hours: Sequence[int]) -> List[Tuple[int, int]]:
+def spans(hours: Sequence[int]) -> List[Tuple[int, int]]:
+    """The first and the last of each group of numbers that follow each other.
+
+    Args:
+        hours: Hours or days, in order.
+    """
     found: List[Tuple[int, int]] = []
     for hour in hours:
         if found and found[-1][1] == hour - 1:

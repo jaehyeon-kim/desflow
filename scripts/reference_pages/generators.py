@@ -8,8 +8,8 @@ in `examples/generators/` and the records they print in `<kind>_output.txt`;
 with that text.
 """
 
-import json
 import re
+import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
@@ -71,23 +71,23 @@ GROUPS: Dict[str, Group] = {
     ),
     "time": Group(
         "Time",
-        "The simulation clock as text or numbers.",
-        ("now", "format_time"),
+        "The simulation clock, and values that follow it.",
+        ("now", "format_time", "wave"),
     ),
-    "maths": Group(
-        "Maths",
-        "Arithmetic on other values.",
-        ("add", "subtract", "multiply", "divide", "min", "max", "wave"),
+    "calculations": Group(
+        "Calculations",
+        "A value worked out from other values.",
+        ("expr", "add", "subtract", "multiply", "divide", "min", "max"),
     ),
     "conditions": Group(
         "Conditions",
-        "A value that depends on a condition or a case, or that is kept as written.",
-        ("when", "switch", "expr", "literal"),
+        "A value that depends on a condition or a case.",
+        ("when", "switch"),
     ),
     "structure": Group(
         "Structure",
-        "Mappings and lists built from other generators.",
-        ("object", "repeat"),
+        "Mappings and lists: built from other generators, or kept as written.",
+        ("object", "repeat", "literal"),
     ),
     "model-state": Group(
         "Model State",
@@ -96,13 +96,13 @@ GROUPS: Dict[str, Group] = {
     ),
     "related-records": Group(
         "Related Records",
-        "Values from the records other tasks or earlier orders published, and from files.",
-        ("lookup", "previous", "upstream", "aggregate", "row"),
+        "Values from the records that other tasks or earlier orders published.",
+        ("lookup", "previous", "upstream", "aggregate"),
     ),
-    "python": Group(
-        "Python",
-        "A value from your own Python function, the one kind that runs `!python`.",
-        ("call",),
+    "files-and-python": Group(
+        "Files and Python",
+        "A value from a file of yours, or from your own Python function.",
+        ("row", "call"),
     ),
 }
 
@@ -160,11 +160,11 @@ KINDS: Dict[str, Kind] = {
         "`label` joins a region and a number, each from its own generator, with a dash.",
     ),
     "lower": Kind(
-        "A code or a label that must be in one standard case, whatever case it was drawn in.",
+        "Text that must be in lower case, whatever case it was drawn in, such as an email address.",
         "`code` is a code from a list, written in lower case.",
     ),
     "upper": Kind(
-        "A code or a label that must be in one standard case, whatever case it was drawn in.",
+        "Text that must be in upper case, whatever case it was drawn in, such as a country code.",
         "`code` is a code from a list, written in upper case.",
     ),
     "now": Kind(
@@ -207,16 +207,17 @@ KINDS: Dict[str, Kind] = {
     ),
     "when": Kind(
         "A value that changes with one condition, such as a discount for a large order.",
-        "`quantity` is a var, a whole number from 1 to 6. `size` is large when "
-        "`quantity` is above 3, and small otherwise.",
+        "`quantity` is a var, a whole number from 1 to 9. `size` is large when "
+        "`quantity` is above 5, and small otherwise.",
     ),
     "switch": Kind(
         "One value out of several, chosen by an exact match or by a range.",
-        "`band` is small below 3, medium from 3 up to, but not including, 5, and large "
-        "otherwise.",
+        "`band` is small below 18, medium from 18 up to, but not including, 25, and "
+        "large otherwise.",
     ),
     "expr": Kind(
-        "A value computed from vars and numbers by an expression.",
+        "Any value that you can write as a formula: arithmetic, rounding, a choice with "
+        "`if` and `else`, text or a list.",
         "`total` is the var `quantity` times a `price` of 2.5, rounded to 2 decimals.",
     ),
     "literal": Kind(
@@ -225,8 +226,8 @@ KINDS: Dict[str, Kind] = {
     ),
     "object": Kind(
         "A nested record that is sometimes null or left out as a whole.",
-        "`address` is a mapping of a city and a postcode. With `null_rate: 0.5`, about "
-        "half of the orders have no address (`null`).",
+        "`address` is a mapping of a city and a postcode. With `null_rate: 0.4`, about "
+        "4 of 10 orders have no address (`null`).",
     ),
     "repeat": Kind(
         "The items of an order: a list in which each item is drawn on its own.",
@@ -282,6 +283,224 @@ KINDS: Dict[str, Kind] = {
         "`total` is a price from 10 to 50 plus a tax of 10 per cent, added by `with_tax` "
         "in `call_helpers.py`.",
     ),
+}
+
+# The kind to take instead, where two are easily confused. A name in braces becomes a link
+INSTEAD: Dict[str, str] = {
+    "integer": "For a price or a weight, which has decimals, take {uniform} or {normal}.",
+    "uniform": "For whole numbers, take {integer}. When values near the middle are more "
+    "likely, take {normal}.",
+    "normal": "It can give a number below 0. {sample} has `clip` to prevent that, and the "
+    "distributions that are never negative.",
+    "one_of": "When some values are more likely, take {weighted}. For several at once, "
+    "take {pick}.",
+    "weighted": "When all are equally likely, {one_of} is shorter.",
+    "pick": "For one value, take {one_of}.",
+    "now": "To write the time in another form, take {format_time}.",
+    "expr": "For one step, such as a price times a quantity, {multiply} and its "
+    "neighbours are enough, and they take a generator directly. For a choice between "
+    "a few values, {when} and {switch} are easier to read.",
+    "add": "For more than one step, {expr} is easier to read: `a + b * c`.",
+    "subtract": "For more than one step, {expr} is easier to read: `a - b * c`.",
+    "multiply": "For more than one step, {expr} is easier to read: `a * b + c`.",
+    "divide": "For more than one step, {expr} is easier to read: `(a + b) / c`.",
+    "min": "To keep a value between two limits, take `clamp` in {expr}.",
+    "max": "To keep a value between two limits, take `clamp` in {expr}.",
+    "when": "For more than two results, take {switch}.",
+    "switch": "For one condition with two results, take {when}.",
+    "attr": "For a value that only this task needs, take {var}.",
+    "var": "For a value that later tasks need too, give the order an attribute and read "
+    "it with {attr}.",
+    "lookup": "For the record just before this one in the same task, take {previous}. "
+    "For the task that this order came from, take {upstream}. For a file, take {row}.",
+    "previous": "For a record of another task, take {lookup}.",
+    "upstream": "For any other record of a task, take {lookup}.",
+    "aggregate": "For one record and not a summary of several, take {lookup}.",
+    "row": "For a record that the simulation made itself, take {lookup}.",
+    "call": "Try {expr} first: it needs no Python file.",
+}
+
+_ROUND = "how many decimals to keep"
+_PART = "a part of it, such as `address.city` or `lines.0`; without it, all of it"
+
+# What each key of a kind does
+KEYS: Dict[str, Dict[str, str]] = {
+    "integer": {"bounds": "the smallest and the largest number; both can come"},
+    "uniform": {
+        "low": "the smallest value",
+        "high": "the upper end, which never comes itself",
+        "decimals": f"{_ROUND}; 0 gives a whole number",
+    },
+    "normal": {
+        "mean": "the middle, where most values are",
+        "std": "the spread: two in three values are within it on either side",
+        "decimals": _ROUND,
+    },
+    "sample": {
+        "dist": "the name of a distribution, such as `exponential`",
+        "service": "the name of a service, to draw from its distribution as it is now",
+        "rate": "how many in a second, for `exponential`",
+        "mean": "the average",
+        "std": "the spread",
+        "low": "the lower end of the distribution",
+        "value": "the number that `constant` always gives",
+        "high": "the upper end of the distribution",
+        "mode": "the most likely value, for `triangular`",
+        "shape": "the form of the curve, such as for `gamma`",
+        "scale": "how far the curve is stretched, such as for `gamma`",
+        "p": "the probability, for a distribution that takes one",
+        "values": "the values to draw from, for `empirical`",
+        "weights": "how likely each of `values` is",
+        "edges": "the ends of the bins of a histogram",
+        "counts": "how many values fell into each bin",
+        "clip": "`[low, high]`: a draw outside is moved to the nearer end",
+        "decimals": _ROUND,
+    },
+    "boolean": {"p": "the chance of true, from 0 to 1"},
+    "one_of": {"choices": "the list to pick from; an item can be a generator"},
+    "weighted": {
+        "options": "each value with its weight, such as `{north: 3, south: 1}`",
+        "choices": "the same as a list, for values that are mappings or generators",
+    },
+    "pick": {
+        "choices": "the list to pick from",
+        "count": "how many to pick, all different",
+    },
+    "fake": {
+        "method": "what to invent: `name`, `email`, `city` or any other method of Faker",
+        "args": "values for the method, by position",
+        "kwargs": "values for the method, by name",
+        "locale": "the language and country, such as `de_DE`",
+    },
+    "uuid": {"version": "4 is random; 7 starts with the time, so ids sort by age"},
+    "sequence": {
+        "start": "the first number",
+        "step": "how much to add each time",
+        "loop_after": "start again after so many numbers",
+        "format": 'text around the number, such as `"ord-{}"`',
+    },
+    "format": {
+        "template": "the text, with names in braces, such as `{region}-{n}`",
+        "names": "the values of these names; the vars of the task are known already",
+    },
+    "lower": {"value": "the text to change"},
+    "upper": {"value": "the text to change"},
+    "now": {"offset": "seconds or a duration to add, such as `1 h` or `-5 min`"},
+    "format_time": {
+        "time": "the time to write; without it, now",
+        "format": "`iso`, `iso_utc`, `epoch_s`, `epoch_ms`, or a pattern such as `%Y-%m-%d`",
+        "tz": "a time zone, such as `Europe/Paris`; without it, the one of the run",
+    },
+    "add": {
+        "args": "the values to add; if the first is a time, the others are seconds",
+        "decimals": _ROUND,
+    },
+    "subtract": {
+        "args": "the first, less all others; if the first is a time, the others are "
+        "seconds",
+        "decimals": _ROUND,
+    },
+    "multiply": {"args": "the values to multiply", "decimals": _ROUND},
+    "divide": {
+        "args": "the first, divided by each of the others",
+        "decimals": _ROUND,
+    },
+    "min": {"args": "the values to compare", "decimals": _ROUND},
+    "max": {"args": "the values to compare", "decimals": _ROUND},
+    "wave": {
+        "base": "the middle, and the value at time 0",
+        "amplitude": "how far it goes up and down from there",
+        "period": "how long one cycle takes, such as `1 day`",
+        "decimals": _ROUND,
+    },
+    "when": {
+        "condition": "an [expression](../../build-a-model/ways-to-write-it/expressions.md), such as "
+        "`quantity > 5`",
+        "then": "the value if it is true",
+        "else": "the value if it is not",
+    },
+    "switch": {
+        "on": "the value to look at",
+        "cases": "a result for each value, or a list of ranges",
+        "default": "the result if no case fits",
+    },
+    "expr": {
+        "expr": "the [expression](../../build-a-model/ways-to-write-it/expressions.md), which knows the "
+        "vars of the task and the time `t`",
+        "names": "more names for it, each with a value. A var that holds a row of a "
+        "file gives one column with `{price: {gen: var, name: product, path: price}}`",
+        "decimals": _ROUND,
+    },
+    "literal": {"value": "what to publish, exactly as written"},
+    "object": {"fields": "the fields of the record, each a constant or a generator"},
+    "repeat": {
+        "times": "how many items; this can be drawn too",
+        "value": "what to make for each item",
+    },
+    "attr": {"name": "the name of the attribute", "path": _PART},
+    "var": {"name": "the name of the var", "path": _PART},
+    "param": {
+        "path": "the [path](../../run-live/"
+        "change-values-live.md#find-the-path) of the setting, such as "
+        "`Shop.variables.error_rate`",
+        "field": "one key of it, if the setting is a mapping",
+    },
+    "entity": {},
+    "lookup": {
+        "task": "the task whose records to look in; its key `history` says how many it "
+        "keeps, 1,000,000 by default",
+        "path": _PART,
+        "strategy": "which record: any, the oldest or the newest",
+        "histogram": "make some records more likely, such as the newest",
+        "latest_by": "keep only the newest record for each value of this field, such as "
+        "each customer's latest address",
+        "distinct": "never pick a record twice within one `repeat`",
+    },
+    "previous": {
+        "path": _PART,
+        "default": "the value for the first record, which has none before it",
+    },
+    "upstream": {"path": _PART},
+    "aggregate": {
+        "task": "the task whose records to look at; its key `history` says how many it "
+        "keeps, 1,000,000 by default",
+        "path": "the number to read in each record; `count` needs none",
+        "last": "how many of the newest records to use",
+        "function": "what to work out",
+        "where": "an [expression](../../build-a-model/ways-to-write-it/expressions.md) that picks records, "
+        "such as `lead_days == 3`",
+    },
+    "row": {
+        "file": "a CSV or Parquet file",
+        "where": "an [expression](../../build-a-model/ways-to-write-it/expressions.md) that picks rows",
+        "weight": "the column that says how likely each row is",
+        "order": "any row, in the order of the file, each once in a random order, or in "
+        "the order of the file again and again",
+        "on_end": "what to do when the rows run out, for `sequential` and `shuffle`; "
+        "`stop` ends the run",
+    },
+    "call": {
+        "function": "your function, such as `!python shop.price`; it gets the context "
+        "first",
+        "kwargs": "the values that it gets by name",
+    },
+}
+
+# What each key of a part of a kind does
+PART_KEYS: Dict[str, Dict[str, str]] = {
+    "WeightedChoice": {
+        "value": "the value",
+        "weight": "how likely it is, compared with the others",
+    },
+    "SwitchRange": {
+        "min": "the range starts here",
+        "max": "and ends just before this",
+        "value": "the result in this range",
+    },
+    "HistogramBin": {
+        "bin": "the share of the records in this bin, from the oldest on",
+        "frequency": "how often a draw falls into it",
+    },
 }
 
 # What each key every kind accepts does
@@ -396,6 +615,18 @@ def _page_name(kind: str) -> str:
     return f"generators/{_group_of(kind)}/{kind.replace('_', '-')}.md"
 
 
+def _instead(kind: str) -> List[str]:
+    """The sentence that names the kind to take instead, with links, if there is one."""
+    if kind not in INSTEAD:
+        return []
+
+    def link(found: "re.Match[str]") -> str:
+        other = found[1]
+        return f"[`{other}`](../{_page_name(other).removeprefix('generators/')})"
+
+    return [re.sub(r"\{(\w+)\}", link, INSTEAD[kind]), ""]
+
+
 def example_file(kind: str) -> Path:
     """A kind's example blueprint.
 
@@ -420,26 +651,116 @@ def output_file(kind: str) -> Path:
     return GENERATOR_EXAMPLES / f"{kind}_output.txt"
 
 
+def model_part(kind: str, form: str) -> str:
+    """The part of a Python example that its page shows: the model, without the lines
+    that every example repeats.
+
+    Args:
+        kind: The kind.
+        form: `builder` or `low_level`.
+
+    Returns:
+        str: The code between the marks of the `model` region, moved to the left.
+    """
+    path = GENERATOR_EXAMPLES / f"{kind}_{form}.py"
+    found = re.search(
+        r"^ *# --8<-- \[start:model\]\n(.*?)\n *# --8<-- \[end:model\]$",
+        path.read_text(encoding="utf-8"),
+        re.S | re.M,
+    )
+    assert found is not None, f"{path.name} has no region `model`"
+    return textwrap.dedent(found[1]).strip("\n")
+
+
 def _example_block(kind: str) -> List[str]:
-    """The example blueprint as a labelled block."""
-    path = example_file(kind)
-    text = path.read_text(encoding="utf-8").rstrip("\n")
-    return [f'```yaml title="examples/generators/{path.name}"', text, "```", ""]
+    """The example in the three forms, as tabs of labelled blocks."""
+    name = example_file(kind).name
+    text = example_file(kind).read_text(encoding="utf-8").rstrip("\n")
+    blocks = [("YAML", [f'```yaml title="examples/generators/{name}"', text, "```"])]
+    for title, form in (("Builder", "builder"), ("Low-level", "low_level")):
+        name = f"{kind}_{form}.py"
+        blocks.append(
+            (
+                title,
+                [
+                    f'```python title="examples/generators/{name}:model"',
+                    model_part(kind, form),
+                    "```",
+                    "",
+                    f"This is the model without the lines round it. [`{name}`]"
+                    f"({_FILES}{name}) is the whole file.",
+                ],
+            )
+        )
+    lines: List[str] = []
+    for title, block in blocks:
+        code = textwrap.indent("\n".join(block), "    ")
+        lines += [f'=== "{title}"', "", code, ""]
+    return lines
 
 
-def _keys_table(model: str, defs: Dict[str, Any], skip: Tuple[str, ...]) -> List[str]:
+_FILES = "https://github.com/jaehyeon-kim/desflow/blob/main/examples/generators/"
+
+
+# The kinds with keys that their example does not set: the section of `_MORE_FILE` that sets
+# them, and the sentence before it
+_MORE_FILE = "docs/snippets/yaml/generated_values.yaml"
+_MORE = {
+    "sample": (
+        "sample",
+        "With `service`, the value comes from a service of the model, here `packing`. "
+        "`geometric` gives whole numbers, and `constant` always gives the same value:",
+    ),
+    "sequence": (
+        "sequence",
+        "`step` counts in larger steps, and `loop_after` starts the count again after so "
+        "many numbers:",
+    ),
+    "uuid": ("uuid", "Version 7 starts with the time, so the ids sort by age:"),
+    "format_time": (
+        "format-time",
+        "With `time` and `tz`, it writes another time, or the clock of another place:",
+    ),
+    "row": (
+        "row",
+        "`where` reads only the rows in stock, and `weight` names the column that says how "
+        "likely each row is:",
+    ),
+}
+
+
+def _section(name: str) -> List[str]:
+    """A section of `_MORE_FILE` as a labelled block.
+
+    Args:
+        name: The name of the section.
+
+    Returns:
+        List[str]: The lines of the block.
+    """
+    found = re.search(
+        rf"^ *# --8<-- \[start:{name}\]\n(.*?)\n *# --8<-- \[end:{name}\]$",
+        (ROOT / _MORE_FILE).read_text(encoding="utf-8"),
+        re.S | re.M,
+    )
+    assert found is not None, f"{_MORE_FILE} has no section `{name}`"
+    code = textwrap.dedent(found[1])
+    return [f'```yaml title="{_MORE_FILE}:{name}"', code, "```", ""]
+
+
+def _keys_table(
+    model: str, defs: Dict[str, Any], skip: Tuple[str, ...], text: Dict[str, str]
+) -> List[str]:
     """The keys of a model in a table, without the keys in `skip`."""
     required = set(defs[model].get("required", []))
-    rows = ["| Key | Type | Default |", "|---|---|---|"]
+    rows = ["| Key | What it does | Type | Default |", "|---|---|---|---|"]
     for name, prop in defs[model]["properties"].items():
         if name in skip:
             continue
         if name == "gen":
-            kind = defs[model]["properties"]["gen"]["anyOf"][0]["const"]
-            rows.append(f"| `gen` | `{kind}` | required |")
             continue
         rows.append(
-            f"| `{name}` | {type_text(prop, defs, {})} | "
+            f"| `{name}` | {text[name]} | {type_text(prop, defs, {})} | "
             f"{default_text(prop, name in required)} |"
         )
     return rows
@@ -452,17 +773,23 @@ def generator_page(kind: str) -> str:
         kind: The kind, such as `one_of`.
 
     Returns:
-        str: The page: what the kind does, its keys, its example in three tabs with the
-            records it prints, and its JSON Schema.
+        str: The page: when to use the kind and which to take instead, its example with the records it prints,
+            what each key does, and its exact rules in a fold.
     """
     defs = blueprint_schema()["$defs"]
     model = generator_models()[kind]
-    lines = [f"# {kind}", ""]
-    for paragraph in paragraphs(defs[model]["description"]):
-        lines += [paragraph, ""]
-    lines += [f"Use it for {KINDS[kind].use[0].lower()}{KINDS[kind].use[1:]}", ""]
+    lines = [f"# {kind}", "", KINDS[kind].use, "", *_instead(kind), "## Example", ""]
+    lines += [KINDS[kind].shows, ""]
+    lines += _example_block(kind)
+    output = output_file(kind).read_text(encoding="utf-8").rstrip("\n")
+    lines += [_RUN_LINE, "", "```text", output, "```", ""]
+    if kind in _MORE:
+        section, sentence = _MORE[kind]
+        lines += [sentence, "", *_section(section)]
     lines += ["## Keys", ""]
-    table = _keys_table(model, defs, MODIFIERS) + [""]
+    table = _keys_table(model, defs, MODIFIERS, KEYS[kind])
+    # A kind such as `entity` has no key of its own
+    table = table + [""] if len(table) > 2 else []
     nested_lines: List[str] = []
     for key in defs[model]["properties"]:
         for nested in models_in(defs[model]["properties"][key], defs):
@@ -471,44 +798,27 @@ def generator_page(kind: str) -> str:
             nested_lines += [f"### {nested}", ""]
             for paragraph in paragraphs(defs[nested].get("description", "")):
                 nested_lines += [paragraph, ""]
-            nested_lines += _keys_table(nested, defs, ()) + [""]
+            nested_lines += _keys_table(nested, defs, (), PART_KEYS[nested]) + [""]
     accepts = (
-        "Every kind also accepts `null_rate`, `unique`, `omit_rate` and `omit_when`, "
-        "which [Generators](../index.md#keys-every-kind-accepts) describes."
+        "`null_rate`, `unique`, `omit_rate` and `omit_when` work on "
+        "[every kind](../index.md#keys-every-kind-accepts)."
     )
+    if not table:
+        accepts = f"`{kind}` has no key but `gen`. {accepts}"
     # A page explains `Value` only when one of its tables uses the word
     if any(re.search(r"\bValue\b", row) for row in table + nested_lines):
         accepts = (
-            "A `Value` is a constant or a generator, as [What a Generator Is]"
-            f"(../index.md#what-a-generator-is) explains. {accepts}"
+            "A `Value` is a constant or [another generator]"
+            f"(../index.md#what-a-generator-is). {accepts}"
         )
     lines += table + [accepts, ""] + nested_lines
-    lines += ["## Example", "", f"{KINDS[kind].shows} {_RUN_LINE}", ""]
-    lines += _example_block(kind)
-    output = output_file(kind).read_text(encoding="utf-8").rstrip("\n")
-    lines += [
-        "It prints these records:",
-        "",
-        "```text",
-        output,
-        "```",
-        "",
-        "## JSON Schema",
-        "",
-        f"The schema of `{model}`, from `desflow schema`.",
-        "",
-        "```json",
-        json.dumps(defs[model], indent=2),
-        "```",
-        "",
-    ]
+    lines += ['??? note "Exact rules"', ""]
+    for paragraph in paragraphs(defs[model]["description"]):
+        lines += [f"    {paragraph}", ""]
     return "\n".join(lines)
 
 
-_RUN_LINE = (
-    "An order starts every 60 seconds for 200 seconds, with the seed 42, so three "
-    "orders start."
-)
+_RUN_LINE = "Three orders come, one a minute, and every form prints:"
 
 
 def generators_index() -> str:
@@ -522,35 +832,40 @@ def generators_index() -> str:
     lines = [
         "# Generators",
         "",
-        "A generator draws a value each time a blueprint makes a record. Generators "
-        "are written in YAML blueprints; a Builder or Low-level model makes its values "
-        "in Python. This section has one page for each kind, with its keys, an example "
-        "blueprint, the records it prints, and its JSON Schema.",
+        "A record needs values: an id, a name, a price, a time. A generator makes a new "
+        "one each time. There are about 40 kinds, from a random number to a row of your "
+        "own file. Find the one you need in the table below; each has a page with an "
+        "example that you can run.",
         "",
         "## What a Generator Is",
         "",
-        "A place that takes a value, such as a field of a task's `payload` or of an "
-        "arrival's `attributes`, takes a constant or a generator. A generator is a "
-        "mapping with a `gen` key that names its kind, such as "
-        "`{gen: integer, bounds: [1, 6]}`. The tables of this section call such a place "
-        "`Value`. [YAML Keys](../reference/yaml-keys.md) calls the generator part of such a "
-        "place `Generator`: a key that takes a generator, an integer or text is written "
-        "`Generator or integer or text`.",
+        "Write a mapping with the key `gen` in place of a value:",
         "",
-        "Each generator draws from a random sequence of its own, named for the place "
-        "it is written at. The same seed gives the same values. Adding a field to a "
-        "mapping moves no other draw. Inserting an item into a list moves the draws of "
-        "the items after it. The keys of every other part of a blueprint are on "
-        "[YAML Keys](../reference/yaml-keys.md).",
+        "```text",
+        "payload:",
+        "  channel: web                               # always the same",
+        "  quantity: {gen: integer, bounds: [1, 6]}   # a new number for each order",
+        "```",
+        "",
+        "You can do this in a task's `payload`, in an arrival's `attributes`, and inside "
+        "another generator.\n\n**In the Builder,** a task returns the same mapping in a "
+        "[`Template`](../reference/api/values.md#desflow.values.Template), and a gap, a key or "
+        "an attribute takes it in [`generator(...)`]"
+        "(../reference/api/values.md#desflow.values.generator). A Builder task that "
+        "`lookup`, `previous` or `aggregate` reads needs `history=`, the number of "
+        "records to keep.\n\n**The low-level API has no generators.** You draw each value "
+        "in Python, with the random numbers of a [`Sampler`]"
+        "(../reference/api/environment.md#desflow.Sampler). Each page shows how, and gets the same values.",
+        "",
+        "**The same seed gives the same values.** Each generator has random numbers of "
+        "its own, so a new field changes no other field. Only in a list, a new item "
+        "changes the items after it.",
         "",
         "## Choose a Kind",
         "",
-        "The sidebar groups the kinds by the sort of value they give:",
-        "",
+        "| Group | Kind | Use it for |",
+        "|---|---|---|",
     ]
-    for group in GROUPS.values():
-        lines.append(f"- **{group.title}:** {group.use}")
-    lines += ["", "| Group | Kind | Use it for |", "|---|---|---|"]
     for group in GROUPS.values():
         for kind in group.kinds:
             link = f"[`{kind}`]({_page_name(kind).removeprefix('generators/')})"
@@ -559,7 +874,7 @@ def generators_index() -> str:
         "",
         "## Keys Every Kind Accepts",
         "",
-        "These four keys go on any kind.",
+        "Real data has gaps. These four keys work on any kind:",
         "",
         "| Key | Type | Default | What it does |",
         "|---|---|---|---|",
@@ -577,23 +892,35 @@ def generators_index() -> str:
         "a `payload`. A blueprint that writes them on any other value is refused when "
         "it loads.",
         "",
+        *_section("missing"),
         "## Run the Examples",
         "",
-        "Every example is a model in which an order starts every 60 seconds and the "
-        "run lasts 200 seconds, so three orders start. The seed is 42 and `factor` is "
-        "0, so a run takes no wall-clock time and prints the same records each time. "
-        "No example needs a service.",
+        "Copy the whole file of an example and run it. It needs no other service and "
+        "ends at once:",
         "",
-        "Each kind has one blueprint in `examples/generators/` of the repository, "
-        "`<kind>.yaml`. Run it from the repository's root folder:",
+        '=== "YAML"',
         "",
-        "```bash",
-        "desflow run examples/generators/integer.yaml",
-        "```",
+        "    ```bash",
+        "    desflow run integer.yaml",
+        "    ```",
         "",
-        '`fake` needs the `fake` extra, which `pip install "desflow[fake]"` adds. '
-        "`row` reads `products.csv` and `call` imports `call_helpers.py`, both in the "
-        "same folder.",
+        '=== "Builder"',
+        "",
+        "    ```bash",
+        "    python integer_builder.py",
+        "    ```",
+        "",
+        '=== "Low-level"',
+        "",
+        "    ```bash",
+        "    python integer_low_level.py",
+        "    ```",
+        "",
+        'Three need a little more. `fake` needs `pip install "desflow[fake]"`. `row` '
+        "reads [`products.csv`](https://github.com/jaehyeon-kim/desflow/blob/main/"
+        "examples/generators/products.csv), and `call` uses [`call_helpers.py`]"
+        "(https://github.com/jaehyeon-kim/desflow/blob/main/examples/generators/"
+        "call_helpers.py). Save these beside the example.",
         "",
     ]
     return "\n".join(lines)

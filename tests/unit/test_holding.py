@@ -181,6 +181,13 @@ def test_an_open_name_used_in_a_group_must_be_opened_first(tmp_path):
             tmp_path,
             "{open: {g: {any: {x: {timeout: 1}, z: {handle: nope}}}}, payload: {e: 1}}",
         )
+    # A name the task opens after the group loads, and the group cannot find it
+    app = load(
+        tmp_path,
+        "{open: {g: {any: {x: {timeout: 1}, z: {handle: y}}}, y: {timeout: 2}}, payload: {e: 1}}",
+    )
+    with pytest.raises(Exception, match="no event is open under the name 'y'"):
+        app.run(until=5)
 
 
 def test_a_handle_that_two_tasks_open_differently_is_refused_for_a_use_that_needs_one(
@@ -482,11 +489,9 @@ run: {until: 10}
     assert nothing == [1]
 
 
-def test_a_flow_that_leaves_by_balk_renege_or_the_end_of_the_run_leaves_no_request(
-    tmp_path,
-):
-    """A balk, a renege and the end of the run leave no request in the line and no
-    unit held by a flow that gave up."""
+def test_a_flow_that_leaves_by_balk_or_renege_leaves_no_request(tmp_path):
+    """A balk and a renege leave no request in the line and no unit held by a flow
+    that gave up."""
     text = """
 simulation: {sim_id: S, factor: 0}
 resources: {m: {current_cap: 1, queue_limit: 1}}

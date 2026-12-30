@@ -1,0 +1,33 @@
+# Working hours: two packers work from 09:00 to 17:00 on weekdays, and one on Saturday
+# morning. Orders arrive day and night, and wait until the packers come.
+#
+# Run it with: desflow run opening_hours.yaml --stdout
+
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 4
+  logical_start_time: "2026-03-02T00:00:00"  # a Monday
+  timezone: Australia/Sydney
+
+resources:
+  packers: {current_cap: 0, max_cap: 2}  # nobody at midnight, when the run starts
+
+arrivals:
+  orders: {dist: exponential, mean: 30 min, spawn: pack_order}
+
+tasks:
+  pack_order:
+    resource: packers
+    service_time: 10 min
+    payload: {event_type: order_packed}
+
+# --8<-- [start:daily]
+scenario:
+  - {daily: "09:00", days: mon-fri, path: Shop.resources.packers.current_cap, value: 2}
+  - {daily: "17:00", days: mon-fri, path: Shop.resources.packers.current_cap, value: 0}
+  - {daily: "09:00", days: [sat], path: Shop.resources.packers.current_cap, value: 1}
+  - {daily: "12:00", days: [sat], path: Shop.resources.packers.current_cap, value: 0}
+# --8<-- [end:daily]
+
+run: {until: 14 days}

@@ -1,4 +1,4 @@
-"""Helpers for the tests of the How-To pages that write to Kafka, files and tables.
+"""Helpers for the tests of the pages that write to Kafka, files and tables.
 
 The pages' scripts name real services. A test runs each script with the service replaced:
 a Kafka producer that keeps its messages, or a capture in place of a sink. No test here
@@ -97,6 +97,8 @@ def kafka_messages():
 
     with (
         patch("desflow.connectors.egress.kafka.AIOKafkaProducer", side_effect=producer),
+        # The stand-in takes each record by itself
+        patch("desflow.connectors.egress.kafka._takes_batches", lambda settings: False),
         patch("desflow.connectors.egress.kafka.KafkaAdminConnector") as admin,
     ):
         yield sent, admin

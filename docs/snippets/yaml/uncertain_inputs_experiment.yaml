@@ -1,0 +1,25 @@
+# Uncertain inputs and effects: how much the unknown arrival rate leaves open, and what
+# a fourth packer does to the busy hour.
+# Run it with: desflow experiment uncertain_inputs_experiment.yaml
+experiment: uncertain-rate
+
+model: trusting_results.yaml
+
+until: 1 h
+
+replications: 20
+
+seed: 42
+
+measures: [tasks.pack_order.wait_mean]
+
+# --8<-- [start:range]
+# Each replication draws its own value; 10 replications or more
+inputs_range:
+  Shop.arrival.orders.rate: {low: 1.7, high: 1.9}
+
+# Two values each, so the report has the effect of the change
+sweep: {Shop.resources.packers.current_cap: [3, 4]}
+# --8<-- [end:range]
+
+output: results/uncertain-rate

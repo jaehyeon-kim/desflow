@@ -146,7 +146,8 @@ def test_yaml_refuses_a_live_value_at_its_line(tmp_path, where, path, value):
     with pytest.raises(Exception) as refused:
         SimulationContext.from_yaml(file)
     text = str(refused.value)
-    assert "m.yaml:" in text, text
+    assert f"m.yaml:{7 if where == 'scenario' else 6}:" in text, text
+    assert path.rsplit(".", 1)[-1] in text.split("m.yaml:", 1)[1], text
     assert "Traceback" not in text and "OverflowError" not in text, text
 
 
@@ -155,7 +156,7 @@ def test_yaml_refuses_a_whole_number_path_set_to_infinity(tmp_path, where):
     file = _yaml(tmp_path, where, "S.variables.n", ".inf")
     with pytest.raises(Exception) as refused:
         SimulationContext.from_yaml(file)
-    assert "m.yaml:" in str(refused.value)
+    assert f"m.yaml:{7 if where == 'scenario' else 6}:" in str(refused.value)
 
 
 def test_yaml_refuses_an_on_path_with_no_value(tmp_path):

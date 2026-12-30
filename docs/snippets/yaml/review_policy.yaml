@@ -1,0 +1,69 @@
+# The External Decisions page: the variable `policy` chooses who reviews an
+# order. Run it with: desflow run review_policy.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+# --8<-- [start:policy]
+variables:
+  policy: rule  # or model
+
+decisions:
+  reviewer: {type: python, function: !python review_policy_logic.review}
+# --8<-- [end:policy]
+
+resources:
+  reviewers: {current_cap: 2, max_cap: 5}
+  packers: {current_cap: 2, max_cap: 5}
+
+services:
+  pack: {dist: lognormal, mean: 40, std: 10}
+
+arrivals:
+  orders:
+    dist: exponential
+    rate: 0.05
+    attributes:
+      amount: {gen: uniform, low: 5, high: 500, decimals: 2}
+      new_customer: {gen: integer, bounds: [0, 1]}
+      # Large orders of new customers are often never paid. The reviewer cannot see it
+      bad:
+        gen: when
+        condition: attr.new_customer == 1 and attr.amount > 250
+        then: {gen: boolean, p: 0.6}
+        else: {gen: boolean, p: 0.03}
+    spawn: review_order
+
+tasks:
+  # --8<-- [start:review]
+  review_order:
+    resource: reviewers
+    service_time: 5
+    decide:
+      from: reviewer
+      send:
+        amount: {gen: attr, name: amount}
+        new_customer: {gen: attr, name: new_customer}
+        policy: {gen: param, path: Shop.variables.policy}
+      into: verdict
+      default: accept
+    # --8<-- [end:review]
+    payload:
+      amount: {gen: attr, name: amount}
+      verdict: {gen: attr, name: verdict}
+    next:
+      when:
+        - {condition: attr.verdict == 'accept', task: pack_order}
+  pack_order:
+    service: pack
+    resource: packers
+    payload: {event_type: order_packed}
+    next:
+      when:
+        - {condition: attr.bad, task: chargeback}
+  # A bad order that was accepted
+  chargeback:
+    payload: {event_type: chargeback}
+
+egress:
+  - {type: Console, when: events}
+
+run: {until: 4 h}

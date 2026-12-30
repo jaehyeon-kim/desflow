@@ -17,6 +17,8 @@ tasks:
     resource: packers
     payload: {event_type: order_packed}
 
+stats: basic
+
 # --8<-- [start:faults]
 egress:
   - type: Console

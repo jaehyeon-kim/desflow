@@ -1,5 +1,5 @@
 # Connectors in a blueprint, as the Ingress and Egress pages show them in their YAML
-# tabs, beside connectors.py. The services are the odctl profiles the examples use;
+# tabs, beside routing_logic.py. The services are the odctl profiles the examples use;
 # tests/docs only loads this file.
 simulation: {sim_id: Shop, factor: 1}
 

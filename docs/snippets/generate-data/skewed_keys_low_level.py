@@ -7,7 +7,7 @@ place uses, so the draws are the blueprint's. A draw that is true 75 percent of 
 picks the busy customers, and the customer is the record key.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/skewed_keys_low_level.py
+Run it with: python skewed_keys_low_level.py
 """
 
 import logging

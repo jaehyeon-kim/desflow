@@ -22,6 +22,8 @@ repos:
       - id: yamllint
         args: [--strict]
         files: ^(tests/known_cases/[^/]+/model\.yaml|examples/.*\.yaml|docs/snippets/.*\.yaml)$
+        # These two flows hold a Python file as text, with its two blank lines
+        exclude: ^docs/snippets/orchestrators/kestra_flow_(builder|low_level)\.yaml$
 
   - repo: local
     hooks:
@@ -33,9 +35,9 @@ repos:
         additional_dependencies: [ruamel.yaml==0.19.1, pyyaml==6.0.1]
         entry: python scripts/blueprint_layout.py --check
         files: ^(tests/known_cases/[^/]+/model\.yaml|examples/.*\.yaml|docs/snippets/.*\.yaml)$
-        # A Kestra flow, which holds a blueprint as text, a Docker Compose file, and the
+        # The Kestra flows, which hold a blueprint or a Python file as text, a Docker Compose file, and the
         # settings of Grafana and OpenEnv
-        exclude: ^(docs/snippets/(orchestrators/kestra_flow|server/compose|server/grafana/desflow)|examples/openenv/openenv)\.yaml$
+        exclude: ^(docs/snippets/(orchestrators/kestra_flow(_builder|_low_level)?|server/compose|server/grafana/desflow)|examples/openenv/openenv)\.yaml$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # Must match the ruff floor in pyproject.toml dev dependencies. When the two
@@ -71,4 +73,9 @@ repos:
         # mypy in the same way.
         #
         # tests/copied_projects holds other projects' files, copied unchanged.
-        exclude: ^examples/|_pb2\.py$|^tests/known_cases/[a-z0-9_]+/|^skills/|^plugin/skills/|^tests/copied_projects/
+        #
+        # Two pages have a shop.py of their own, and each simulation of the server is a
+        # main.py, so one of each pair is left out for the same reason. The folders of
+        # docs/snippets/full hold one page's scripts each, and several have a
+        # shop_logic.py; tests/docs/test_docs_full_files.py runs them.
+        exclude: ^docs/snippets/full/|^docs/snippets/cli/shop(_low_level)?\.py$|^docs/snippets/server/[a-z-]+/main\.py$|^examples/|_pb2\.py$|^tests/known_cases/[a-z0-9_]+/|^skills/|^plugin/skills/|^tests/copied_projects/

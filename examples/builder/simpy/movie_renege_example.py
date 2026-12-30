@@ -21,7 +21,17 @@ Needs no containers. Runs unpaced and ends after 120 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import (
+    ConsoleEgress,
+    Fire,
+    Member,
+    Next,
+    On,
+    Release,
+    Rule,
+    SimulationContext,
+    Wait,
+)
 from desflow.values import Template, generator
 
 MOVIES = ["Python Unchained", "Kill Process", "Pulp Implementation"]
@@ -55,17 +65,17 @@ def build() -> SimulationContext:
     @app.task(
         name="moviegoer",
         balk="registry['Movie.variables.available'][attr.movie] == 0",
-        open={"slot": {"request": "counter"}},
-        wait={
-            "any": {
-                "turn": {"handle": "slot"},
-                "out": {"signal": {"of": "sold_out", "key": "attr.movie"}},
+        open={"slot": Wait(request="counter")},
+        wait=Wait(
+            any={
+                "turn": Wait(handle="slot"),
+                "out": Wait(signal=Member(of="sold_out", key="attr.movie")),
             }
-        },
-        next={
-            "when": [{"condition": "wait.turn.done", "task": "serve"}],
-            "default": "leave",
-        },
+        ),
+        next=Next(
+            when=[Rule(condition="wait.turn.done", task="serve")],
+            default="leave",
+        ),
     )
     def moviegoer(task_id):
         """Waits for the counter or for the movie to sell out."""
@@ -79,21 +89,13 @@ def build() -> SimulationContext:
     @app.task(
         name="leave",
         cancel="slot",
-        release={"handle": "slot"},
-        on=[
-            {
-                "path": "Movie.variables.num_renegers",
-                "value": generator(
-                    {
-                        "gen": "expr",
-                        "expr": "set_key(registry['Movie.variables.num_renegers'], attr.movie, get_key(registry['Movie.variables.num_renegers'], attr.movie, 0) + 1)",
-                    }
-                ),
-            }
-        ],
+        release=Release(handle="slot"),
     )
-    def leave(task_id):
+    def leave(task_id, entity):
         """Leaves the queue: the movie sold out."""
+        movie = entity.attributes["movie"]
+        left = app.env.registry.get("Movie.variables.num_renegers").value[movie]
+        app.env.registry.update("Movie.variables.num_renegers", left + 1, key=movie)
         return leave_payload
 
     # --8<-- [end:moviegoer-waits]
@@ -101,55 +103,47 @@ def build() -> SimulationContext:
     # --8<-- [start:counter-sells]
     @app.task(
         name="serve",
-        next={
-            "when": [
-                {
-                    "condition": "registry['Movie.variables.available'][attr.movie] < attr.tickets",
-                    "task": "argue",
-                }
+        next=Next(
+            when=[
+                Rule(
+                    condition="registry['Movie.variables.available'][attr.movie] < attr.tickets",
+                    task="argue",
+                )
             ],
-            "default": "buy",
-        },
+            default="buy",
+        ),
     )
     def serve(task_id):
         """Reaches the counter."""
         return {"event_type": "served"}
 
-    @app.task(name="argue", service_time=0.5, release={"handle": "slot"})
+    @app.task(name="argue", service_time=0.5, release=Release(handle="slot"))
     def argue(task_id):
         """Asks for more tickets than are left."""
         return {"event_type": "argued"}
 
     @app.task(
         name="buy",
-        on=[
-            {
-                "path": "Movie.variables.available",
-                "value": generator(
-                    {
-                        "gen": "expr",
-                        "expr": "set_key(registry['Movie.variables.available'], attr.movie, registry['Movie.variables.available'][attr.movie] - attr.tickets)",
-                    }
-                ),
-            }
-        ],
         next="check",
     )
-    def buy(task_id):
+    def buy(task_id, entity):
         """Buys the tickets."""
+        movie, tickets = entity.attributes["movie"], entity.attributes["tickets"]
+        seats = app.env.registry.get("Movie.variables.available").value[movie]
+        app.env.registry.update("Movie.variables.available", seats - tickets, key=movie)
         return {"event_type": "bought"}
 
     @app.task(
         name="check",
-        next={
-            "when": [
-                {
-                    "condition": "registry['Movie.variables.available'][attr.movie] < 2",
-                    "task": "sold",
-                }
+        next=Next(
+            when=[
+                Rule(
+                    condition="registry['Movie.variables.available'][attr.movie] < 2",
+                    task="sold",
+                )
             ],
-            "default": "finish",
-        },
+            default="finish",
+        ),
     )
     def check(task_id):
         """Checks how many tickets are left."""
@@ -166,25 +160,25 @@ def build() -> SimulationContext:
     @app.task(
         name="sold",
         on=[
-            {"fire": {"signal": {"of": "sold_out", "key": "attr.movie"}}},
-            {
-                "path": "Movie.variables.when_sold_out",
-                "value": generator(
+            On(fire=Fire(signal=Member(of="sold_out", key="attr.movie"))),
+            On(
+                path="Movie.variables.when_sold_out",
+                value=generator(
                     {
                         "gen": "expr",
                         "expr": "set_key(registry['Movie.variables.when_sold_out'], attr.movie, t)",
                     }
                 ),
-            },
-            {
-                "path": "Movie.variables.available",
-                "value": generator(
+            ),
+            On(
+                path="Movie.variables.available",
+                value=generator(
                     {
                         "gen": "expr",
                         "expr": "set_key(registry['Movie.variables.available'], attr.movie, 0)",
                     }
                 ),
-            },
+            ),
         ],
         next="finish",
     )
@@ -192,7 +186,7 @@ def build() -> SimulationContext:
         """Sells the movie out, which sends its queue away."""
         return sold_payload
 
-    @app.task(name="finish", service_time=1, release={"handle": "slot"})
+    @app.task(name="finish", service_time=1, release=Release(handle="slot"))
     def finish(task_id):
         """Finishes the sale."""
         return {"event_type": "done"}

@@ -1,7 +1,7 @@
-"""Every command on the Command Line page runs, in order, in one folder.
+"""Every command on the Command Line pages runs, in order, in one folder.
 
-The page shows `desflow` commands in bash blocks, and scripts/record_blocks.py shows
-what each prints. This test runs each command as the page gives it, in a new folder,
+The pages show `desflow` commands in bash blocks, and scripts/record_blocks.py shows
+what each prints. This test runs each command as its page gives it, in a new folder,
 with `desflow examples get` served from this repository's examples/ folder, so no
 network is needed. It also checks the numbers the page reads from the output.
 """
@@ -10,6 +10,8 @@ import json
 import re
 import shlex
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from unittest import mock
 
@@ -19,8 +21,33 @@ from desflow import examples
 from desflow.cli import app
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs" / "cli" / "index.md"
-_BASH = re.compile(r"^```bash\n(.*?)\n```$", re.S | re.M)
+PAGES = ROOT / "docs" / "cli"
+# A page may use what an earlier one downloaded or wrote
+ORDER = (
+    "examples",
+    "check",
+    "test",
+    "explain",
+    "run",
+    "warmup",
+    "experiment",
+    "report",
+    "fit",
+    "dist",
+    "discover",
+    "compare",
+    "payload",
+    "schema",
+    "mcp",
+    "serve",
+    "worker",
+    "clean",
+)
+NO_COMMANDS = {"index", "remote"}
+_SHOP = "experiment/yaml/experiment_shop.yaml"
+_BASH = re.compile(r"^( *)```bash\n(.*?)\n\1```$", re.S | re.M)
+# The files that the pages ask the reader to save
+SHOP = ROOT / "docs" / "snippets" / "cli"
 
 
 _WORKER = {
@@ -35,13 +62,17 @@ def _fetch(url):
 
 
 def _commands():
-    """Each command line of the page's bash blocks, in page order."""
-    text = PAGE.read_text(encoding="utf-8")
+    """Each command line of the pages' bash blocks, in the order of the pages."""
+    assert {page.stem for page in PAGES.glob("*.md")} == NO_COMMANDS | {*ORDER}
+    pages = [(PAGES / f"{name}.md").read_text(encoding="utf-8") for name in ORDER]
+    text = "\n".join(pages)
     return [
-        line
-        for block in _BASH.findall(text)
+        line.strip()
+        for _, block in _BASH.findall(text)
+        # A Quick Start installs desflow. test_docs_quick_starts.py checks those
+        if "# 1. Install" not in block
         for line in block.splitlines()
-        if line.strip() and not line.startswith("#")
+        if line.strip() and not line.strip().startswith("#")
     ]
 
 
@@ -51,27 +82,42 @@ def _watch_once(*args, **kwargs):
     return iter([])
 
 
+def _python(line):
+    """Runs a Python script of a page as its command line does."""
+    script, _, target = line.removesuffix(" | head -5").partition(" > ")
+    done = subprocess.run(
+        [sys.executable, script.removeprefix("python ")], capture_output=True, text=True
+    )
+    assert done.returncode == 0, f"{line}\n{done.stderr}"
+    if target:
+        Path(target).write_text(done.stdout, "utf-8")
+    return done.stdout
+
+
 def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     monkeypatch.chdir(tmp_path)
+    for name in ("shop.py", "shop_low_level.py", "tests.yaml", "experiment.yaml"):
+        shutil.copy(SHOP / name, name)
+    shutil.copy(SHOP / "experiment_low_level.yaml", "experiment_low_level.yaml")
     # `desflow clean` reads the server's folder, and `desflow serve` and `desflow
     # worker` would not end
     monkeypatch.setenv("DESFLOW_WORK_DIR", str(tmp_path / "server"))
     monkeypatch.setattr("desflow.server.app.serve", lambda settings: None)
     monkeypatch.setattr("desflow.server.worker.work", lambda settings: None)
     # The page asks the reader to save its small shop as shop.yaml
-    assert 'title="docs/snippets/yaml/command_line_shop.yaml"' in PAGE.read_text(
-        "utf-8"
-    )
+    check = (PAGES / "check.md").read_text("utf-8")
+    assert 'title="docs/snippets/yaml/command_line_shop.yaml"' in check
     shutil.copy(ROOT / "docs/snippets/yaml/command_line_shop.yaml", "shop.yaml")
     # The tuning example uses the shop of Queues and Capacity
     shutil.copy(
         ROOT / "docs/snippets/yaml/queues_and_capacity.yaml", "queues_and_capacity.yaml"
     )
+    shutil.copy(ROOT / "docs/snippets/tutorials/queues_and_capacity.py", tmp_path)
     # The section on event logs shows or links these files
-    for name in ("repairs.csv", "pools.yaml", "orders.jsonocel"):
+    for name in ("packing.csv", "pools.yaml", "orders.jsonocel"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     # It links the guides that show these
-    shutil.copy(ROOT / "docs/snippets/yaml/repair_desk.yaml", "repair_desk.yaml")
+    shutil.copy(ROOT / "docs/snippets/yaml/packing_line.yaml", "packing_line.yaml")
     for name in ("order_records.jsonl", "order.schema.json"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
     outputs = {}
@@ -79,8 +125,11 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert commands, "the page shows no commands"
     with mock.patch.object(examples, "_fetch", side_effect=_fetch):
         for line in commands:
+            if line.startswith("python "):
+                outputs[line] = _python(line)
+                continue
             # A shell runs the brackets, so that only the owner can read the file
-            command = line.removeprefix("(umask 077; ")
+            command = line.removeprefix("(umask 077; set -C; ")
             words = shlex.split(command if command == line else command[:-1])
             target = None
             if ">" in words:
@@ -102,6 +151,33 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     dest = output("desflow examples get experiment --api builder --dest shop")
     assert "cd shop/experiment/builder && python experiment_example.py" in dest
     explain = output("desflow explain")
+    assert output("desflow explain shop.py") == explain
+    aimed = output("desflow explain queues_and_capacity.yaml --target")
+    assert "utilisation 1.35, at least 1.2" in aimed
+    assert output("desflow explain queues_and_capacity.py --target") == aimed
+    # The three forms print the same first records
+    first = [
+        [
+            {k: v for k, v in json.loads(line).items() if k != "timestamp"}
+            for line in output(start).splitlines()[:5]
+        ]
+        for start in (
+            "desflow run experiment/yaml/experiment_shop.yaml --sample",
+            "desflow run shop.py --sample",
+            "desflow run shop_low_level.py --sample",
+        )
+    ]
+    assert len(first[0]) == 5
+    assert first[0] == first[1] == first[2]
+    for name in ("shop.py", "shop_low_level.py"):
+        assert f"ok {name} (sim_id Shop)" in output(f"desflow check {name}")
+        assert "ok tests.yaml: two packers" in output(f"desflow test {name}")
+        # Every study command prints for a Python file what it prints for the YAML
+        for line, text in outputs.items():
+            if line.startswith(("desflow run ", "desflow warmup ")) and _SHOP in line:
+                if "--sample" not in line and "--stdout" not in line:
+                    same = outputs[line.replace(_SHOP, name)]
+                    assert same.replace(name, _SHOP) == text, line
     assert re.search(r"\| packers\s+\|\s+0\.4 \|\s+0\.25 \| 2 \|\s+0\.8 \|", explain)
     assert re.search(r"\|\s+1 \|\s+1\.6 \| UNSTABLE", explain)
     replications = output("desflow run experiment/yaml/experiment_shop.yaml --rep")
@@ -111,6 +187,7 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert re.search(r"utilization\s+\|\s+0\.8 \|\s+0\.8017 \|.*agrees", verify)
     assert re.search(r"throughput\s+\|\s+0\.4 \|\s+0\.3992 \|.*agrees", verify)
     assert re.search(r"\| pack\s+\| wait\s+\|\s+- \|\s+4\.354 \|", verify)
+    assert output("desflow explain shop.py --verify") == verify
     assert "utilisation 0.9 at a request every 2.22 seconds" in verify
     measure = output(next(line for line in outputs if "--level 0.99" in line))
     assert re.search(r"tasks\.pack\.wait_mean\s+10\s+4\.354\s+0\.7389", measure)
@@ -123,7 +200,8 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     last = json.loads(records[-1])
     assert (last["sim_ts"], last["key"]) == (20.502310430365075, "orders-7")
     assert last["value"] == {"event_type": "order_packed"}
-    assert "checked 0.5816" in output("desflow experiment")
+    for file in ("experiment/yaml", "experiment.yaml", "experiment_low_level.yaml"):
+        assert "checked 0.5816" in output(f"desflow experiment {file}")
     fit = output("desflow fit")
     assert re.search(r"triangular \*\s+fitted\s+56\.68", fit)
     assert re.search(r"gamma\s+fitted\s+56\.79", fit)
@@ -140,15 +218,13 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     kept = (tmp_path / "workers.md").read_text("utf-8")
     assert kept.count("keeps a number of units") == 2
     found = (tmp_path / "open.md").read_text("utf-8")
-    assert "The run starts with 3 open cases." in found
+    assert "The run starts with 9 open cases." in found
     items = (tmp_path / "by_order.md").read_text("utf-8")
     assert "4 cases have 2 on average, from 1 to 3." in items
-    # The README shows parts of these two reports
-    readme = (ROOT / "README.md").read_text("utf-8")
-    rows = [line for line in found.splitlines() if line.startswith("| devices-")]
-    assert len(rows) == 3 and "\n".join(rows) in readme
+    rows = [line for line in found.splitlines() if line.startswith("| orders-")]
+    assert len(rows) == 9
     for line in ("seq(Receive, item, Ship)", "seq(Pick, Wrap)"):
-        assert line in items and line in readme
+        assert line in items
     # Check a File Before You Run It
     assert "ok shop.yaml (sim_id Shop)" in output("desflow check shop.yaml\n"[:-1])
     two = output("desflow check shop.yaml experiment")
@@ -168,6 +244,6 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert "No run ended" in output("desflow clean --before 30d --dry-run")
     assert "mean 4, std 3.4641" in output("desflow dist geometric")
     # Model an Event Log
-    assert "| noise | 0.2 | 0.1 |" in (tmp_path / "desk.md").read_text("utf-8")
+    assert "| noise | 0.2 | 0.1 |" in (tmp_path / "found.md").read_text("utf-8")
     assert "| order_placed | channel | category |" in output("desflow payload order_r")
     assert "| order | order_id | UUID |" in output("desflow payload order.sch")

@@ -4,7 +4,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 
 from desflow.config import MIN_DELAY
-from desflow.models.distributions import get_distribution
+from desflow.models.distributions import DISTRIBUTIONS, get_distribution
 from desflow.models.params import DistributionConfig
 
 
@@ -140,17 +140,34 @@ class Sampler:
             Union[int, float]: A sampled time duration (e.g., arrival gap or service time),
                    an integer when the config holds integers and its draw is one.
                    Returns `min_delay` if the sample is smaller than `min_delay`.
-                   A std of 0 gives the mean every time.
+                   A std of 0 gives the mean every time. While an incident
+                   multiplies the times of this distribution, the sample is the draw
+                   times its factor, so the draws themselves stay the same.
 
         Raises:
             ValueError: If the `dist` type string is not supported.
         """
+        if config.dist == "exponential" and config.factor == 1:
+            # The usual gap between arrivals, drawn for every entity. The same draw as
+            # below, without the calls around it
+            known = self._generators.get(config.stream)  # type: ignore[arg-type]
+            if known is not None:
+                gap = known.exponential(1.0 / config.rate)  # type: ignore[operator]
+                return gap if gap > min_delay else min_delay
         # The parameters were checked by DistributionConfig and by the registry on
         # every live update, so the ones each family uses are set and in range.
-        family = get_distribution(config.dist)
-        if self.rng is None:
-            return max(min_delay, family.fixed(config))
-        if not family.random:
-            return max(min_delay, family.draw(config, self.rng))
-        rng = self.rng if config.stream is None else self.generator(config.stream)
-        return max(min_delay, family.draw(config, rng))  # type: ignore[arg-type]
+        family = DISTRIBUTIONS.get(config.dist) or get_distribution(config.dist)  # type: ignore[arg-type]
+        rng = self.rng
+        if rng is None:
+            drawn = family.fixed(config)
+        elif not family.random:
+            drawn = family.draw(config, rng)
+        else:
+            stream = config.stream
+            if stream is not None:
+                rng = self._generators.get(stream) or self.generator(stream)
+            drawn = family.draw(config, rng)  # type: ignore[arg-type]
+        factor = config.factor
+        if factor != 1:
+            drawn = max(min_delay, drawn) * factor
+        return drawn if drawn > min_delay else min_delay

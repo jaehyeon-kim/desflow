@@ -446,18 +446,8 @@ def test_a_child_flow_that_raises_gives_its_unit_back():
     back, so the next order is packed."""
     from desflow import SimulationContext
 
-    import asyncio
-    import queue
-
-    class Sink:
-        async def run(self, egress_queue):
-            while True:
-                try:
-                    egress_queue.get_nowait()
-                except queue.Empty:
-                    await asyncio.sleep(0.01)
-
-    app = SimulationContext("Shop", factor=0).add_egress(Sink())
+    keep = _Keep()
+    app = SimulationContext("Shop", factor=0).add_egress(keep)
     app.add_resource("packers", current_cap=1, max_cap=1)
     app.add_service("packing", dist="constant", value=1)
 
@@ -486,6 +476,11 @@ def test_a_child_flow_that_raises_gives_its_unit_back():
         assert packers.in_use == 0
     finally:
         app.close()
+    assert [
+        r["sim_ts"]
+        for r in keep.records
+        if r["stream_type"] == "event" and r["value"].get("event") == "packed"
+    ] == [6.0]
 
 
 class _Keep:
@@ -722,9 +717,11 @@ def test_a_task_preempted_on_its_second_resource_keeps_the_first_and_the_stat_co
     assert app.env.stats.readings()["Shop.stats.tasks.work.preempted"] == 1
 
 
-def test_a_losing_child_flow_that_fails_later_does_not_stop_the_run():
-    """A child flow a wait branch started keeps running when another branch wins; its
-    later failure is defused, so the run goes on past it."""
+@pytest.mark.parametrize("policy", ["continue", "stop"])
+def test_a_losing_child_flow_that_fails_later_follows_the_policy(policy):
+    """A child flow a wait branch started keeps running when another branch wins. Its
+    later failure is unhandled: under `continue` the run goes on past it, and under
+    the default, `stop`, it ends the run."""
     keep = _Keep()
     app = SimulationContext("Shop", factor=0).add_egress(keep)
     app.add_service("slow", dist="constant", value=10)
@@ -745,16 +742,20 @@ def test_a_losing_child_flow_that_fails_later_does_not_stop_the_run():
         yield context.env.timeout(0)
 
     app.add_process(script)
-    app.run(until=30, on_unhandled_failure="continue")
+    if policy == "stop":
+        with pytest.raises(Exception, match="Unable to serialize"):
+            app.run(until=30)
+    else:
+        app.run(until=30, on_unhandled_failure="continue")
     events = [
         (r["sim_ts"], r["task"], r["value"].get("event"))
         for r in keep.records
         if r["stream_type"] == "event"
     ]
     # The timeout branch wins at 5, so the order goes on; the inspect child keeps
-    # running and fails at 10, which does not stop the run.
+    # running and fails at 10
     assert (5.0, "order", "ordered") in events
-    assert app.env.now == 30.0
+    assert app.env.now == (10.0 if policy == "stop" else 30.0)
 
 
 def test_a_weighted_router_with_no_generator_refuses_to_choose():

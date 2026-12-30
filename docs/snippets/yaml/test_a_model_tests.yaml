@@ -1,8 +1,8 @@
-# The Test a Model guide, Builder tab: the tests of test_a_model.py. Save this file as
-# tests.yaml in the folder of test_a_model.py, and run: desflow test test_a_model.py
+# The Test a Model guide: the tests of test_a_model.py and test_a_model_low_level.py.
+# Save this file as tests.yaml beside them, and run: desflow test test_a_model.py
 # --8<-- [start:tests]
 tests:
-  # A builder file has no run.until, so each test names its end
+  # A Python file has no run.until, so each test names its end
   - name: two packers
     until: 600
     expect:

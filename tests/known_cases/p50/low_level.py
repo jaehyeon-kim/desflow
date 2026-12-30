@@ -1,4 +1,4 @@
-"""P50: A failure clock that runs on busy time only.
+"""P50: A failure clock that runs on calendar time.
 
 Low-level form: plain SimPy on a `DynamicRealtimeEnvironment`, which publishes each
 record with `publish_event`.

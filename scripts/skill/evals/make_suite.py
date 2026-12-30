@@ -12,7 +12,7 @@ version, such as `suite-a`, because the reviewer reads paths that hold it. The s
 - `OUT/wheel/`: the wheel of the tree (`uv build --wheel --offline`), base desflow only.
 - `OUT/py/`: the prepared Python, a copy of uv's managed Python 3.12 with that wheel, its
   `parquet` extra (pyarrow, which `InMemoryEgress` needs), its `fit` extra (scipy, which
-  `desflow fit` and `desflow discover` need), pytest and pytest-xdist installed offline
+  `desflow fit` and `desflow discover` need), its `fake` extra (Faker), pytest and pytest-xdist installed offline
   from uv's cache. A venv cannot be used, because its
   interpreter stays in the home folder, which the command's sandbox does not let the agent
   read. Each case's `setup.sh` copies this folder into the run's workspace.

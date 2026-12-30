@@ -10,8 +10,8 @@ from desflow import (
 
 logging.basicConfig(level=logging.INFO)
 
-WORK = 3.0  # seconds each job takes
-NEW_JOBS_EVERY = 4.0  # seconds between rounds of new jobs
+WORK = 3.0  # seconds each task takes
+NEW_TASKS_EVERY = 4.0  # seconds between rounds of new tasks
 ADD_WRAPPERS_AT = 12.0  # simulation time at which the gift wrappers are added
 
 PARAMS = SimParameter(
@@ -34,7 +34,7 @@ def worker(env, resources, name, job_id):
 def supervisor(env, resources):
     job_id = 0
     while True:
-        yield env.timeout(NEW_JOBS_EVERY)
+        yield env.timeout(NEW_TASKS_EVERY)
 
         if env.now >= ADD_WRAPPERS_AT and "wrappers" not in resources:
             # --8<-- [start:add]
@@ -56,7 +56,7 @@ def supervisor(env, resources):
                 },
             )
 
-        # One new job for every resource that exists now.
+        # One new task for every resource that exists now.
         for name in list(resources):
             env.process(worker(env, resources, name, job_id))
         job_id += 1

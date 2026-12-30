@@ -20,11 +20,13 @@ from desflow.cli import (
     fit,
     mcp,
     payload,
+    remote,
     report,
     run,
     schema,
     serve,
     test,
+    warmup,
 )
 
 app = typer.Typer(
@@ -78,6 +80,7 @@ for _module in (
     explain,
     experiment,
     report,
+    warmup,
     fit,
     dist,
     discover,
@@ -86,6 +89,7 @@ for _module in (
     schema,
     examples,
     serve,
+    remote,
     mcp,
 ):
     _module.register(app)

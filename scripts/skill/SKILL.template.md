@@ -18,29 +18,28 @@ Read each reference page, asset and script at the exact path given below, with n
 | Way | Use it when |
 |---|---|
 | YAML blueprint | The model is resources, services, arrivals and tasks. Start here. A blueprint is checked as a whole before anything runs, and an error names the file and line. |
-| Builder API | The model is mostly a blueprint, but the file needs logic in Python, such as a payload function or a process. `SimulationContext` has one method for each blueprint section. |
+| Builder API | Most of the model is logic: many branches, state kept between steps, parts made in a loop. `SimulationContext` has one method for each blueprint section, except `tests`, `pattern` and `evaluation`. |
 | Low-level API | The model needs SimPy itself, with desflow's resources, clocks and sinks. |
 
-A blueprint can also call Python with `!python module.attribute`, so a model rarely has to leave YAML. A file that references Python runs the imports it names, so treat it like a script.
+A blueprint can call Python with `!python module.attribute` for one or two values. When most values need a function, use the builder. A file that references Python runs its imports, so treat it like a script.
 
 ## Write a blueprint
 
 1. Download the nearest example with `desflow examples list` and `desflow examples get <name> --api yaml`.
 2. Edit the file. Only `simulation` is required. [references/blueprint-keys.md](skill:references/blueprint-keys.md) lists every key, and [assets/blueprint.schema.json](skill:assets/blueprint.schema.json) is its JSON Schema.
-3. Run it with `desflow run <file>`. Add `--until 10min` to stop earlier and `--seed 7` to repeat a run. An invalid file prints every error with its file and line and exits with code 1.
-4. Read each error where it points. An unknown key names the key it is closest to.
+3. Set `simulation.factor: 0`, because the default runs in real time: one simulated hour takes an hour. Run it with `desflow run <file>`. Add `--until 10min` to stop earlier and `--seed 7` to repeat a run. An invalid file prints every error with its file and line and exits with code 1.
 
 ## Draft a model from a description
 
 Use these steps when the user describes a process in words and has no model yet.
 
 1. Start from the nearest example, as above.
-2. Build in stages, and run the file after each stage: the arrivals, then the tasks and their order, then the resources, then the service times, then the working hours.
+2. Build in stages, and run the file after each stage: the arrivals, then the tasks and their order, then the resources, then the service times, then the working hours. A step the request names is one task with exactly that name, because scripts read it from the records.
 3. Settle what the records are for, and ask when the request does not say. Data for a pipeline, a model or a dashboard: one task writes each record in its final form, with no service, wait or resource that no column needs. Measures of the process (waits, queue lengths, utilisation): model the steps that change those measures. Wrong: a shop's weekly sales built from simulated orders, waits and a checkout, then summed by the script.
 4. Ask the user for the numbers the description does not give, before assuming them: the spread of each time, the share of each branch, the working hours, and who does each task.
 5. Mark every number you assumed with a comment that says `assumed:` and what. Put the assumed numbers first in your reply, because the user must confirm them.
 6. Check the load with `desflow explain`. For a model with opening hours, read `Load over the run`: above 1, work is left at the end. Read the rows between the steps too: hours with no arrivals lower that load. When it gives no estimate, as for a task that routes on a variable, check the load by hand. The work for one case is the sum of its task times, counting a branch by its share and a rework loop by how often it repeats. That work, times the arrival rate, must fit inside the capacity of the working hours. If it does not, the queue grows without limit, and the user should hear that before anything runs.
-7. To close an arrival outside working hours, do not set its exponential rate to 0, because a scenario step with that value is refused when the file loads. Start the arrival with `active: false, off_mode: restart`, and turn it on and off with scenario steps: `{at: 9 h, activate: orders}` and `{at: 17 h, deactivate: orders}`. `desflow explain` then gives the load.
+7. To close an arrival outside working hours, do not set its exponential rate to 0, because a scenario step with that value is refused when the file loads. Start the arrival with `active: false, off_mode: restart`, and turn it on and off with daily steps: `{daily: '09:00', days: mon-fri, activate: orders}` and `{daily: '17:00', days: mon-fri, deactivate: orders}`. They need `simulation.logical_start_time` and `run.until`.
 8. Stop after three failed attempts at the same error, and show the user the file and the error.
 
 ## Build a model from data
@@ -49,8 +48,8 @@ When the user has data, a command writes the first blueprint, not you or a scrip
 
 ## Check a model before a long run
 
-1. See the first records with `desflow run <file> --sample 10`. It prints the first 10 events as JSON lines, unpaced, with no ingress and no real sinks, so a model that writes to Kafka or a database needs no service. `<file>` is a blueprint or a builder Python file, and `desflow check <file>` takes both too.
-2. Check the model against queueing theory with `desflow explain <file>`. It takes a blueprint or a builder Python file with a module-level `SimulationContext`, and shows the model as a graph with each resource's utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. A resource at utilisation 1 or above is `UNSTABLE`: its queue grows for as long as the run lasts.
+1. See the first records with `desflow run <file> --sample 10`. It prints the first 10 events as JSON lines, unpaced, with no ingress and no real sinks, so it needs no service. `<file>` is a blueprint or a Python file with a module-level `app = SimulationContext(...)`; a Low-level file adds `.add_low_level(model)`. `desflow check <file>` takes both too; `desflow explain` takes no Low-level file.
+2. Check a blueprint or a Builder file against queueing theory with `desflow explain <file>`. It shows the model as a graph with each resource's utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. A resource at utilisation 1 or above is `UNSTABLE`: its queue grows for as long as the run lasts.
 3. Add `--verify` to also run the model unpaced and compare its statistics with the analysis, within 10 percent for one run, or with each measure's 95% interval with `--replications N`.
 
 To give a service a measured mean and standard deviation, `desflow dist <family> --mean <mean> --std <std>` converts them to the family's parameters, and prints them in YAML and Python.
@@ -74,9 +73,9 @@ Run the script, do not read it: `python "${CLAUDE_SKILL_DIR}/scripts/check_model
 - a draw with no seed, such as Python's `random`, which makes two runs at one seed differ;
 - a random generator the model seeds itself, other than one it gives to a `Sampler`;
 - the first record that differs between the forms at the model's seed and the two after it, against the YAML form, or against the Builder form when there is no YAML (one form alone runs at two seeds and is compared with nothing);
-- a failure of `desflow test` on the YAML, and on a Builder file that has a `tests.yaml` beside it.
+- a failure of `desflow test` on the YAML, and on a Python file that has a `tests.yaml` beside it.
 
-It does not find every way to seed a generator ([references/testing.md](skill:references/testing.md) lists what it misses), and the rule to draw only through desflow still applies to those. Each line it prints names the file and line and what to write instead. It does not look for private attributes such as `app._sinks`: check those yourself against the rule below.
+It does not find every way to seed a generator ([references/testing.md](skill:references/testing.md) lists what it misses): draw only through desflow anyway. Each line it prints names the file and line and what to write instead. It does not look for private attributes such as `app._sinks`: check those yourself against the rule below.
 
 - A header says only what a run shows. Wrong: "Adding two agents ends the hang-ups." when every caller in the run still hangs up. Right: "With three agents, about one caller in five hangs up; `scenario` adds two agents at 1 hour.", checked against `--sample`.
 - A field that has the same value in every record shows the reader nothing. Wrong: `count` over `last: 10` with no `where`, which is 10 in every report. Right: a `where` that counts the large orders.
@@ -97,7 +96,7 @@ It does not find every way to seed a generator ([references/testing.md](skill:re
 
 - A time in YAML and in the Builder takes a unit: write `mean: 4 min`, not `mean: 240`. The Low-level `DistributionConfig` takes seconds only, so give the unit in a comment: `DistributionConfig(dist="normal", mean=240, std=60)  # 4 min, 1 min`. `rate` is a number per second, so give an exponential its average gap as `mean` instead: write `{dist: exponential, mean: 6 min}`, not `rate: 0.0027778`. The registry path stays `.rate`. A SimPy program that counts minutes is ported with each time converted, or says once that one SimPy minute is one second here. [references/simpy.md](skill:references/simpy.md) lists the other differences from SimPy.
 - Builder and Low-level code use only the names `from desflow import ...` and `from desflow.values import ...` give ([references/api.md](skill:references/api.md)) and the documented serializer classes. Wrong: `resource._capacity = 3` or `from desflow.builder.task import NO_RECORD`. Right: `env.registry.update("Shop.resources.packers.current_cap", 3)` and `from desflow import NO_RECORD`.
-- A Low-level form gives the YAML's records when it draws as the YAML does: each distribution with `sampler.sample(env.registry.get_config("<sim_id>.<path>"))`, which draws from the path's own sequence, and each generated value from `sampler.generator("<place>")`, such as `sampler.generator("tasks.audit.payload.merchant")`, with the same seed. Use the generator's methods: `rng.uniform(-1, 1)`, not `-1 + 2 * rng.random()`. A `DistributionConfig` built by hand and never registered draws from the main generator and gives other numbers.
+- A Low-level form gives the YAML's records when it draws as the YAML does: each distribution with `sampler.sample(env.registry.get_config("<sim_id>.<path>"))`, which draws from the path's own sequence, and each generated value from `sampler.generator("<place>")`, such as `sampler.generator("tasks.audit.payload.merchant")`, with the same seed. `gen: uniform` is `low + (high - low) * rng.random()`, and `dist: uniform` is `rng.uniform(low, high)`: the last digit can differ. A `DistributionConfig` built by hand and never registered draws from the main generator and gives other numbers. In a Builder task, name the `Template` after its place: `Template({...}, name="tasks.audit")`.
 - A Builder or Low-level file runs with `python <file>`: use `ConsoleEgress(format="json")`, or call `logging.basicConfig(level=logging.INFO)` before the run, because the default `log` format writes at INFO. Import a connector that needs an extra only in a file whose header names that extra. A YAML Console prints JSON lines with `{type: Console, config: {format: json}}`.
 - `simulation.log_level`, one of `debug`, `info`, `warning` and `error`, sets how much desflow logs, and `desflow run --log-level` overrides it for one run. The Builder and Low-level forms take no argument for it: they call `logging.getLogger("desflow").setLevel(logging.WARNING)`. Wrong: `SimulationContext(sim_id="Shop", log_level="warning")`.
 - Both forms keep 1,000,000 rows of a task that a `lookup` or `aggregate` reads; give the same `history` in both or none. A Builder task read only from a `Template` keeps none: give it `history=`.
@@ -115,7 +114,7 @@ It does not find every way to seed a generator ([references/testing.md](skill:re
 - An expression reads the constants `pi` and `e` and calls `clamp(x, low, high)`. Wrong: `3.14159 * r ** 2` and `min(30, max(1, km))`. Right: `pi * r ** 2` and `clamp(km, 1, 30)`.
 - A `format` template reads an attribute of the entity as `{attr.<name>}`, so it needs no var that copies it. Wrong: `vars: {city: {gen: attr, name: city}}` and `template: "Flying to {city}"`. Right: `template: "Flying to {attr.city}"`. An arrival's `vars`, `key` and `count` refuse it, because the entity has no attributes yet.
 - A scenario step turns an arrival on or off at a set time with `activate` or `deactivate`. Wrong: an extra arrival with `max_events: 1` that starts a task whose only job is `deactivate: offers`. Right: `scenario: [{at: 42 hours, deactivate: offers}]`.
-- Entities that differ only in some attributes are one arrival with `keys` as a mapping of each key to the attributes that differ. Wrong: one arrival for each store, or a `gen: lookup` on the key. Right: `attributes: {city: Sydney}` and `keys: {north: {city: Newcastle}, airport: {footfall: {gen: integer, bounds: [200, 400]}}}`. A key's generator draws from a sequence of its own. The Builder's `add_arrival` has no `keys`.
+- Entities that differ only in some attributes are one arrival with `keys` as a mapping of each key to the attributes that differ. Wrong: one arrival per warehouse, or a `gen: lookup` on the key. Right: `attributes: {city: Sydney}` and `keys: {north: {city: Newcastle}, harbour: {parcels: {gen: integer, bounds: [200, 400]}}}`. A key's generator draws from a sequence of its own. The Builder's `add_arrival` has no `keys`.
 - `unique: true` works on a payload value built only from vars: a repeat draws the task's vars again and makes the whole payload again. Wrong: running more arrivals than needed and removing repeated texts in a script. Right: `text: {gen: format, template: "{opener} {product}", unique: true}`. A task with `on_start`, or a `service_time` that reads a var, keeps its vars, so its `unique` value fails at the first repeat.
 - A task with a service time writes two records: a `started` record when the service starts, whose payload fields are empty, and the finished record with the payload when it ends. A task that takes a resource also writes a `queued` record, with empty payload fields, when it asks for the resource. A script must pick out the finished records, such as by `event_type`.
 - A task's `vars` are drawn when the task ends, so `t` in a var is the end time. A task with `on_start`, or a `service_time` that reads a var, draws them when it starts instead. Wrong: `round(t / 604800) - 1` to undo the end time, where a counter attribute raised with `set` gives the week.
@@ -127,14 +126,14 @@ It does not find every way to seed a generator ([references/testing.md](skill:re
 One run is one sample. To report a result, run a study.
 
 1. Set `simulation.random_seed`, or pass `--seed`, so the run can be repeated.
-2. Set `simulation.warmup` to the time the model needs to reach its usual state. The statistics start again from zero at that time, so the start of the run is left out of them.
-3. Run replications with `desflow run <file> --replications 20`. Each replication has its own seed, spawned from the seed.
-4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. When a program or a file must hold the figures, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`.
-5. To compare designs, write an experiment file and run `desflow experiment <file>`. It runs every design with the same seeds, compares them, checks bounds, and writes its files and `report.md`. It exits 1 when a check fails. `desflow report <folder>` builds the report again from the files.
+2. Set `simulation.warmup` to the time that `desflow warmup <file> --until <long> --measure <name>` suggests. A model with opening hours needs none.
+3. Run replications with `desflow run <file> --replications 10 --measure <name> --precision 0.05`, which adds runs until the interval is that narrow.
+4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. For a program or a file, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`.
+5. To compare designs, write an experiment file and run `desflow experiment <file>`. It runs every design with the same seeds, compares them, checks bounds, and writes its files and `report.md`. It exits 1 when a check fails.
 
 To give a service measured times, `desflow fit <file.csv> --column <name> --lower 0 --out <fit.yaml>` fits every family and writes the best as YAML for `!include`. It needs the `fit` extra.
 
-Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replications/) and [Trusting Results](https://jaehyeon.me/desflow/latest/learn/studies/trusting-results/) before choosing the warm-up and the number of replications.
+Read [Number of Runs and Warm-Up](https://jaehyeon.me/desflow/latest/run-a-study/repeat-the-run/number-of-runs-and-warm-up/) before choosing the warm-up and the number of replications.
 
 ## Run on the server
 
@@ -153,7 +152,7 @@ Read [Replications](https://jaehyeon.me/desflow/latest/user-guide/results/replic
 - [references/live-data.md](skill:references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, late, repeated or missing records, and the HTTP and OpenTelemetry sinks. Read it before you connect another system.
 - [references/testing.md](skill:references/testing.md): how to test a model, with examples and a template.
 - [references/simpy.md](skill:references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
-- [scripts/check_model.py](skill:scripts/check_model.py): checks the files of a model and compares the records of its forms; run it, do not read it.
+- [scripts/check_model.py](skill:scripts/check_model.py): checks the files of a model.
 - [assets/blueprint.schema.json](skill:assets/blueprint.schema.json): the blueprint JSON Schema.
 
 The documentation is at https://jaehyeon.me/desflow/latest/, and as plain text in `llms.txt` and `llms-full.txt` there.

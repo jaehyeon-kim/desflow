@@ -4,11 +4,11 @@ import random
 from dataclasses import replace
 
 import pytest
+from mining_clinic import clinic_log
 
 from desflow.mining import Activity, EventLog, compare_logs
-from desflow.mining.fields import Kind, Records, describe
 from desflow.mining.field_distances import distance
-from mining_clinic import clinic_log
+from desflow.mining.fields import Kind, Records, describe
 
 
 def log_of(rows, activity="Pay"):

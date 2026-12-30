@@ -25,7 +25,12 @@ from desflow.mining.generators import NOTHING, Row, rated, repeated
 _RATE = 0.1
 _NUMBERS = 100
 _ITEMS = 3
+# How many fields a note names
+_NAMED = 20
 _DEEPEST = 12
+# More fields than a person reads. Definitions that name each other multiply the fields
+# at each level, so a schema with more of them is written with fewer levels
+_MOST_FIELDS = 5_000
 # The digits that a float keeps
 _DIGITS = 15
 
@@ -98,13 +103,53 @@ def is_avro_schema(content: Any) -> bool:
     )
 
 
+class _TooManyError(Exception):
+    """A schema has more fields than a payload can hold.
+
+    Args:
+        level: The deepest level of the fields that were read.
+    """
+
+    def __init__(self, level: int) -> None:
+        super().__init__(level)
+        self.level = level
+
+
+def _with_fewer_levels(read: Callable[[int], Kinds]) -> Kinds:
+    """What `read` gives with the most levels that keep the number of fields small."""
+    deepest = _DEEPEST
+    while True:
+        try:
+            return read(deepest)
+        except _TooManyError as error:
+            # A limit that leaves out none of these fields would end in the same way
+            deepest = max(1, min(deepest, error.level) - 1)
+
+
 class _Reader:
     """What the readers of both kinds of schema share."""
 
-    def __init__(self) -> None:
+    def __init__(self, deepest: int = _DEEPEST) -> None:
         self.found = Kinds()
         self._place = ""
         self._ignored: Dict[str, List[str]] = {}
+        self._deepest = deepest
+        self._fields = 0
+        self._level = 0
+
+    def _enter(self, path: Tuple[str, ...]) -> None:
+        """Counts a field.
+
+        Args:
+            path: Where it is.
+
+        Raises:
+            _TooManyError: If there are too many, and fewer levels would help.
+        """
+        self._fields += 1
+        self._level = max(self._level, len(path))
+        if self._fields > _MOST_FIELDS and self._deepest > 1:
+            raise _TooManyError(self._level)
 
     def _row(
         self, path: Sequence[str], kind: str, written: str, note: str = ""
@@ -119,7 +164,10 @@ class _Reader:
 
     def _finish(self) -> Kinds:
         for what, names in self._ignored.items():
-            shown = ", ".join(dict.fromkeys(names))
+            each = list(dict.fromkeys(names))
+            shown = ", ".join(each[:_NAMED])
+            if len(each) > _NAMED:
+                shown += f" and {len(each) - _NAMED} more"
             self.found.notes.append(f"Not followed: {what} of {shown}.")
         self.found.notes.append(
             "The schema has no counts, so these are assumptions: an optional field is "
@@ -309,8 +357,8 @@ class _EndlessError(Exception):
 
 
 class _JsonSchema(_Reader):
-    def __init__(self, root: Mapping[str, Any]):
-        super().__init__()
+    def __init__(self, root: Mapping[str, Any], deepest: int = _DEEPEST):
+        super().__init__(deepest)
         self._root = root
 
     def read(self, name: str) -> Kinds:
@@ -491,8 +539,9 @@ class _JsonSchema(_Reader):
         return _object(inside)
 
     def _value(self, part: _Part, path: Tuple[str, ...]) -> Any:
-        if len(path) > _DEEPEST:
-            self._ignore(f"what is more than {_DEEPEST} levels deep", path)
+        self._enter(path)
+        if len(path) > self._deepest:
+            self._ignore(f"what is more than {self._deepest} levels deep", path)
             return NOTHING
         try:
             schema = self._whole(part, path)
@@ -793,7 +842,7 @@ def read_json_schema(schema: Mapping[str, Any], name: str) -> Kinds:
     Raises:
         ValueError: If the schema is not of an object, or refers to another file.
     """
-    return _JsonSchema(schema).read(name)
+    return _with_fewer_levels(lambda deepest: _JsonSchema(schema, deepest).read(name))
 
 
 # Avro
@@ -818,8 +867,8 @@ _PRIMITIVES = frozenset(
 
 
 class _Avro(_Reader):
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, deepest: int = _DEEPEST) -> None:
+        super().__init__(deepest)
         self._named: Dict[str, Mapping[str, Any]] = {}
 
     def read(self, records: Iterable[Mapping[str, Any]]) -> Kinds:
@@ -862,6 +911,7 @@ class _Avro(_Reader):
         found = {}
         for each in schema["fields"]:
             name = each["name"]
+            self._enter((*path, name))
             value = self._value(
                 each["type"], (*path, name), space, (*inside, id(schema))
             )
@@ -929,8 +979,11 @@ class _Avro(_Reader):
         if logical is not None:
             self._ignore(f"logicalType {logical}", path)
         if kind == "record":
-            if id(schema) in inside or len(path) > _DEEPEST:
+            if id(schema) in inside:
                 self._ignore("the part that holds itself", path)
+                return NOTHING
+            if len(path) > self._deepest:
+                self._ignore(f"what is more than {self._deepest} levels deep", path)
                 return NOTHING
             return self._record(schema, path, _space_of(schema, space), inside)
         if kind in ("array", "map"):
@@ -1008,4 +1061,5 @@ def read_avro_schema(schema: Any) -> Kinds:
     Raises:
         ValueError: If a type is used and not defined.
     """
-    return _Avro().read(schema if isinstance(schema, list) else [schema])
+    records = schema if isinstance(schema, list) else [schema]
+    return _with_fewer_levels(lambda deepest: _Avro(deepest).read(records))

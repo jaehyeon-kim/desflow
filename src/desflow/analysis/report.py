@@ -3,7 +3,8 @@ artifacts.
 
 `run_experiment` writes the artifacts and then this report, and `desflow report` builds
 it again from the same files, so the two never differ. Every section says so when
-it has nothing to report, rather than inventing content.
+it has nothing to report, rather than inventing content; those of a search, of effects and
+of uncertain inputs are left out of an experiment that has none.
 """
 
 import json
@@ -11,12 +12,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Sequence, Tuple, Union
 
+from desflow.analysis.intervals import widened
+from desflow.analysis.precision import precision_text
 from desflow.analysis.results import (
+    BEST_FILE,
     CHECKS_FILE,
     COMPARISONS_FILE,
+    EFFECTS_FILE,
     REPORT_FILE,
     EXPERIMENT_FILE,
     SUMMARY_FILE,
+    TRIALS_FILE,
+    UNCERTAINTY_FILE,
     read_csv,
     read_json,
 )
@@ -110,6 +117,8 @@ class _Artifacts:
     summary: List[Dict[str, str]]
     comparisons: List[Dict[str, str]]
     checks: List[Dict[str, str]]
+    effects: List[Dict[str, str]]
+    uncertainty: List[Dict[str, str]]
     measures: List[str]
     counts: List[str]
     designs: List[str]
@@ -139,6 +148,10 @@ def _artifacts(folder: Path) -> _Artifacts:
         summary=_rows(folder, SUMMARY_FILE, False),
         comparisons=_rows(folder, COMPARISONS_FILE, bool(experiment.get("compare"))),
         checks=_rows(folder, CHECKS_FILE, bool(experiment.get("checks"))),
+        effects=_rows(folder, EFFECTS_FILE, False),
+        uncertainty=_rows(
+            folder, UNCERTAINTY_FILE, bool(experiment.get("inputs_range"))
+        ),
         measures=settings["measures"],
         counts=experiment["counts"],
         designs=[d["name"] for d in experiment["designs"]],
@@ -194,7 +207,8 @@ def _run_settings(artifacts: _Artifacts) -> List[str]:
     settings = artifacts.settings
     lines: List[str] = []
     warmup = settings.get("warmup") or 0
-    horizon = settings["until"] - warmup
+    start = settings.get("initial_time") or 0
+    horizon = settings["until"] - start - warmup
     pairing = (
         "common: every design runs with the same seeds"
         if settings["pairing"] == "common"
@@ -203,16 +217,18 @@ def _run_settings(artifacts: _Artifacts) -> List[str]:
     lines += _table(
         ["Setting", "Value"],
         [
+            *([["Start of the clock", f"{_number(start)} s"]] if start else []),
             ["Until, where arrivals stop", f"{_number(settings['until'])} s"],
             ["Stop", _end_setting(settings.get("stop"), "none")],
             ["Drain", _end_setting(settings.get("drain"), "no")],
             ["Warm-up", f"{_number(warmup)} s"],
             [
                 "Measured horizon",
-                f"{_number(horizon)} s, until minus the warm-up, for a run that "
-                "ends at until",
+                f"{_number(horizon)} s, until minus "
+                + ("the start and " if start else "")
+                + "the warm-up, for a run that ends at until",
             ],
-            ["Replications", f"{settings['replications']} per design"],
+            ["Replications", _replications(artifacts)],
             [
                 "Seed",
                 f"{settings['seed']}, which the replications' seeds are spawned from",
@@ -231,6 +247,228 @@ def _run_settings(artifacts: _Artifacts) -> List[str]:
                 or "none: the model as written",
             ]
             for d in experiment["designs"]
+        ],
+    )
+    return lines
+
+
+def _replications(artifacts: _Artifacts) -> str:
+    """How often each design ran, and for a search each trial."""
+    precision = artifacts.experiment.get("precision")
+    if precision is not None:
+        return (
+            f"{precision['replications']} per design: {artifacts.settings['replications']} "
+            f"to begin with, then more until the precision was reached, "
+            f"{precision['max_replications']} at most"
+        )
+    search = artifacts.experiment.get("search")
+    if search is None:
+        return f"{artifacts.settings['replications']} per design"
+    return (
+        f"{search['replications']} per trial, and {search['run_again_replications']} with "
+        f"new seeds for each setting that was run again"
+    )
+
+
+def _settings(settings: Dict[str, Any]) -> str:
+    """The value of each control, as a table cell."""
+    return ", ".join(f"`{path}` = {_number(v)}" for path, v in settings.items())
+
+
+def _limit(row: Dict[str, Any]) -> str:
+    return f"`{row['measure']}` {row['bound']} {_number(row['limit'])}"
+
+
+def _search(artifacts: _Artifacts) -> List[str]:
+    """The lines of the Search section, below its heading."""
+    search = artifacts.experiment["search"]
+    kind, weights = search["goal"]["kind"], search["goal"]["weights"]
+    names = ", ".join(
+        f"`{name}`"
+        + (f" with the weight {_number(weight)}" if len(weights) > 1 else "")
+        for name, weight in weights.items()
+    )
+    limits = [
+        _limit(check | {"bound": bound, "limit": check[bound]})
+        for check in search["keep"]
+        for bound in ("max", "min")
+        if check[bound] is not None
+    ]
+    label = "Distance" if kind == "match" else "Goal"
+    lines = [
+        (
+            "Match the observed values of "
+            if kind == "match"
+            else f"{kind.capitalize()} "
+        )
+        + names
+        + (f", and keep {' and '.join(limits)}" if limits else "")
+        + ".",
+        "",
+    ]
+    tried = f"The search tried {search['trials']} settings"
+    if search["complete"]:
+        lines.append(f"{tried}, which are all there are.")
+    elif search["settings"] is not None:
+        lines.append(f"{tried} of {search['settings']}, so a better one may exist.")
+    else:
+        lines.append(f"{tried} of a continuous range, so a better one may exist.")
+    lines[-1] += f" `{TRIALS_FILE}` has a row for each."
+    again = search["run_again"]
+    chosen = again[0]
+    found = search["answer"] is not None
+    lines += ["", "**Answer:** " + _settings(chosen["settings"]) + "." if found else ""]
+    if not found:
+        lines[-1] = (
+            f"**No setting kept the limits.** The closest, trial {chosen['trial']}, has "
+            f"{_settings(chosen['settings'])}."
+        )
+    else:
+        lines[-1] += f" `{BEST_FILE}` holds it."
+    lines += [
+        "",
+        f"The best settings were run again with new seeds, {search['run_again_replications']} "
+        f"replications each, because the best of many trials is partly luck:",
+        "",
+    ]
+    lines += _table(
+        ["Trial", "Setting", label, "Interval", "Limits"],
+        [
+            [
+                each["trial"],
+                _settings(each["settings"]),
+                _number(each["goal"]),
+                _interval(each),
+                "; ".join(
+                    f"{_limit(row)}: {_number(row['value'])}, "
+                    + ("kept" if row["passed"] else "broken")
+                    for row in each["limits"]
+                )
+                or "none",
+            ]
+            for each in again
+        ],
+    )
+    notes = [
+        f"{_limit(row)} holds the answer back: {row['trials']} of the trials had a better "
+        f"{label.lower()} and broke it."
+        for row in search.get("held_by", [])
+    ]
+    notes += [
+        f"`{path}` is at the {'lowest' if end == 'low' else 'highest'} value the search "
+        f"allowed, so a better setting may lie beyond it."
+        for path, end in search.get("at_end", {}).items()
+    ]
+    if notes:
+        lines += ["", *(f"- {note}" for note in notes)]
+    if kind == "match":
+        lines += ["", *_calibration(search)]
+    return lines
+
+
+def _calibration(search: Dict[str, Any]) -> List[str]:
+    """What a calibration leaves: the difference of each measure, and the range of each
+    control that explains the observed values as well."""
+    lines = _table(
+        ["Measure", "Observed", "Simulated", "Difference"],
+        [
+            [
+                f"`{row['measure']}`",
+                _number(row["observed"]),
+                _number(row["simulated"]),
+                f"{row['difference'] * 100:+.1f}%",
+            ]
+            for row in search["matched"]
+        ],
+    )
+    lines += [
+        "",
+        "The trials below come as close to the observed values as the best one, within the "
+        "noise of the replications. A wide range says that the observed values do not "
+        "settle the control, or that two controls can take each other's place. A range "
+        "ends at the nearest value tried that fits worse, or at the end of what was "
+        "searched, so few trials leave it wide.",
+        "",
+    ]
+    lines += _table(
+        ["Control", "Searched", "As close as the best", "Trials"],
+        [
+            [
+                f"`{path}`",
+                _interval(search["controls"][path]),
+                _interval(row),
+                row["trials"],
+            ]
+            for path, row in search["ranges"].items()
+        ],
+    )
+    return lines
+
+
+def _effects(artifacts: _Artifacts) -> List[str]:
+    """The lines of the Effects section, below its heading."""
+    lines = [
+        "The effect of a path is the change of the measure from its first value to its "
+        "second, as the mean over the other paths. An interaction says how much the "
+        "effect of one path depends on the other: half the difference between its effect "
+        "at the other's second value and at its first.",
+        "",
+    ]
+    several = len({row["variant"] for row in artifacts.effects}) > 1
+    lines += _table(
+        [*(["Variant"] if several else []), "Measure", "Effect of", "Change", "Effect"]
+        + ["Interval"],
+        [
+            [
+                *([row["variant"]] if several else []),
+                f"`{row['measure']}`",
+                f"`{row['path']}`" + (f" with `{row['with']}`" if row["with"] else ""),
+                "interaction"
+                if row["with"]
+                else f"{_number(row['first'])} to {_number(row['second'])}",
+                _number(row["effect"]),
+                _interval(row),
+            ]
+            for row in artifacts.effects
+        ],
+    )
+    return lines
+
+
+def _uncertainty(artifacts: _Artifacts) -> List[str]:
+    """The lines of the Uncertain Inputs section, below its heading."""
+    ranges = artifacts.experiment["inputs_range"]
+    lines = [
+        "Each replication drew its own value of these inputs: "
+        + ", ".join(f"`{path}` from {_interval(each)}" for path, each in ranges.items())
+        + ". The range from 5% to 95% of the replications holds what the inputs leave "
+        "open and the luck of single runs. For the part of the luck, run the experiment "
+        "without `inputs_range` and compare. More replications do not make the range "
+        "narrower, as they do the interval of a mean.",
+        "",
+        "The rank correlation, from -1 to 1, says how closely the measure follows the "
+        "input. One that is not beyond chance could come from an input without an effect.",
+        "",
+    ]
+    lines += _table(
+        [
+            "Design",
+            "Measure",
+            "5% to 95%",
+            "Input",
+            "Rank correlation",
+            "Beyond chance",
+        ],
+        [
+            [
+                row["design"],
+                f"`{row['measure']}`",
+                _interval(row),
+                f"`{row['input']}`",
+                f"{float(row['rank_correlation']):.2f}",
+                "yes" if row["beyond_chance"] == "True" else "no",
+            ]
+            for row in artifacts.uncertainty
         ],
     )
     return lines
@@ -301,7 +539,49 @@ def _results(artifacts: _Artifacts) -> List[str]:
             if r["statistic"] in measures
         ],
     )
+    count = len([r for r in summary if r["statistic"] in measures])
+    if count > 1:
+        lines += ["", _together(count, settings["level"])]
+    precision = artifacts.experiment.get("precision")
+    if precision is not None:
+        lines += ["", precision_text(precision)]
     return lines
+
+
+def _together(count: int, level: float) -> str:
+    """What `count` intervals at `level` claim one by one and all at once."""
+    alone, share = f"{level * 100:g}%", 1 - count * (1 - level)
+    return (
+        f"Each of these {count} intervals holds its true value with {alone} confidence. "
+        + (
+            f"The confidence that all {count} do so at once is at least {share * 100:.3g}%."
+            if share > 0
+            else f"Nothing is certain for all {count} at once: expect one or more to miss."
+        )
+    )
+
+
+def _still_apart(rows: Sequence[Dict[str, str]], level: float) -> List[str]:
+    """Whether the differences that exclude 0 one by one still do when all the comparisons
+    are claimed together."""
+    apart, lost = 0, []
+    for row in rows:
+        difference, half = float(row["difference"]), float(row["half_width"])
+        if not abs(difference) > half:
+            continue
+        apart += 1
+        if abs(difference) <= widened(half, int(row["n"]), level, len(rows)):
+            lost.append(f"`{row['measure']}` of {row['variant']}")
+    if not apart:
+        return []
+    wide = f"With intervals wide enough to claim all of them at {level * 100:g}%, "
+    if not lost:
+        return [f"{wide}every difference that excludes 0 still does."]
+    return [
+        f"{wide}{'this difference no longer excludes' if len(lost) == 1 else 'these differences no longer exclude'} "
+        f"0: {', '.join(lost)}. Run more replications before you rely on "
+        f"{'it' if len(lost) == 1 else 'them'}."
+    ]
 
 
 def _comparisons(artifacts: _Artifacts) -> List[str]:
@@ -350,6 +630,13 @@ def _comparisons(artifacts: _Artifacts) -> List[str]:
             ],
             rows,
         )
+        if len(comparisons) > 1:
+            level = artifacts.settings["level"]
+            told = [
+                _together(len(comparisons), level),
+                *_still_apart(comparisons, level),
+            ]
+            lines += ["", " ".join(told)]
     else:
         lines.append("No comparisons were requested.")
     return lines
@@ -426,14 +713,27 @@ _SECTIONS: Tuple[Tuple[str, Callable[[_Artifacts], List[str]]], ...] = (
     ("Assumptions", _assumptions),
     ("Inputs and Provenance", _inputs),
     ("Run Settings", _run_settings),
+    ("Search", _search),
     ("Counts", _counts),
     ("Results", _results),
+    ("Uncertain Inputs", _uncertainty),
+    ("Effects", _effects),
     ("Comparisons", _comparisons),
     ("Checks", _checks),
     ("Observed Comparison", _observed),
     ("Limits", _limits),
     ("Missing Inputs", _missing),
 )
+
+
+def _left_out(artifacts: _Artifacts) -> List[str]:
+    """The sections of what only some experiments have, for one without it."""
+    has = {
+        "Search": "search" in artifacts.experiment,
+        "Uncertain Inputs": bool(artifacts.uncertainty),
+        "Effects": bool(artifacts.effects),
+    }
+    return [heading for heading, present in has.items() if not present]
 
 
 def build_report(folder: Union[str, Path]) -> str:
@@ -456,7 +756,10 @@ def build_report(folder: Union[str, Path]) -> str:
     try:
         artifacts = _artifacts(Path(folder))
         lines = [f"# Experiment: {artifacts.experiment['experiment']}"]
+        left_out = _left_out(artifacts)
         for heading, section in _SECTIONS:
+            if heading in left_out:
+                continue
             lines += ["", f"## {heading}", "", *section(artifacts)]
     except json.JSONDecodeError as exc:
         raise ValueError(

@@ -34,6 +34,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             yield env.timeout(86400)
             env.process(flow(key))
 
+    # --8<-- [start:key]
     def flow(key):
         """The features of a customer now, then the label 7 days later."""
         moment = START + timedelta(seconds=env.now)
@@ -58,6 +59,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             "churned": bool(rng.random() < chance),
         }
         env.publish_event(key, label, task="label", instance=instance)
+
+    # --8<-- [end:key]
 
     for number in range(1, 6):
         env.process(customer(f"customer-{number}"))

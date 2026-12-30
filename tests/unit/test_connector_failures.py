@@ -165,6 +165,9 @@ def test_iceberg_loses_only_the_failed_commit(name, make, until, run, tmp_path, 
         "c", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh"
     )
     sink = IcebergStorageEgress(catalog=catalog, default_table="sim.t")
+    # One commit for each batch: the batches that wait are joined into one commit, so
+    # which records the failed one holds would depend on how fast the first is
+    sink._joins = lambda prepared: False
     appended: List[int] = []
     failing = _fail_on(2, appended, Table.append)
     with (
@@ -278,6 +281,8 @@ def test_kafka_sends_the_rest_of_a_batch_after_a_failed_send(
     sink = KafkaEgress(bootstrap_servers="b:9092", topic_router=lambda d: "t")
     with (
         patch("desflow.connectors.egress.kafka.AIOKafkaProducer", producer),
+        # The stand-in takes each record by itself
+        patch("desflow.connectors.egress.kafka._takes_batches", lambda settings: False),
         patch.object(KafkaEgress, "_create_topics", lambda self: None),
         caplog.at_level(logging.WARNING),
     ):

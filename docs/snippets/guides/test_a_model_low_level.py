@@ -20,6 +20,7 @@ from desflow import (
     DynamicResource,
     Sampler,
     SimParameter,
+    SimulationContext,
 )
 
 logging.getLogger("desflow").setLevel(logging.WARNING)
@@ -46,9 +47,8 @@ def orders(env, packers, sampler):
         env.process(pack_order(env, packers, task_id))
 
 
-def results(packers=2, rate=0.5, seed=42) -> dict:
-    """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
-    env = DynamicRealtimeEnvironment(factor=0)
+def model(env, sampler, packers=2, rate=0.5):
+    """Builds the shop in the environment it is given, and returns its arrivals."""
     env.registry.register_sim_parameter(
         SimParameter(
             sim_id="Shop",
@@ -56,9 +56,15 @@ def results(packers=2, rate=0.5, seed=42) -> dict:
             resources={"packers": CapacityConfig(current_cap=packers, max_cap=10)},
         )
     )
-    env.setup_stats("Shop", "typical", interval=600)
     unit = DynamicResource(env, "Shop", "packers")
-    env.process(orders(env, unit, Sampler(seed=seed)))
+    return [env.process(orders(env, unit, sampler))]
+
+
+def results(packers=2, rate=0.5, seed=42) -> dict:
+    """Runs ten minutes of the shop and returns the orders packed and the mean wait."""
+    env = DynamicRealtimeEnvironment(factor=0)
+    env.setup_stats("Shop", "typical", interval=600)
+    model(env, Sampler(seed=seed), packers, rate)
     env.run(until=600)
     readings = env.stats.readings()
     env.teardown()
@@ -70,6 +76,11 @@ def results(packers=2, rate=0.5, seed=42) -> dict:
 
 
 # --8<-- [end:shop]
+
+# --8<-- [start:app]
+# `desflow test test_a_model_low_level.py` runs the tests of tests.yaml on this context
+app = SimulationContext(sim_id="Shop", factor=0, random_seed=42).add_low_level(model)
+# --8<-- [end:app]
 
 
 def test_more_packers_shorten_the_wait():

@@ -29,10 +29,13 @@ def build() -> SimulationContext:
     app.add_service("pack", dist="normal", mean=240, std=60)
     app.add_arrival("orders", "exponential", rate=0.015, spawn="order")
 
+    # --8<-- [start:key]
     @app.task(name="order", resource_id="packers", service_id="pack")
     def order(task_id):
         """Packs one order."""
         return {"event_type": "packed", "order_id": task_id}
+
+    # --8<-- [end:key]
 
     return app
 

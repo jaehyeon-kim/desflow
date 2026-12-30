@@ -93,6 +93,7 @@ def build(env: DynamicRealtimeEnvironment) -> None:
         auctions.append(row["auction_id"])
         return row
 
+    # --8<-- [start:key]
     def bid():
         counts["bid"] += 1
         return {
@@ -101,6 +102,8 @@ def build(env: DynamicRealtimeEnvironment) -> None:
             "price": integer(price, 100, 2000),
             "bid_time": iso(),
         }
+
+    # --8<-- [end:key]
 
     def arrival(name, task, make, rate, initial=0):
         """Starts `initial` entities at time 0, then one after each gap."""

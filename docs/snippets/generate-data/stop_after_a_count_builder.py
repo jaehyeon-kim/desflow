@@ -4,7 +4,7 @@ The builder version of `stop_after_a_count.yaml`: an order every 2 seconds, ende
 `max_events` after 12.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/stop_after_a_count_builder.py
+Run it with: python stop_after_a_count_builder.py
 """
 
 import logging

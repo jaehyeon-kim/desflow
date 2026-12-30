@@ -220,6 +220,7 @@ def test_one_shot_signal_fired_twice_is_dropped_under_continue():
     # no waiter; the run reaches until with no error
     records = run_builder(app, 6, on_unhandled_failure="continue")
     assert times(records, "shut") == [1.0, 4.0]
+    assert app.signal("closing").count == 1
 
 
 # -------------------------------------------------------------------- running (P7)
@@ -295,9 +296,8 @@ def test_subscribe_interrupts_when_the_event_happens():
 # --------------------------------------------------------- process expression (E3)
 
 
-def test_process_name_and_target_in_an_expression():
-    """`process.name` and `process.target` read the running task and what it waits
-    on, routing `next`."""
+def test_process_name_in_an_expression():
+    """`process.name` reads the running task, here to route `next`."""
     app = SimulationContext("S", factor=0.0)
     app.add_service("svc", dist="constant", value=1)
 

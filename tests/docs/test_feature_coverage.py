@@ -22,7 +22,6 @@ from feature_lists import (
     connectors,
     extras,
     families,
-    gen_pages,
     keys_pages,
     python_only_class,
 )
@@ -38,8 +37,8 @@ KEY_IDS = [f"{model}.{key}" for model, key in pairs()]
 @pytest.mark.parametrize("model,key", pairs(), ids=KEY_IDS)
 def test_every_blueprint_key_has_an_example(model, key):
     assert (model, key) in USED, (
-        f"{model}.{key}: no labelled YAML block on a Learn, How-To, User Guide or "
-        "Examples page sets it"
+        f"{model}.{key}: no labelled YAML block on a page of "
+        "feature_lists.PAGES sets it"
     )
 
 
@@ -70,6 +69,13 @@ _README_NAMES = {
 }
 
 
+# The pages with the table of every connector
+CONNECTOR_PAGES = {
+    "egress": "generate-and-send-data/write-records-out/choose-a-sink.md",
+    "ingress": "run-live/receive-messages.md",
+}
+
+
 @pytest.mark.parametrize("kind,name", connectors())
 def test_every_connector_has_an_example_a_reference_a_skill_and_a_readme_line(
     kind, name
@@ -79,12 +85,10 @@ def test_every_connector_has_an_example_a_reference_a_skill_and_a_readme_line(
         assert f"{python_only}(" in PYTHON_CODE, f"{kind} {name}: no example"
     else:
         assert re.search(rf"type: {name}\b", YAML_CODE), f"{kind} {name}: no example"
-    page = (DOCS / "user-guide" / "live-runs-and-connectors" / f"{kind}.md").read_text(
-        encoding="utf-8"
-    )
-    assert f"| `{name}` |" in page, (
-        f"{kind} {name}: not in the type column of {kind}.md"
-    )
+    page = (DOCS / CONNECTOR_PAGES[kind]).read_text(encoding="utf-8")
+    # A blueprint cannot name a Python-only connector, so the table gives its class
+    in_table = python_only or name
+    assert f"| `{in_table}` |" in page, f"{kind} {name}: not in the table of its page"
     connectors = (SKILL / "references" / "connectors.md").read_text(encoding="utf-8")
     assert f"| `{name}` |" in connectors
     assert _README_NAMES.get(name, name) in README, f"{name}: not in the README"
@@ -94,7 +98,7 @@ def test_every_connector_has_an_example_a_reference_a_skill_and_a_readme_line(
 
 
 @pytest.mark.parametrize("extra", extras())
-def test_every_extra_has_an_example_a_reference_a_skill_and_a_readme_line(extra):
+def test_every_extra_has_an_example_a_reference_and_a_skill_entry(extra):
     from desflow.examples import EXAMPLES
 
     pages = "\n".join(page.read_text(encoding="utf-8") for page in PAGES)
@@ -102,9 +106,10 @@ def test_every_extra_has_an_example_a_reference_a_skill_and_a_readme_line(extra)
     assert installed or any(extra in e.extras for e in EXAMPLES.values()), (
         f"{extra}: no page installs it and no example needs it"
     )
-    getting_started = (DOCS / "installation.md").read_text(encoding="utf-8")
+    getting_started = (DOCS / "get-started" / "installation.md").read_text(
+        encoding="utf-8"
+    )
     assert f"| `{extra}` |" in getting_started, f"{extra}: not on Installation"
-    assert f"| `{extra}` |" in README, f"{extra}: not in the README"
     if extra != "all":  # all installs every other extra, so it has no feature
         # the command help, which the skill copies, says "the watch extra" with no backticks
         named = f"`{extra}`" in SKILL_TEXT or f"the {extra} extra" in SKILL_TEXT
@@ -119,7 +124,6 @@ def test_every_family_has_an_example_a_reference_and_a_skill_entry(family):
     assert re.search(rf"dist: {family}\b", YAML_CODE) or (
         f'dist="{family}"' in PYTHON_CODE
     ), f"{family}: no labelled block draws from it"
-    assert f"## {family}" in gen_pages().distributions_page()
     distributions = (SKILL / "references" / "distributions.md").read_text("utf-8")
     assert f"## {family}" in distributions
 

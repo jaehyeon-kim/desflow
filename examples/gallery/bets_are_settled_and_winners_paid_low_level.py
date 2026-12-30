@@ -47,6 +47,7 @@ def build(env):
     gap.stream = "arrival.bets"
     bet_ids = itertools.count(1)
 
+    # --8<-- [start:key]
     def bet(key, instance):
         placed = {
             "bet_id": next(bet_ids),
@@ -71,6 +72,8 @@ def build(env):
             task="settle_bet",
             instance=instance,
         )
+
+    # --8<-- [end:key]
 
     def bets():
         for number in itertools.count(1):

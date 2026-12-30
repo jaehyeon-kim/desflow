@@ -1,33 +1,16 @@
 # Randomness and Seeds
 
-Run the busy shop twice, and the orders arrive at different times and take different times to pack. A stochastic model, one that draws random times, behaves this way, but its results are then hard to check or to compare. This page asks: **why do runs differ, and how can you reproduce one?**
+Run a model twice and you can get two different answers, because its orders arrive at random. This page explains why runs differ, and how a seed gives the same run again. You need this to check a result, to reproduce it on another machine, and to compare two versions of a model fairly.
 
-- **Decision:** how to set up runs so that a result can be checked and two versions of the model compared.
-- **Measures:** the times of one order's events, on repeated runs and after a second arrival is added.
-- **Runs:** runs of one minute: two with no seed, then repeated runs with the seed 42, with and without a second arrival.
-- **Assumptions:** orders arrive at random at 1.8 a second, and each packing time is drawn on its own, whatever the others were.
-
-## What You Will Learn
-
-This page shows how to:
-
-- see why two runs of a stochastic model differ;
-- repeat a run exactly with a seed;
-- add a part to a model without changing the random times of the others.
-
-## What You Add
-
-This page adds a seed, then a second arrival: returned parcels. The model simulates the busy hour from [Queues and Capacity](queues-and-capacity.md), using its answer of 3 packers. Packing times now vary: 1.5 seconds on average with a standard deviation of 0.5 seconds, drawn from a `normal` distribution.
-
-This page uses the normal only to get times that vary. [Choosing Inputs](../inputs/choosing-inputs.md) chooses packing times from data. [Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) explains why a normal is a poor model of a time. This one draws a value below 0 about once in 740 draws, and desflow raises such a draw to 0, so the step takes no time, as [Distributions](../../reference/distributions.md) says.
+The model is the busy shop from [Queues and Capacity](queues-and-capacity.md) with 3 packers. Packing times now vary too, with `packing: {dist: normal, mean: 1.5 s, std: 0.5 s}`: 1.5 seconds on average, and most of them within half a second of that.
 
 ---
 
 ## Run Twice
 
-A simulation draws its random times from a **random number stream**: a long sequence of numbers that looks random but is computed from a starting value, the **seed**. The same seed gives the same sequence, and so the same run. A simulation given no seed starts from a new seed each time, so two runs give two different sets of records.
+A computer does not make truly random numbers. It works them out one after another from a starting number, the **seed**. The numbers look random, and the same seed always gives the same ones.
 
-Save the files from [Full Files](#full-files) in one folder and run the commands there. desflow never runs without a seed. When you give none, it draws one, uses it, and logs it, so any run can be repeated afterwards:
+So two runs differ when they start from different seeds. If you give no seed, desflow picks a new one for each run and prints it, so that you can still repeat the run later. Save the files from [Full Files](#full-files) in one folder to try it:
 
 === "YAML"
 
@@ -49,13 +32,13 @@ Save the files from [Full Files](#full-files) in one folder and run the commands
 
 === "Low-level"
 
-    The low-level API never draws a seed for you: you pass one to `Sampler`. A `Sampler()` with no seed draws nothing at random, as [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md#how-it-works) explains. To start from a new seed each run, draw one yourself, for example with `secrets.randbelow(2**32)`, and print it.
+    The low-level API never draws a seed for you: you pass one to `Sampler`. A `Sampler()` with no seed draws nothing at random, as [Arrivals and Services](../../build-a-model/when-things-happen/arrivals-and-services.md#each-distribution-has-its-own-random-numbers) explains. To start from a new seed each run, draw one yourself, for example with `secrets.randbelow(2**32)`, and print it.
 
 ---
 
 ## Fix the Seed
 
-Set the seed once, and every run draws the same numbers:
+Set the seed in the model, and every run is the same run:
 
 === "YAML"
 
@@ -80,7 +63,7 @@ Set the seed once, and every run draws the same numbers:
     SEED = 42
     ```
 
-Repeating a run exactly is called **reproducibility**. It is what lets you check a result, show it to someone else, and see what a change to the model does on its own. Pick one order and follow it: the twelfth order, `orders-12`, has these events on every run with the seed 42:
+Follow one order to see it. The twelfth order has these three records on every run with the seed 42, on your machine too:
 
 <!-- records: twelfth-order -->
 ```text
@@ -89,13 +72,13 @@ Repeating a run exactly is called **reproducibility**. It is what lets you check
 [EVT] {'sim_ts': 8.080484400652141, 'timestamp': '...', 'key': 'orders-12', 'task': 'pack_order', 'instance': 11, 'value': {'event_type': 'order_packed'}}
 ```
 
-It is `queued` at 7.550, gets a packer at the same moment and is packed at 8.080: a wait of 0 seconds.
+It arrives at 7.550, starts at once and is packed at 8.080. Only `timestamp` differs, because it counts from the time at which you start the run. For files that are the same each time, [set the start date](../../run-live/speed-and-pacing.md) with `logical_start_time` too.
 
 ---
 
 ## Add Returns
 
-Now add returned parcels: one every 5 seconds on average (12 a minute), each recorded as it arrives. They do not use the packers.
+Now change the model. The shop also takes in returned parcels, one every 5 seconds on average, and notes each one as it arrives. The packers have nothing to do with them:
 
 === "YAML"
 
@@ -115,22 +98,13 @@ Now add returned parcels: one every 5 seconds on average (12 a minute), each rec
 
     ```python title="docs/snippets/tutorials/randomness_and_seeds.py:returns"
     # Returned parcels: one every 5 seconds on average
-    app.add_arrival("returns", dist="exponential", rate=0.2)
+    app.add_arrival("returns", dist="exponential", rate=0.2, spawn="receive_return")
 
 
     @app.task()
     def receive_return(task_id: int):
         # A return is recorded as it arrives; it does not use a packer
         return {"event_type": "return_received"}
-
-
-    @app.arrival_loop("returns")
-    def return_generator(context: SimulationContext):
-        task_id = 0
-        while True:
-            parcel = yield context.wait_for_arrival("returns")
-            context.spawn(receive_return(task_id, entity=parcel))
-            task_id += 1
     ```
 
 === "Low-level"
@@ -155,27 +129,25 @@ Now add returned parcels: one every 5 seconds on average (12 a minute), each rec
 
     `Sampler(seed=SEED)` makes one generator per name, `sampler.generator("arrival.returns")`, from the seed and the name. The registry names each distribution it registers by its path without the sim id, such as `arrival.returns`. `sampler.sample(config)` draws from the generator of that name. Your own code can take a sequence of its own the same way.
 
-A task with no service and no resource, such as `receive_return`, takes no time: it publishes its payload as soon as the arrival starts it.
+Run it again with the seed 42. `orders-12` has the same three records at the same times. That is not obvious: the returns need random numbers too, so you might expect them to use up numbers that the orders had before.
 
-Run it with the seed 42. `orders-12` has the same three events as before, at the same times. Adding an arrival changed nothing for the orders, because each distribution draws from a random number stream of its own, named by its registry path without the sim id. The orders draw from `arrival.orders`, packing from `service.packing`, and the new returns from `arrival.returns`. Look at the two runs side by side:
+They do not, because every arrival and every service has a sequence of random numbers of its own, made from the seed and its name:
 
 ![With the seed 42, the first run draws arrival.orders and service.packing; the second run, with returns added, draws the same numbers from those two streams and adds a stream of its own, arrival.returns](../../assets/diagrams/seed-sequences.png)
 
-With one shared stream, the returns would take some of the numbers the orders and packing used to get, and every later time would shift. The name is part of the stream. Renaming a service, an arrival or a task that routes by weights therefore gives it a new stream, and a run with the same seed then gives other results. [Busy Hour Figures](../concepts/output-analysis.md#busy-hour-figures) lists two such runs: the same measured packing times give 1.81 or 2.01 seconds of mean wait, depending on the service's name.
+This is what makes a comparison fair. Suppose you add a packer and the wait falls. Both runs had the same orders at the same moments, so the packer caused the difference, and not luck. [Comparing Designs](../studies/comparing-designs.md) builds on this.
+
+One thing to remember: the name is part of the sequence. If you rename the service `packing`, it draws other numbers, and the same seed gives slightly different results.
 
 ---
 
-## What You Get and Why
-
-Why do runs differ, and how can you reproduce one? Runs differ because they start their random number streams from different seeds. Repeat a run by supplying the same seed: `random_seed: 42` in the blueprint, `random_seed=42` on `SimulationContext`, `Sampler(seed=42)` in the low-level API, or `desflow run --seed 42`. With it, **the twelfth order waits 0 seconds** on every run, and still 0 seconds after the returns are added.
-
-One stream per input means that two versions of a model run with the same seed see the same arrivals and the same service times wherever they share them. A difference between their results then comes from the change, not from different random numbers. Each node of a generated value, such as a `uniform` or a `fake` field, also has a stream of its own, so adding a generated field never moves an arrival or a service draw. This is called **common random numbers** ([Output Analysis](../concepts/output-analysis.md#comparing-designs) explains it), and it is how two designs are compared fairly. [Arrivals and Services](../../user-guide/model-parts/arrivals-and-services.md) describes how each stream is made, and [Distributions](../../reference/distributions.md) lists every family with its parameters.
-
 ## Key Takeaways
 
-- A seed fixes the random numbers, so the same seed gives the same run. A YAML or builder run that was given no seed draws one and logs it, so it can be repeated.
-- Each distribution draws from its own random number stream, named after its registry path, so adding an arrival leaves the other draws as they were.
-- Renaming a service, an arrival or a weighted route gives it a new stream, and the results change with the same seed.
+- Runs differ because they start from different seeds. The same seed gives the same run.
+- A run without a seed prints the one it picked, so you can repeat it.
+- Each arrival and service has random numbers of its own, so adding a part leaves the others as they were. Renaming a part changes its numbers.
+
+[Common Mistakes](../concepts/common-mistakes.md#choosing-a-normal-or-uniform-by-habit) says why the `normal` distribution, used here only to make packing times vary, is a poor choice for a real one. [Arrivals and Services](../../build-a-model/when-things-happen/arrivals-and-services.md#repeat-a-run) has the exact rules for seeds.
 
 ---
 
@@ -245,7 +217,7 @@ One stream per input means that two versions of a model run with the same seed s
             .add_resource("packers", current_cap=3, max_cap=10)
             # Packing varies: 1.5 seconds on average, with a standard deviation of 0.5
             .add_service("packing", dist="normal", mean=1.5, std=0.5)
-            .add_arrival("orders", dist="exponential", rate=1.8)
+            .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
             .add_egress(ConsoleEgress())
         )
 
@@ -255,32 +227,14 @@ One stream per input means that two versions of a model run with the same seed s
             return {"event_type": "order_packed"}
 
 
-        @app.arrival_loop("orders")
-        def order_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                order = yield context.wait_for_arrival("orders")
-                context.spawn(pack_order(task_id, entity=order))
-                task_id += 1
-
-
         # Returned parcels: one every 5 seconds on average
-        app.add_arrival("returns", dist="exponential", rate=0.2)
+        app.add_arrival("returns", dist="exponential", rate=0.2, spawn="receive_return")
 
 
         @app.task()
         def receive_return(task_id: int):
             # A return is recorded as it arrives; it does not use a packer
             return {"event_type": "return_received"}
-
-
-        @app.arrival_loop("returns")
-        def return_generator(context: SimulationContext):
-            task_id = 0
-            while True:
-                parcel = yield context.wait_for_arrival("returns")
-                context.spawn(receive_return(task_id, entity=parcel))
-                task_id += 1
 
 
         if __name__ == "__main__":

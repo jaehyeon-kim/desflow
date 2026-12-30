@@ -1,4 +1,4 @@
-"""The How-To pages of Records and Kafka run, and show what they say.
+"""The Kafka pages run, and show what they say.
 
 The scripts name a broker, a registry or a connector's service. A test runs each form
 unpaced with the Kafka producer replaced by one that keeps its messages, as
@@ -31,7 +31,7 @@ from how_to_support import (
 from desflow import InMemoryEgress, KafkaDecisions, PythonDecisions, SimulationContext
 from desflow.connectors.ingress.base import BaseIngress
 
-HOW_TO = Path(__file__).resolve().parents[2] / "docs" / "how-to" / "records-and-kafka"
+PAGES = Path(__file__).resolve().parents[2] / "docs/generate-and-send-data/kafka"
 
 
 def _routing_forms(tmp_path, monkeypatch, blueprint, router=False):
@@ -104,7 +104,7 @@ def test_a_router_sends_the_same_records_to_the_same_topics(tmp_path, monkeypatc
 
 def _page_output(page, language="text"):
     """The text blocks of a page."""
-    text = (HOW_TO / page).read_text(encoding="utf-8")
+    text = (PAGES / page).read_text(encoding="utf-8")
     return re.findall(rf"```{language}\n(.*?)\n```", text, re.S)
 
 
@@ -185,7 +185,7 @@ def test_avro_forms_send_the_predictions_as_avro(
     asyncio.run(check.show_first_prediction())
     printed = capsys.readouterr().out.strip()
     assert FakeConsumer.settings["topics"] == ("ml-predictions",)
-    shown = _page_output("avro-and-pydantic.md")[0]
+    shown = _page_output("avro-and-schema-registry.md")[0]
     stamp = r"'timestamp': '[^']+'"
     assert re.sub(stamp, "", printed) == re.sub(stamp, "", shown)
 
@@ -267,7 +267,7 @@ def test_json_schema_and_protobuf_forms_send_the_orders_in_two_formats(
 
     FakeConsumer.messages = [v for t, _, v in forms["yaml"] if t == "orders-json"][:1]
     monkeypatch.setattr(serializers, "AIOKafkaConsumer", FakeConsumer)
-    shown = _page_output("json-schema-and-protobuf.md")[0].splitlines()
+    shown = _page_output("json-schema-protobuf-glue.md")[0].splitlines()
     asyncio.run(serializers.show_first_order("orders-json"))
     FakeConsumer.messages = [v for t, _, v in forms["yaml"] if t == "orders-protobuf"][
         :1
@@ -285,6 +285,7 @@ def _security_files(tmp_path):
         tmp_path,
         GUIDES / "kafka_security.py",
         GUIDES / "kafka_security_connections.py",
+        GUIDES / "kafka_security_registry_connection.py",
         GUIDES / "kafka_security_low_level.py",
         YAML / "kafka_security.yaml",
         YAML / "kafka_security_mtls.yaml",
@@ -303,6 +304,7 @@ def _security_files(tmp_path):
         "kafka_security_registry_low_level",
         "kafka_security",
         "kafka_security_connections",
+        "kafka_security_registry_connection",
         "kafka_security_low_level",
     ):
         sys.modules.pop(name, None)
@@ -354,7 +356,7 @@ def test_sasl_forms_pass_the_credentials_to_the_producer(tmp_path, monkeypatch, 
         if topic == "sim-events"
     ]
     asyncio.run(connections.show_events())
-    shown = _page_output("kafka-security.md")[0].splitlines()
+    shown = _page_output("connect-to-secure-kafka.md")[0].splitlines()
     stamp = r'"timestamp":"[^"]+"'
     printed = capsys.readouterr().out.splitlines()
     assert [re.sub(stamp, "", p) for p in printed] == [
@@ -482,7 +484,7 @@ def test_registry_forms_pass_the_settings_to_the_registry(
     monkeypatch.setattr(httpx, "Client", client)
     _security_files(tmp_path)
     monkeypatch.chdir(tmp_path)
-    connections = _load_from(tmp_path, "kafka_security_connections")
+    connections = _load_from(tmp_path, "kafka_security_registry_connection")
     forms = {}
     with kafka_messages() as (sent, _):
         yaml_app = SimulationContext.from_yaml(
@@ -549,7 +551,7 @@ class _Glue:
 
 
 def test_glue_serializers_round_trip_the_order_record(monkeypatch):
-    """The Glue serializers of the Use Schema Serializers page take the same record,
+    """The Glue serializers of the JSON Schema and Protobuf page take the same record,
     and the Protobuf one is given the text of shop_record.proto as its schema."""
     pytest.importorskip("boto3")
     pytest.importorskip("fastjsonschema")
@@ -675,9 +677,12 @@ def test_shop_record_module_declares_the_fields_of_the_proto_file(tmp_path):
     copy_into(tmp_path, GUIDES / "shop_record_pb2.py")
     shop_record = _load_from(tmp_path, "shop_record_pb2").ShopRecord
     assert shop_record.DESCRIPTOR.full_name == "com.desflow.shop.ShopRecord"
-    for message in shop_record.DESCRIPTOR.file.message_types_by_name.values():
-        for field in message.fields:
-            assert f"{field.name} = {field.number};" in text
+    declared = [
+        (field.name, str(field.number))
+        for message in shop_record.DESCRIPTOR.file.message_types_by_name.values()
+        for field in message.fields
+    ]
+    assert sorted(declared) == sorted(re.findall(r"(\w+) = (\d+);", text))
     described = descriptor_pb2.FileDescriptorSet.FromString(
         (YAML / "shop_record.desc").read_bytes()
     )

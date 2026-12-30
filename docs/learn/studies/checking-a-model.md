@@ -1,37 +1,21 @@
 # Checking a Model
 
-[Comparing Designs](comparing-designs.md) chose a fourth packer from the busy hour model of [Trusting Results](trusting-results.md), and [Parameter Sweeps](parameter-sweeps.md) found the choice holds for rates from 1.6 to 1.9 orders a second. Both answers are only as good as the model. This page asks: **does the program do what the model on paper says, and is that model good enough to decide the number of packers?**
+The model says that a fourth packer shortens the wait. Before a decision rests on that result, check the model.
 
-- **Decision:** three packers or four.
-- **Measures:** the mean wait and the packers' [utilisation](../concepts/queueing-basics.md#utilisation).
-- **Runs:** one run of 10 seconds with fixed inputs, then the busy hour after its 2-minute [warm-up](../concepts/output-analysis.md#one-run-starts-empty), 20 replications of each design with seeds spawned from 42, and 10 replications for `desflow explain --verify`.
-- **Assumptions:** those of Trusting Results: orders at random at 1.8 a second, and the 40 packing times measured at the bench.
+Two things can be wrong, and they need different checks:
 
-## What You Will Learn
+- **Verification** asks whether the program does what you meant. A wrong unit or a missing step is found here, and it needs only the model.
+- **Validation** asks whether the real shop works that way. It needs data from the shop, or people who know it.
 
-This page shows how to:
+![Verification checks the program (SimulationContext) against the model on paper; validation checks the program's results against the real packing shop](../../assets/diagrams/verify-and-validate.png)
 
-- check a model against a trace worked by hand and against estimates at the extremes;
-- check it against Little's Law and the queueing formulas with `desflow explain --verify`;
-- compare it with values observed in the real shop, as tests that run again after every change.
-
-## What You Add
-
-This page adds checks on the model, written as tests that fail when a check fails:
-
-- a run with fixed inputs, against a trace worked by hand;
-- runs at the extremes, against estimates made by hand;
-- [Little's law](../concepts/queueing-basics.md#littles-law) and the queueing formulas of `desflow explain --verify`;
-- a comparison with values observed in the real shop;
-- a check that the decision still holds at a higher rate.
-
-[Checking and Validating](../concepts/checking-and-validating.md) explains each kind of check, and this page applies them to the shop.
+This page makes the checks on the busy hour of [Trusting Results](trusting-results.md), the cheap ones first.
 
 ---
 
 ## Trace Fixed Inputs
 
-Replace every random input with a constant, and the run has one answer that can be worked out by hand. Here the shop has three packers, an order arrives every second, each order takes 4 seconds to pack, and the run lasts 10 seconds. Save the files from [Full Files](#full-files) in one folder and run the commands there:
+Take away all chance, and you can work out the answer on paper. Three packers, an order every second, 4 seconds to pack each, for 10 seconds:
 
 === "YAML"
 
@@ -75,25 +59,35 @@ Replace every random input with a constant, and the run has one answer that can 
     )
     ```
 
-    The full file reuses `order_generator` and `pack_order` from Trusting Results. In them, SimPy's `env.timeout(...)` makes each gap, and `packers.request()` waits for a free packer, as [SimPy and desflow](../../simpy/index.md#resources) describes.
-
-Worked by hand, orders arrive at 1, 2, ... 9 seconds. The first three start at once. Each later order starts when a packer becomes free, 4 seconds after that packer started its last order. The run stops at 10 seconds, before the events at that time:
+On paper it goes like this. The first three orders find a free packer. Every later order waits for the packer who is free first:
 
 | Order | Arrives | Starts | Waits | Finishes |
 |---|---|---|---|---|
 | 1, 2, 3 | 1, 2, 3 | 1, 2, 3 | 0 | 5, 6, 7 |
 | 4 | 4 | 5 | 1 | 9 |
-| 5, 6 | 5, 6 | 6, 7 | 1 | after 10 |
+| 5 | 5 | 6 | 1 | 10, as the run ends |
+| 6 | 6 | 7 | 1 | after 10 |
 | 7 | 7 | 9 | 2 | after 10 |
 | 8, 9 | 8, 9 | not by 10 | | |
 
-By the table, **4** orders finish and **5** are still in the shop. Seven orders started packing, and all 9 that arrived count in `flows.orders.started`. The waits of the seven add up to 5 seconds, so the mean wait is 5 / 7 = **0.714** seconds, and the longest is **2** seconds. The three packers can work 3 × 10 = 30 seconds in all, and they are busy for 24 of them, **80%**. Orders 8 and 9 are still waiting at 10 seconds, after 2 seconds and 1 second, which adds 3 seconds. So the time orders spend in the queue adds up to 5 + 3 = 8 seconds. Over 10 seconds that gives an average queue of 8 ÷ 10 = **0.8** orders. The run reports the same six numbers. A difference here means a mistake in the program or in the trace worked by hand, and the mistake must be found before any experiment.
+A run ends just before the things that are due at its end time, so order 5 is not counted as finished. So 4 orders are finished, 5 are still in the shop, and the seven orders that were started waited 5 seconds in all, 5 ÷ 7 = 0.714 on average. Save the files from [Full Files](#full-files) in one folder and run `desflow run checking_a_model.yaml`, or one of the scripts. It must give the same three numbers, and it does.
+
+If it did not, you would have found a mistake in ten seconds of simulated time, where every step can be followed. In a run of an hour the same mistake stays hidden.
 
 ---
 
-## Push to the Extremes
+## Test Extreme Values
 
-A fixed trace checks the logic, not the busy hour itself. Run the busy hour with settings whose results can be estimated without the model. The checks run as an [experiment](../../user-guide/results/experiments.md) on the busy hour, 20 [replications](../concepts/output-analysis.md#replications) of each design:
+Choose settings where you know the answer without a model. With 1.5 seconds for each order and one hour:
+
+| Setting | What must happen |
+|---|---|
+| one packer, an order every 3 seconds | nobody waits, and the packer is busy half the time |
+| one packer, an order every second | the queue grows without end: 3,599 arrive and 2,399 are finished |
+| one packer, no orders | nothing happens |
+| 100 packers, an order every second | nobody waits |
+
+Now take the real busy hour. With one packer, that packer must be busy all the time. With ten, almost nobody should wait. An [experiment](comparing-designs.md) runs both beside the normal shop:
 
 === "YAML"
 
@@ -115,11 +109,11 @@ A fixed trace checks the logic, not the busy hour itself. Run the busy hour with
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:model"
     # The busy hour of Trusting Results, with its 2-minute warm-up
-    "model": shop,
-    "until": "1 h",
-    "replications": 20,
-    "seed": 42,
-    "measures": [
+    model=shop,
+    until="1 h",
+    replications=20,
+    seed=42,
+    measures=[
         "tasks.pack_order.wait_mean",
         "resources.packers.utilization_avg",
         "resources.packers.queue_length_avg",
@@ -130,19 +124,19 @@ A fixed trace checks the logic, not the busy hour itself. Run the busy hour with
 
     ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:model"
     # The function that builds the busy hour, and its 2-minute warm-up
-    "model": LowLevelModel(model, sim_id="Shop"),
-    "warmup": WARMUP,
-    "until": 3600,
-    "replications": 20,
-    "seed": 42,
-    "measures": [
+    model=LowLevelModel(model, sim_id="Shop"),
+    warmup=WARMUP,
+    until=3600,
+    replications=20,
+    seed=42,
+    measures=[
         "tasks.pack_order.wait_mean",
         "resources.packers.utilization_avg",
         "resources.packers.queue_length_avg",
     ],
     ```
 
-The summary also has the task's counts, such as `tasks.pack_order.finished`, although `measures` does not name them. The designs are variants of the number of packers:
+Then name the shops to run, the normal one and the two extremes:
 
 === "YAML"
 
@@ -157,7 +151,7 @@ The summary also has the task's counts, such as `tasks.pack_order.finished`, alt
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:extremes"
     # One packer cannot keep up, and ten are mostly idle
-    "variants": {
+    variants={
         "three": {},
         "one": {"Shop.resources.packers.current_cap": 1},
         "ten": {"Shop.resources.packers.current_cap": 10},
@@ -165,50 +159,27 @@ The summary also has the task's counts, such as `tasks.pack_order.finished`, alt
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
-
-Run the experiment and print the means of the two extremes:
-
-=== "YAML"
-
-    ```bash
-    desflow experiment checking_a_model_experiment.yaml >/dev/null
-    awk -F, '($1=="one"||$1=="ten") && $3 ~ /pack_order\.finished|utilization_avg|pack_order\.wait_mean/ {printf "%s %s %.2f\n", $1, $3, $7}' results/checking-a-model/summary.csv
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:extremes"
+    # One packer cannot keep up, and ten are mostly idle
+    variants={
+        "three": {},
+        "one": {"Shop.resources.packers.current_cap": 1},
+        "ten": {"Shop.resources.packers.current_cap": 10},
     ```
 
-    ```text
-    one tasks.pack_order.wait_mean 1169.71
-    one resources.packers.utilization_avg 100.00
-    one tasks.pack_order.finished 2318.10
-    ten tasks.pack_order.wait_mean 0.00
-    ten resources.packers.utilization_avg 27.00
-    ten tasks.pack_order.finished 6269.90
-    ```
+Before you run it, write down what you expect:
 
-=== "Builder"
+- **One packer** needs 1.5 seconds an order, so in the 3,480 seconds after the warm-up at most 3,480 ÷ 1.5 = 2,320 orders can be packed.
+- **Ten packers** get 1.8 orders a second and need 1.5 seconds for each, so 1.8 × 1.5 ÷ 10 = 27% of their time is used.
 
-    ```bash
-    python checking_a_model.py 2>/dev/null
-    ```
+`desflow experiment checking_a_model_experiment.yaml` writes the results to `results/checking-a-model/report.md`:
 
-    The script prints the fixed run first. Then it prints one line for each extreme, and the lines of the later sections:
+| | Orders packed | Packers busy | Mean wait |
+|---|---|---|---|
+| One packer | 2,318 | 100% | 1,170 seconds |
+| Ten packers | 6,270 | 27.00% | 0.00 seconds |
 
-    ```text
-    one: 2318 finished, utilisation 100.00%, mean wait 1169.71 s
-    ten: 6270 finished, utilisation 27.00%, mean wait 0.00 s
-    ```
-
-=== "Low-level"
-
-    ```bash
-    python checking_a_model_low_level.py 2>/dev/null
-    ```
-
-    It prints the same lines as the Builder script.
-
-One packer takes 1.5 seconds an order on average, so it can finish at most 3,480 ÷ 1.5 = 2,320 orders in the 3,480 seconds after the warm-up. Over the experiment's 20 replications, the one-packer design finishes **2,318** orders on average, with the packer busy **100%** of the time and a mean wait of about **1,170** seconds. Ten packers would be busy 1.8 orders a second × 1.5 seconds ÷ 10 packers = 27% of the time. The experiment measures **27.00%** on average, and the mean wait rounds to **0.00** seconds.
-
-Turn each extreme into a check, so a later change that breaks it fails. A check tests the far end of the interval, so it passes only when the whole interval is within the bound:
+Both are as expected. Keep them as checks, so that a later change that breaks them is noticed:
 
 === "YAML"
 
@@ -223,76 +194,40 @@ Turn each extreme into a check, so a later change that breaks it fails. A check 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:extreme-checks"
-    "checks": [
+    checks=[
         # One packer is busy all the time: the lower end of the interval is 99.9% or more
-        {
-            "measure": "resources.packers.utilization_avg",
-            "variant": "one",
-            "min": 99.9,
-        },
+        Check(
+            measure="resources.packers.utilization_avg",
+            variant="one",
+            min=99.9,
+        ),
         # With ten packers almost no order waits
-        {"measure": "tasks.pack_order.wait_mean", "variant": "ten", "max": 0.01},
+        Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
     ```
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:extreme-checks"
+    checks=[
+        # One packer is busy all the time: the lower end of the interval is 99.9% or more
+        Check(
+            measure="resources.packers.utilization_avg",
+            variant="one",
+            min=99.9,
+        ),
+        # With ten packers almost no order waits
+        Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
+    ```
 
 ---
 
-## Check It Against Theory
+## Check Against Theory
 
-Two checks compare the run with queueing theory: Little's law, which holds for any model that settles, and the formulas `desflow explain` applies where their assumptions hold.
+Two results from queueing theory need no simulation.
 
-### Little's Law
+**Little's law** says that the average queue is the number of orders that arrive each second times the average wait. It holds for every shop that keeps up with its orders. The model measures all three separately, so they can disagree. With three packers the report gives 1.8016 orders a second and a wait of 2.151 seconds, which makes a queue of 3.875. The measured queue is 3.882. That fits. [Queueing Basics](../concepts/queueing-basics.md#littles-law) explains the law. If the numbers do not fit, a task probably goes wrong somewhere, for example one that never gives its packer back.
 
-[Little's law](../concepts/queueing-basics.md#littles-law) says the average queue equals the arrival rate times the mean wait. The experiment measures the three separately, so they test each other. The arrival rate is the number of orders that arrived after the warm-up, `flows.orders.started`, divided by the 3,480 seconds that follow the warm-up:
-
-=== "YAML"
-
-    Print the means of `flows.orders.started`, `resources.packers.queue_length_avg` and `tasks.pack_order.wait_mean` from `summary.csv`, and multiply by hand. The arrival rate is 6269.5 ÷ 3480 = 1.8016 orders a second:
-
-    ```bash
-    awk -F, '($1=="three"||$1=="one") && $3 ~ /flows\.orders\.started|queue_length_avg|pack_order\.wait_mean/ {printf "%s %s %.3f\n", $1, $3, $7}' results/checking-a-model/summary.csv
-    ```
-
-    ```text
-    three tasks.pack_order.wait_mean 2.151
-    three resources.packers.queue_length_avg 3.882
-    three flows.orders.started 6269.500
-    one tasks.pack_order.wait_mean 1169.707
-    one resources.packers.queue_length_avg 2101.667
-    one flows.orders.started 6269.500
-    ```
-
-=== "Builder"
-
-    ```python title="docs/snippets/tutorials/checking_a_model.py:little"
-    HORIZON = 3600 - 120  # the measured part of the hour, after the warm-up, in seconds
-
-
-    def littles_law(result, design):
-        """The mean queue, and the arrival rate and mean wait whose product it should be."""
-        means = {r["statistic"]: r["mean"] for r in result.summary if r["design"] == design}
-        rate = means["flows.orders.started"] / HORIZON
-        return (
-            means["resources.packers.queue_length_avg"],
-            rate,
-            means["tasks.pack_order.wait_mean"],
-        )
-    ```
-
-=== "Low-level"
-
-    The same function, with `HORIZON = 3600 - WARMUP`.
-
-The Builder and Low-level scripts print this check as the `three:` and `one:` lines `queue 3.882, 1.8016 x 2.151 = 3.875` and `queue 2101.667, 1.8016 x 1169.707 = 2107.321`, after the lines of the extremes.
-
-Over the 20 replications with three packers, the queue averages **3.882** orders, and 1.8016 orders a second × 2.151 seconds = **3.875** orders. The two agree. With one packer they also roughly agree: a queue of **2,101.7** orders against 1.8016 × 1,169.7 = **2,107.3**. One packer's queue grows through the whole run and never settles, so its mean depends on how long the run lasts. The agreement there therefore proves less than it does for three packers. Agreement with the law shows the statistics are consistent with each other. It does not show the model is right for the shop: a model with the wrong packing times would agree just as well.
-
-### Queueing Formulas With explain
-
-`desflow explain --verify` puts the queueing formulas beside runs of the model. It works out what the formulas give for each resource, runs the model unpaced, and marks each pair as agreeing or differing. Here it runs the busy hour of Trusting Results ten times:
+**`desflow explain --verify`** works out what the formulas say about your model and compares it with real runs:
 
 === "YAML"
 
@@ -303,16 +238,14 @@ Over the 20 replications with three packers, the queue averages **3.882** orders
 === "Builder"
 
     ```bash
-    desflow explain trusting_results.yaml --verify --replications 10
+    desflow explain trusting_results.py --verify --replications 10 --until 3600
     ```
 
-    `context.analyze(verify=True, replications=10)` returns the same comparison for a context loaded from a blueprint, or from a builder file with `load_context`. `desflow explain` on `trusting_results.py` does not work, because that file defines no module-level `app`. Giving it one does not help: the builder file starts its orders in an `arrival_loop` function, which is code, so the formulas cannot see which task an order starts and every measure reads `not compared`. The command above uses the YAML file of Trusting Results, which is the same model with its arrivals declared.
+    It prints the same report.
 
 === "Low-level"
 
-    `desflow explain` does not support low-level models. It reads which arrival starts which task and which resource each task uses, and a low-level model does not declare those links: its SimPy code makes them as it runs.
-
-The end of its output:
+    `desflow explain` cannot read a low-level model. Write the few lines of the YAML or the Builder shop, which have the same numbers, or compare the results of `replicate` with the formulas of [Queueing Basics](../concepts/queueing-basics.md).
 
 <!-- records: checking-explain -->
 ```text
@@ -336,17 +269,15 @@ Not compared:
 --verify checks the implementation against the queueing analysis where it applies; it does not show that the model is close enough to the real system
 ```
 
-The utilisation of 0.9 and the throughput of 1.8 orders a second agree with the replications. `explain` and `--verify` give the utilisation as a fraction, so 0.9034 is 90.34%, while the experiment's statistics give a percentage.
-
-The measured wait, 2.147 ± 0.3011 seconds, is the mean of the 10 replications after the blueprint's 2-minute warm-up. The replications use the seeds of Trusting Results, so the figure equals that page's figure for 10 replications, as [Busy Hour Figures](../concepts/output-analysis.md#busy-hour-figures) lists. The wait and the queue length have no analytical value, and the `Not estimated` line says why: three packers with measured packing times have no closed formula. For them the interval of the experiment is the check, as the next section shows.
-
-Agreement shows that the program computes what the model on paper says. It says nothing about whether the model is close enough to the real shop. [Check Against Theory](../../how-to/analysis/check-against-theory.md) runs the same check on a shop the formulas describe in full.
+`agrees` is what you want to see. `not compared` is not a fault: there is no formula for the wait of three packers with these packing times, and that is why you need a simulation. The command reads a blueprint, or a Python file that defines `app` and names the task of each arrival with `spawn=`. If your model is too complicated for a formula, make a simple version of it, with one task, no priorities and no breakdowns, and check that. [Check Against Theory](../../run-a-study/check-the-model/check-against-theory.md) shows a shop where every number can be compared.
 
 ---
 
-## Compare With the Real Shop
+## Compare with Observed Data
 
-Only data from the real shop can show that the model is adequate. The observed values below are illustrative, and a real check uses the shop's own records. Suppose the shop recorded a mean wait of 2.6 seconds and a utilisation of 91% over 58 minutes of a busy hour with three packers. `checking_a_model_observed.csv`, in [Full Files](#full-files), holds them, with the unit, population and horizon of each, as [Experiment Results](../../user-guide/results/experiment-results.md#compare-with-observed-values) describes. The experiment places each value beside the three-packer interval:
+So far you know that the program does what you meant. Whether the model matches the real shop needs data from the real shop.
+
+Suppose that one busy hour was measured: a mean wait of 2.6 seconds, and packers who were busy 91% of the time. These two numbers are made up for the tutorial. Put yours in a small CSV file and name it in the experiment:
 
 === "YAML"
 
@@ -361,104 +292,71 @@ Only data from the real shop can show that the model is adequate. The observed v
     ```python title="docs/snippets/tutorials/checking_a_model.py:observed"
     # Illustrative values for the real shop, which has three packers;
     # a real check reads the shop's own records
-    "observed": {
-        "file": str(HERE / "checking_a_model_observed.csv"),
-        "variant": "three",
-    },
+    observed=Observed(
+        file=str(HERE / "checking_a_model_observed.csv"),
+        variant="three",
+    ),
     ```
 
 === "Low-level"
 
-    The same key, in the same mapping as the model.
-
-The busy-hour wait with three packers and measured packing times has no closed formula in [Queueing Basics](../concepts/queueing-basics.md), so the model's runs are the check. Each interval below is the 95% interval of the model's mean over the 20 replications with three packers. An interval for a mean is narrow, and one observed period is not a mean: it varies about as much as one run does, so only 4 and 5 of the 20 single runs fall inside these two intervals. Compare each observed value with the standard deviation of one run instead. A value more than about two of these from the model's mean is a [disagreement](../concepts/checking-and-validating.md#compare-with-the-real-shop) that the study must explain before it trusts the model for the decision:
-
-| Measure | Observed in the shop | Interval for the model's mean | Standard deviation of one run | Distance from the model's mean | Result |
-|---|---|---|---|---|---|
-| Mean wait | 2.6 seconds | **2.00 to 2.30** seconds | 0.32 seconds | 1.38 standard deviations | agrees |
-| Utilisation | 91% | **89.39 to 90.60%** | 1.29 points | 0.78 standard deviations | agrees |
-
-Each tab prints the mean, the standard deviation of one run, the distance and the number of the 20 runs inside the interval, for the two measures:
-
-=== "YAML"
-
-    The command reads the observed values, the intervals in `summary.csv` and the 20 runs in `results.csv`:
-
-    ```bash
-    awk -F, '
-      FILENAME ~ /observed\.csv$/ && FNR > 1 {obs[$1] = $2; order[++k] = $1}
-      FILENAME ~ /summary\.csv$/ && $1 == "three" {low[$3] = $9; high[$3] = $10}
-      FILENAME ~ /results\.csv$/ && $1 == "three" && $5 in obs {
-        n[$5]++; sum[$5] += $9; sq[$5] += $9 * $9
-        if ($9 >= low[$5] && $9 <= high[$5]) inside[$5]++
-      }
-      END {
-        for (i = 1; i <= k; i++) {
-          m = order[i]; mean = sum[m] / n[m]
-          sd = sqrt((sq[m] - n[m] * mean * mean) / (n[m] - 1))
-          d = obs[m] - mean; if (d < 0) d = -d
-          printf "%s: mean %.2f, sd %.2f, distance %.2f sd, %d of %d runs inside\n", m, mean, sd, d / sd, inside[m], n[m]
-        }
-      }' checking_a_model_observed.csv results/checking-a-model/summary.csv results/checking-a-model/results.csv
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:observed"
+    # Illustrative values for the real shop, which has three packers;
+    # a real check reads the shop's own records
+    observed=Observed(
+        file=str(HERE / "checking_a_model_observed.csv"),
+        variant="three",
+    ),
     ```
 
-    ```text
-    tasks.pack_order.wait_mean: mean 2.15, sd 0.32, distance 1.38 sd, 4 of 20 runs inside
-    resources.packers.utilization_avg: mean 89.99, sd 1.29, distance 0.78 sd, 5 of 20 runs inside
-    ```
+The model's average over 20 runs is 2.15 seconds, with a range of 2.00 to 2.30. The shop's 2.6 is outside, and the report says `no` under `Inside`. That does not make the model wrong.
 
-=== "Builder"
+**Compare one real hour with single runs, and not with their average.** An average over 20 hours moves very little. A single hour can be much better or worse. Print the lowest and the highest mean wait of the 20 runs:
 
-    ```python title="docs/snippets/tutorials/checking_a_model.py:agreement"
-    def agreement(result, design="three"):
-        """For each observed value: the model's mean, the standard deviation of one run,
-        the distance in standard deviations, and how many of the runs lie inside the
-        interval for the mean."""
-        rows = []
-        for row in result.observed:
-            runs = [
-                r["value"]
-                for r in result.results
-                if r["design"] == design and r["statistic"] == row["measure"]
-            ]
-            mean, sd = statistics.mean(runs), statistics.stdev(runs)
-            inside = sum(row["low"] <= value <= row["high"] for value in runs)
-            rows.append(
-                (row["measure"], mean, sd, abs(row["value"] - mean) / sd, inside, len(runs))
-            )
-        return rows
-    ```
+```bash
+grep '^three,.*wait_mean' results/checking-a-model/results.csv | cut -d, -f9 | sort -n | sed -n '1p;$p'
+```
 
-    The script prints one line for each measure, after the lines of the earlier sections:
+```text
+1.6221028977437681
+3.0549331881245436
+```
 
-    ```text
-    tasks.pack_order.wait_mean: mean 2.15, sd 0.32, distance 1.38 sd, 4 of 20 runs inside
-    resources.packers.utilization_avg: mean 89.99, sd 1.29, distance 0.78 sd, 5 of 20 runs inside
-    ```
+An hour of 2.6 seconds is one that the model could well have produced. The picture shows each run as a dot:
 
-=== "Low-level"
+![Two panels for three packers, each with 20 blue dots for the single runs and an orange line for the real shop. On the left, the mean waits of the runs lie between 1.62 and 3.05 seconds, and the real shop's 2.6 is among them. On the right, the packers were busy between 87.9 and 92.4% of the time, and the real shop's 91% is among them](../../assets/charts/checking-observed.png)
 
-    The same function and the same two lines, from `checking_a_model_low_level.py`.
+If the real hour lay far away from all the dots, you would have to find out why before you use the model. Often the reason is an input: packing times from a quiet day, or a rate that was only guessed. Do not turn a number until the result fits, because then the model is right for the wrong reason.
 
-Both observed values lie outside the interval for the mean and still agree, because one observed hour is not a mean. An observed utilisation of 95% would be (95 - 89.99) ÷ 1.29 = 3.9 standard deviations away. The study would then check how the shop measured its utilisation, or whether the packing times are right.
+For a finer rule, use the **standard deviation**, which says how far a typical run lies from the average. Multiply the ± by the square root of the number of runs and divide by 2: 0.15 × √20 ÷ 2 = 0.34 seconds. Look for a reason when the real number is more than two of these away. The shop's 2.6 is 0.45 seconds away, not much more than one.
+
+One hour cannot prove the model either, so compare several if you can. If you know when each order came, [replay them](../inputs/local-replay.md), so that less of the difference is luck. If the shop does not exist yet, let somebody who knows such shops check the assumptions, and say so in the report.
 
 ---
 
 ## Test the Sensitivity
 
-[Parameter Sweeps](parameter-sweeps.md) found that the four-packer wait stays low at every rate. Keep that as a check, so a change to the model that breaks it fails. Add a design with four packers, the chosen number, at 1.9 orders a second, about 6% above the estimate of 1.8:
+Some of your numbers are guesses. **Sensitivity analysis** asks: if this guess is a bit wrong, do I still make the same decision?
+
+[Parameter Sweeps](parameter-sweeps.md) does it for the number of orders. With three packers, 6% more orders take the wait from 2.15 to 4.52 seconds. With four, the wait is 0.34 seconds at most, at every rate tried. So if you plan with three, measure the orders carefully. If you plan with four, the guess is good enough.
+
+---
+
+## Automate the Checks
+
+A model changes, and each change can break it. So keep the checks and run them again every time. Add the decision itself to them: four packers must keep the wait under half a second, even with 6% more orders than expected:
 
 === "YAML"
 
     ```yaml title="docs/snippets/yaml/checking_a_model_experiment.yaml:sensitivity"
-    # The design chosen in Comparing Designs, at a rate 6% above the estimate
+    # Four packers, at a rate 6% above the estimate
     four-busier: {Shop.resources.packers.current_cap: 4, Shop.arrival.orders.rate: 1.9}
     ```
 
 === "Builder"
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:sensitivity"
-    # The design chosen in Comparing Designs, at a rate 6% above the estimate
+    # Four packers, at a rate 6% above the estimate
     "four-busier": {
         "Shop.resources.packers.current_cap": 4,
         "Shop.arrival.orders.rate": 1.9,
@@ -467,9 +365,15 @@ Both observed values lie outside the interval for the mean and still agree, beca
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:sensitivity"
+    # Four packers, at a rate 6% above the estimate
+    "four-busier": {
+        "Shop.resources.packers.current_cap": 4,
+        "Shop.arrival.orders.rate": 1.9,
+    },
+    ```
 
-Then bound it:
+The check itself is one more line:
 
 === "YAML"
 
@@ -482,24 +386,25 @@ Then bound it:
 
     ```python title="docs/snippets/tutorials/checking_a_model.py:sensitivity-check"
     # Four packers keep the mean wait under half a second at the higher rate
-    {
-        "measure": "tasks.pack_order.wait_mean",
-        "variant": "four-busier",
-        "max": 0.5,
-    },
+    Check(
+        measure="tasks.pack_order.wait_mean",
+        variant="four-busier",
+        max=0.5,
+    ),
     ```
 
 === "Low-level"
 
-    The same keys, in the same mapping as the model.
+    ```python title="docs/snippets/tutorials/checking_a_model_low_level.py:sensitivity-check"
+    # Four packers keep the mean wait under half a second at the higher rate
+    Check(
+        measure="tasks.pack_order.wait_mean",
+        variant="four-busier",
+        max=0.5,
+    ),
+    ```
 
-At 1.9 orders a second, the mean wait with four packers is **0.34 ± 0.02** seconds over 20 replications. The upper end of its interval, 0.36 seconds, is under the bound of 0.5 seconds, so the check passes.
-
----
-
-## Run the Checks
-
-Run the checks after every change to the model, in the same way as the tests of any program. The Builder and Low-level tabs run [pytest](https://docs.pytest.org/), which desflow does not install. Run it with `uv run --with desflow --with pytest pytest checking_a_model.py`, or install it with `uv add --dev pytest` in a uv project or `pip install pytest`:
+It holds, with 0.34 ± 0.02 seconds. Then run everything together. The two scripts use [pytest](https://docs.pytest.org/), which you install yourself, for example with `pip install pytest`:
 
 === "YAML"
 
@@ -542,28 +447,13 @@ Run the checks after every change to the model, in the same way as the tests of 
 
 ---
 
-## What You Get and Why
-
-Each value observed in the real shop beside the three-packer interval of the experiment:
-
-![Two panels for three packers. On the left, the model's mean wait of 2.15 seconds over 20 replications with its 95% interval from 2.00 to 2.30 seconds, and the observed 2.6 seconds above it. On the right, the model's utilisation of 89.99% with its interval from 89.39 to 90.60%, and the observed 91% above it](../../assets/charts/checking-observed.png)
-
-Does the program do what the model on paper says, and is the model good enough to decide the number of packers? The program does what the model on paper says:
-
-- The fixed run, 10 seconds with fixed inputs, matches the trace by hand: **4** orders finished, **5** still in the shop and a mean wait of **0.714** seconds.
-- Over the experiment's 20 replications after the 2-minute warm-up, one packer finishes **2,318** orders on average against 2,320 by hand, and ten packers are busy **27.00%** of the time against 27%.
-- Over the same replications, Little's law holds for three packers, with a mean queue of **3.882** orders against 3.875, and the measured utilisation agrees with the formula's 0.9.
-- With four packers at a rate 6% higher, the mean wait over 20 replications is **0.34 ± 0.02** seconds, and all three checks pass.
-
-The observed values are illustrative, and a real check uses the shop's own records. Against them, the mean wait of 2.6 seconds is **1.38** standard deviations of one run from the model's mean, and the utilisation of 91% is **0.78**, so both agree. Both lie outside the intervals for the mean, **2.00 to 2.30** and **89.39 to 90.60**, because those intervals are for a mean of 20 runs and not for one observed hour.
-
-The trace, the extremes, Little's law and the queueing formulas test the program against the model on paper. [Checking and Validating](../concepts/checking-and-validating.md#verification-and-validation) calls these checks verification. The observed values and the sensitivity check test the model against the shop and the decision, and that page calls them validation. Written as tests, the checks run again after every change, so a model that was checked once stays checked.
-
 ## Key Takeaways
 
-- Verification checks that the program does what the model on paper says. Validation checks that the model is close enough to the real shop for the decision.
-- Compare one observed period with the spread of single runs, not with the interval of a mean. A value far outside that spread must be explained before the model is trusted.
-- Checks written as tests keep a checked model checked after every change.
+- Work out a small run on paper, and the extremes in your head. If the model disagrees with you, find out who is right.
+- Theory and paper test the program. Only data from the real system tests the model.
+- Compare one real day with the spread of single runs, not with the narrow range of their average.
+- Find out which of your guesses the decision depends on.
+- Keep every check and run it after each change.
 
 ---
 
@@ -628,7 +518,7 @@ The trace, the extremes, Little's law and the queueing formulas test the program
           three: {}
           one: {Shop.resources.packers.current_cap: 1}
           ten: {Shop.resources.packers.current_cap: 10}
-          # The design chosen in Comparing Designs, at a rate 6% above the estimate
+          # Four packers, at a rate 6% above the estimate
           four-busier: {Shop.resources.packers.current_cap: 4, Shop.arrival.orders.rate: 1.9}
 
         checks:
@@ -708,7 +598,7 @@ The trace, the extremes, Little's law and the queueing formulas test the program
         import statistics
         from pathlib import Path
 
-        from desflow import SimulationContext, run_experiment
+        from desflow import Check, ExperimentSpec, Observed, SimulationContext, run_experiment
         from trusting_results import shop
 
         # The imported model logs at INFO; the checks log only their warnings
@@ -750,54 +640,54 @@ The trace, the extremes, Little's law and the queueing formulas test the program
             return {key.removeprefix("Shop.stats."): value for key, value in readings.items()}
 
 
-        EXPERIMENT = {
-            "experiment": "checking-a-model",
-            "question": "Is the busy hour model adequate for choosing the number of packers?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="checking-a-model",
+            question="Is the busy hour model adequate for choosing the number of packers?",
             # The busy hour of Trusting Results, with its 2-minute warm-up
-            "model": shop,
-            "until": "1 h",
-            "replications": 20,
-            "seed": 42,
-            "measures": [
+            model=shop,
+            until="1 h",
+            replications=20,
+            seed=42,
+            measures=[
                 "tasks.pack_order.wait_mean",
                 "resources.packers.utilization_avg",
                 "resources.packers.queue_length_avg",
             ],
             # One packer cannot keep up, and ten are mostly idle
-            "variants": {
+            variants={
                 "three": {},
                 "one": {"Shop.resources.packers.current_cap": 1},
                 "ten": {"Shop.resources.packers.current_cap": 10},
-                # The design chosen in Comparing Designs, at a rate 6% above the estimate
+                # Four packers, at a rate 6% above the estimate
                 "four-busier": {
                     "Shop.resources.packers.current_cap": 4,
                     "Shop.arrival.orders.rate": 1.9,
                 },
             },
-            "checks": [
+            checks=[
                 # One packer is busy all the time: the lower end of the interval is 99.9% or more
-                {
-                    "measure": "resources.packers.utilization_avg",
-                    "variant": "one",
-                    "min": 99.9,
-                },
+                Check(
+                    measure="resources.packers.utilization_avg",
+                    variant="one",
+                    min=99.9,
+                ),
                 # With ten packers almost no order waits
-                {"measure": "tasks.pack_order.wait_mean", "variant": "ten", "max": 0.01},
+                Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
                 # Four packers keep the mean wait under half a second at the higher rate
-                {
-                    "measure": "tasks.pack_order.wait_mean",
-                    "variant": "four-busier",
-                    "max": 0.5,
-                },
+                Check(
+                    measure="tasks.pack_order.wait_mean",
+                    variant="four-busier",
+                    max=0.5,
+                ),
             ],
             # Illustrative values for the real shop, which has three packers;
             # a real check reads the shop's own records
-            "observed": {
-                "file": str(HERE / "checking_a_model_observed.csv"),
-                "variant": "three",
-            },
-            "output": "results/checking-a-model",
-        }
+            observed=Observed(
+                file=str(HERE / "checking_a_model_observed.csv"),
+                variant="three",
+            ),
+            output="results/checking-a-model",
+        )
 
 
         def experiment(output=None):
@@ -914,7 +804,7 @@ The trace, the extremes, Little's law and the queueing formulas test the program
                 # Records and statistics start after the first 2 minutes; None keeps everything
                 SimulationContext(sim_id="Shop", factor=0, random_seed=42, warmup=warmup)
                 .add_resource("packers", current_cap=3, max_cap=10)
-                .add_arrival("orders", dist="exponential", rate=1.8)
+                .add_arrival("orders", dist="exponential", rate=1.8, spawn="pack_order")
                 .add_service("packing", dist="empirical", values=MEASURED)
                 # Every 10 seconds, wait_mean is the mean wait so far: plot it against sim_ts
                 .with_stats("typical", interval=10)
@@ -925,15 +815,10 @@ The trace, the extremes, Little's law and the queueing formulas test the program
             def pack_order(task_id: int):
                 return {"event_type": "order_packed"}
 
-            @app.arrival_loop("orders")
-            def order_generator(context: SimulationContext):
-                task_id = 0
-                while True:
-                    order = yield context.wait_for_arrival("orders")
-                    context.spawn(pack_order(task_id, entity=order))
-                    task_id += 1
-
             return app
+
+
+        app = shop()  # desflow check and desflow explain read this one
 
 
         def busy_hour(warmup) -> dict:
@@ -1032,10 +917,13 @@ The trace, the extremes, Little's law and the queueing formulas test the program
 
         from desflow import (
             CapacityConfig,
+            Check,
             DistributionConfig,
             DynamicRealtimeEnvironment,
             DynamicResource,
+            ExperimentSpec,
             LowLevelModel,
+            Observed,
             Sampler,
             SimParameter,
             run_experiment,
@@ -1071,50 +959,55 @@ The trace, the extremes, Little's law and the queueing formulas test the program
             return {key.removeprefix("Shop.stats."): value for key, value in readings.items()}
 
 
-        EXPERIMENT = {
-            "experiment": "checking-a-model",
-            "question": "Is the busy hour model adequate for choosing the number of packers?",
+        EXPERIMENT = ExperimentSpec(
+            experiment="checking-a-model",
+            question="Is the busy hour model adequate for choosing the number of packers?",
             # The function that builds the busy hour, and its 2-minute warm-up
-            "model": LowLevelModel(model, sim_id="Shop"),
-            "warmup": WARMUP,
-            "until": 3600,
-            "replications": 20,
-            "seed": 42,
-            "measures": [
+            model=LowLevelModel(model, sim_id="Shop"),
+            warmup=WARMUP,
+            until=3600,
+            replications=20,
+            seed=42,
+            measures=[
                 "tasks.pack_order.wait_mean",
                 "resources.packers.utilization_avg",
                 "resources.packers.queue_length_avg",
             ],
-            "variants": {
+            # One packer cannot keep up, and ten are mostly idle
+            variants={
                 "three": {},
                 "one": {"Shop.resources.packers.current_cap": 1},
                 "ten": {"Shop.resources.packers.current_cap": 10},
+                # Four packers, at a rate 6% above the estimate
                 "four-busier": {
                     "Shop.resources.packers.current_cap": 4,
                     "Shop.arrival.orders.rate": 1.9,
                 },
             },
-            "checks": [
-                {
-                    "measure": "resources.packers.utilization_avg",
-                    "variant": "one",
-                    "min": 99.9,
-                },
-                {"measure": "tasks.pack_order.wait_mean", "variant": "ten", "max": 0.01},
-                {
-                    "measure": "tasks.pack_order.wait_mean",
-                    "variant": "four-busier",
-                    "max": 0.5,
-                },
+            checks=[
+                # One packer is busy all the time: the lower end of the interval is 99.9% or more
+                Check(
+                    measure="resources.packers.utilization_avg",
+                    variant="one",
+                    min=99.9,
+                ),
+                # With ten packers almost no order waits
+                Check(measure="tasks.pack_order.wait_mean", variant="ten", max=0.01),
+                # Four packers keep the mean wait under half a second at the higher rate
+                Check(
+                    measure="tasks.pack_order.wait_mean",
+                    variant="four-busier",
+                    max=0.5,
+                ),
             ],
             # Illustrative values for the real shop, which has three packers;
             # a real check reads the shop's own records
-            "observed": {
-                "file": str(HERE / "checking_a_model_observed.csv"),
-                "variant": "three",
-            },
-            "output": "results/checking-a-model",
-        }
+            observed=Observed(
+                file=str(HERE / "checking_a_model_observed.csv"),
+                variant="three",
+            ),
+            output="results/checking-a-model",
+        )
 
 
         def experiment(output=None):

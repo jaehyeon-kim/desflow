@@ -11,7 +11,9 @@ check cannot read or change a run. `SimulationContext._check_tasks` calls it fro
 import ast
 import copy
 import logging
+import math
 import numbers
+from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import (
     Any,
@@ -36,6 +38,8 @@ from desflow.core.families import Families, Reference, member_path, split_path
 from desflow.builder.holders import Holders
 from desflow.core.registry import ParamRejected, SimulationRegistry, check_value_type
 from desflow.builder.runs import EndSets
+from desflow.builder.daily import order_of_steps, value_before, when_of
+from desflow.builder.incidents import incident_problems
 from desflow.builder.scenario import SWITCH_KEYS, walk_steps
 from desflow.builder.signals import Signals, timing_problem
 from desflow.builder.task import TaskSpec
@@ -56,8 +60,9 @@ from desflow.builder.task_checks import (
     whole_flow_problems,
 )
 from desflow.builder.tasks import Tasks
-from desflow.models.params import DistributionConfig
+from desflow.models.params import DistributionConfig, IncidentConfig
 from desflow.utils import (
+    mean_note,
     mixed_priorities,
     suggestion,
     written_priority_kind,
@@ -68,6 +73,7 @@ from desflow.values.check import (
     task_value_places,
     task_value_problems,
 )
+from desflow.resources.units import skill_problem
 from desflow.values.models import Gen, has_generator
 
 # Moved from builder/context.py, so it keeps the logger name a user's setup reads
@@ -305,13 +311,17 @@ def _interrupt_where(step: Mapping[str, Any]) -> Optional[Expression]:
 
 
 def written_paths(
-    scenario_steps: List[Dict[str, Any]], tasks: Tasks, signals: Signals
+    scenario_steps: List[Dict[str, Any]],
+    incidents: Mapping[str, IncidentConfig],
+    tasks: Tasks,
+    signals: Signals,
 ) -> Set[str]:
-    """The registry paths a model writes: its scenario steps and the `path` actions
-    of its tasks' and signals' `on:` lists.
+    """The registry paths a model writes: its scenario steps, the targets of its
+    incidents and the `path` actions of its tasks' and signals' `on:` lists.
 
     Args:
         scenario_steps: The model's scenario steps.
+        incidents: The model's incidents, by name.
         tasks: The model's tasks.
         signals: The model's signals.
 
@@ -319,6 +329,12 @@ def written_paths(
         Set[str]: The paths.
     """
     paths = {step["path"] for step in scenario_steps if step.get("path")}
+    paths |= {
+        path
+        for incident in incidents.values()
+        if incident.factor is None
+        for path in incident.targets
+    }
     actions = [
         action
         for spec in tasks.specs.values()
@@ -491,6 +507,13 @@ def priority_mix(
     return None
 
 
+def _alike(one: Any, other: Any) -> bool:
+    """Whether two values are the same, or numbers that differ by their rounding."""
+    if isinstance(one, float) and isinstance(other, (int, float)):
+        return math.isclose(one, other, rel_tol=1e-3)
+    return bool(one == other)
+
+
 class ModelChecks:
     """The checks of a model's declarations, made before the clock or any connector
     starts.
@@ -508,6 +531,7 @@ class ModelChecks:
         arrivals: The model's arrivals.
         readings: The readings of `add_readings`.
         scenario_steps: The scenario's steps.
+        incidents: The incidents, by name.
         services: The services' distributions, by name.
     """
 
@@ -520,6 +544,7 @@ class ModelChecks:
         arrivals: Arrivals,
         readings: List[Dict[str, Expression]],
         scenario_steps: List[Dict[str, Any]],
+        incidents: Dict[str, IncidentConfig],
         services: Dict[str, DistributionConfig],
     ) -> None:
         self._tasks = tasks
@@ -529,6 +554,7 @@ class ModelChecks:
         self._arrivals = arrivals
         self._readings = readings
         self._scenario_steps = scenario_steps
+        self._incidents = incidents
         self._services_config = services
 
     def end_sets(self) -> EndSets:
@@ -662,7 +688,7 @@ class ModelChecks:
                 check_action(name, action, owner)
         for step in self._scenario_steps:
             for key in SWITCH_KEYS:
-                check_switches(step.get(key), f"the scenario step at {step['at']:g} s")
+                check_switches(step.get(key), f"the scenario step {when_of(step)}")
 
         # The sets, worked out once every name is checked; nothing below raises
         tracked: Set[str] = set()
@@ -711,6 +737,7 @@ class ModelChecks:
         overrides: Optional[Mapping[str, Any]],
         scratch: Callable[[], SimulationRegistry],
         order_warned: Set[str],
+        clock: Tuple[float, Optional[datetime], Optional[tzinfo]],
     ) -> None:
         """Checks what each task names, before the clock or any connector starts.
 
@@ -724,6 +751,7 @@ class ModelChecks:
                 check.
             order_warned: The warnings already logged, so each is logged once
                 across runs; a warning logged here is added to it.
+            clock: When the run starts, as `clock_of` gives it.
 
         Raises:
             ValueError: Naming the first declaration that is wrong.
@@ -732,8 +760,10 @@ class ModelChecks:
         self._check_lookups()
         self._check_families()
         self._check_overrides(overrides, scratch)
-        self._check_scenario_steps(sim_id, overrides, scratch)
+        self._check_scenario_steps(sim_id, overrides, scratch, clock)
+        self._check_incidents(sim_id, overrides, scratch)
         self._warn_number_keys(scratch, order_warned)
+        self._warn_first_values(overrides, scratch, order_warned, clock)
         self._check_on_paths(sim_id, scratch)
         self._check_spawns_and_breakdowns()
         self._check_priority_kinds()
@@ -741,7 +771,9 @@ class ModelChecks:
         self._warn_acquisition_order(order_warned)
         holders = {**self._holders.stores_config, **self._holders.containers_config}
         registry: Optional[SimulationRegistry] = None
-        written = written_paths(self._scenario_steps, self._tasks, self._signals)
+        written = written_paths(
+            self._scenario_steps, self._incidents, self._tasks, self._signals
+        )
         for place, expression, _location in rule_expressions(
             self._holders, self._readings, self._signals.on
         ):
@@ -840,6 +872,7 @@ class ModelChecks:
         sim_id: str,
         overrides: Optional[Mapping[str, Any]],
         scratch: Callable[[], SimulationRegistry],
+        clock: Tuple[float, Optional[datetime], Optional[tzinfo]],
     ) -> None:
         """Checks each scenario step against the registry the run will build, after
         the overrides `start()` applies."""
@@ -857,7 +890,7 @@ class ModelChecks:
             steps = self._scenario_steps
             for index, problem, detail in walk_steps(
                 [
-                    (step["at"], step.get("path"), step.get("value"), step.get("key"))
+                    (0.0, step.get("path"), step.get("value"), step.get("key"))
                     for step in steps
                 ],
                 known,
@@ -869,19 +902,22 @@ class ModelChecks:
                     self._tasks,
                     self._signals,
                 ),
+                order_of_steps(steps, *clock),
             ):
                 step = steps[index]
                 if problem == "path":
                     raise ValueError(
-                        f"scenario step at {step['at']:g} s sets '{step['path']}', "
+                        f"scenario step {when_of(step)} sets '{step['path']}', "
                         f"which is not a registry path"
-                        + suggestion(step["path"], known.paths())
+                        + (
+                            mean_note(step["path"], known.paths())
+                            or suggestion(step["path"], known.paths())
+                        )
                         + self._unmade_note(str(step["path"]), sim_id)
                     )
                 if problem is not None:
                     raise ValueError(
-                        f"scenario step at {step['at']:g} s sets "
-                        f"'{step['path']}': {detail}"
+                        f"scenario step {when_of(step)} sets '{step['path']}': {detail}"
                     )
                 action = step.get("interrupt")
                 if (
@@ -890,10 +926,35 @@ class ModelChecks:
                     and action["task"] not in self._tasks.specs
                 ):
                     raise ValueError(
-                        f"scenario step at {step['at']:g} s interrupts task "
+                        f"scenario step {when_of(step)} interrupts task "
                         f"'{action['task']}', "
                         + not_added(action["task"], self._tasks.specs, "@app.task()")
                     )
+
+    def _check_incidents(
+        self,
+        sim_id: str,
+        overrides: Optional[Mapping[str, Any]],
+        scratch: Callable[[], SimulationRegistry],
+    ) -> None:
+        """Checks the targets of each incident against the registry the run will build,
+        after the overrides `start()` applies."""
+
+        def at_start() -> SimulationRegistry:
+            registry = scratch()
+            for path, value in (overrides or {}).items():
+                registry.update(path, value)
+            return registry
+
+        def is_member(path: str) -> bool:
+            return names_a_member(
+                path, self._families, self._holders, sim_id, self._tasks, self._signals
+            )
+
+        for name, _place, problem in incident_problems(
+            sim_id, self._incidents, at_start, is_member
+        ):
+            raise ValueError(f"incident '{name}': {problem}")
 
     def _check_overrides(
         self,
@@ -1102,6 +1163,75 @@ class ModelChecks:
                 order_warned.add(message)
                 logger.warning(message)
 
+    def _warn_first_values(
+        self,
+        overrides: Optional[Mapping[str, Any]],
+        scratch: Callable[[], SimulationRegistry],
+        order_warned: Set[str],
+        clock: Tuple[float, Optional[datetime], Optional[tzinfo]],
+    ) -> None:
+        """Warns, once each, of a path that starts the run with another value than its
+        last daily step before the start would give it, such as a pool that is open
+        when the run starts at midnight."""
+        begin, start, zone = clock
+        if start is None or zone is None:
+            return
+        before = value_before(self._scenario_steps, begin, start, zone)
+        # A step at the start of the run sets the value by itself
+        for step in self._scenario_steps:
+            if step.get("at") == 0:
+                before.pop((step.get("path") or "", step.get("key")), None)
+                for switch in SWITCH_KEYS:
+                    names = step.get(switch) or []
+                    for name in [names] if isinstance(names, str) else names:
+                        before.pop(("", name), None)
+        messages = []
+        for (path, key), last in list(before.items()):
+            if path:
+                continue
+            del before[path, key]
+            assert key is not None
+            plan = self._arrivals.plans.get(key)
+            on = plan is None or plan.active
+            names = last.get("activate") or []
+            then = key in ([names] if isinstance(names, str) else names)
+            if on != then:
+                messages.append(
+                    f"arrival '{key}' starts the run {'on' if on else 'off'}, and its "
+                    f"last daily step before the start, {when_of(last)[6:]}, would have "
+                    f"turned it {'on' if then else 'off'}. Set active in the model, or "
+                    f"add a step with at: 0"
+                )
+        for message in messages:
+            if message not in order_warned:
+                order_warned.add(message)
+                logger.warning(message)
+        if not before:
+            return
+        registry = scratch()
+        for (path, key), last in before.items():
+            value = last.get("value")
+            if path in (overrides or {}) or has_generator(value):
+                continue
+            try:
+                now = registry.get(path).value
+                if key is not None:
+                    now = now.get(key)
+                registry.change(path, value, key=key)
+                then = registry.get(path).value
+                if key is not None:
+                    then = then.get(key)
+            except (KeyError, ParamRejected):
+                continue  # a member of a family, or a value that needs an earlier step
+            message = (
+                f"'{path}' starts the run at {now!r}, and its last daily step before "
+                f"the start, {when_of(last)[6:]}, would have set {then!r}. Set the "
+                f"value in the model, or add a step with at: 0"
+            )
+            if not _alike(now, then) and message not in order_warned:
+                order_warned.add(message)
+                logger.warning(message)
+
     def _warn_acquisition_order(self, order_warned: Set[str]) -> None:
         """Warns, once each, of two tasks that take the same resources in different
         orders."""
@@ -1228,6 +1358,13 @@ class ModelChecks:
                     f"ranks its queue by an expression, which is every "
                     f"request's priority; remove the priority"
                 )
+        found = self._holders.resources_config.get(str(spec.resource_id))
+        if spec.skill_of is not None and found is not None:
+            units, skill = getattr(found, "units", None), spec.skill_of.constant
+            if units is None or skill is not None:
+                problem = skill_problem(skill, units)
+                if problem:
+                    raise ValueError(f"task '{name}' skill '{spec.skill}': {problem}")
         if (
             spec.seize is not None
             and spec.seize.priority is not None
@@ -1623,12 +1760,17 @@ class ModelChecks:
         for name, (attributes, _prefix) in self._arrivals.entities.items():
             places.append((f"arrival '{name}' attributes", attributes))
         for step in self._scenario_steps:
-            where = f"scenario step at {step['at']:g} s"
+            where = f"scenario step {when_of(step)}"
             places += [(f"{where} {key}", step.get(key)) for key in ("value", "record")]
             places.append((f"{where} interrupt", step.get("interrupt")))
             condition = _interrupt_where(step)
             if condition is not None:
                 yield f"{where} interrupt where", condition, step["interrupt"]["task"]
+        for name, incident in self._incidents.items():
+            places += [
+                (f"incident '{name}' value", incident.value),
+                (f"incident '{name}' record", incident.record),
+            ]
         for place, value in places:
             if isinstance(value, Expression):
                 yield place, value, None

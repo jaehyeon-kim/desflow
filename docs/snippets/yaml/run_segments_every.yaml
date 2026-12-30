@@ -1,7 +1,7 @@
 # Equal run segments: a reading of the run after every 30 seconds.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/yaml/run_segments_every.yaml
+# Run it with: desflow run run_segments_every.yaml
 
 simulation:
   sim_id: Shop

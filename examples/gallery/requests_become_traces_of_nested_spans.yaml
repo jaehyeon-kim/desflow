@@ -29,6 +29,7 @@ arrivals:
 
 # A span's record is published when it ends, so the children come before the gateway
 tasks:
+  # --8<-- [start:key]
   auth:
     vars:
       duration: {gen: integer, bounds: [5, 15]}
@@ -41,6 +42,7 @@ tasks:
       start: {gen: expr, expr: "t - duration / 1000"}
       duration_ms: {gen: var, name: duration}
     next: orders_db
+  # --8<-- [end:key]
   orders_db:
     vars:
       duration: {gen: integer, bounds: [10, 120]}

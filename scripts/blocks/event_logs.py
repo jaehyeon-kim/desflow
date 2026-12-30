@@ -1,9 +1,11 @@
-"""The blocks of Build a Model from a Log, of Payloads from Your Data, of the Command
+"""The blocks of Example: Packing Line, of Records from Sample or Schema, of the Command
 Line section on event logs, and of the opening hours in Check Against Theory."""
 
 import atexit
 import functools
 import shutil
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List
@@ -25,70 +27,80 @@ def _new_folder() -> Path:
 
 
 @functools.lru_cache(maxsize=None)
-def _desk() -> Path:
+def _packing() -> Path:
     """The folder of the guide, after its steps: the log, the two discoveries, and the
     experiment."""
     folder = _new_folder()
-    shutil.copy(DOCS / "snippets/yaml/repair_desk.yaml", folder)
-    in_folder(folder, "run", "repair_desk.yaml")
+    shutil.copy(DOCS / "snippets/yaml/packing_line.yaml", folder)
+    in_folder(folder, "run", "packing_line.yaml")
     (folder / "first.txt").write_text(
-        "\n".join(in_folder(folder, "discover", "repair_log", "--out", "first.yaml")),
+        "\n".join(in_folder(folder, "discover", "packing_log", "--out", "first.yaml")),
         encoding="utf-8",
     )
     in_folder(
-        folder, "discover", "repair_log", "--tune",
-        "--out", "desk.yaml", "--report", "desk.md",
+        folder, "discover", "packing_log", "--tune",
+        "--out", "found.yaml", "--report", "found.md",
     )  # fmt: skip
-    shutil.copy(DOCS / "snippets/guides/two_technicians.yaml", folder)
-    in_folder(folder, "experiment", "two_technicians.yaml")
+    shutil.copy(DOCS / "snippets/guides/two_packers.yaml", folder)
+    in_folder(folder, "experiment", "two_packers.yaml")
     return folder
 
 
 def _report(name: str, start: str, end: str) -> List[str]:
     """Lines of a report, without the blank ones at the end."""
-    lines = (_desk() / name).read_text(encoding="utf-8").split("\n")
+    lines = (_packing() / name).read_text(encoding="utf-8").split("\n")
     return "\n".join(lines_between(lines, start, end)).rstrip("\n").split("\n")
 
 
-def desk_first() -> List[str]:
-    """Build a Model from a Log: the cases and the order at the default noise."""
-    lines = (_desk() / "first.txt").read_text(encoding="utf-8").split("\n")
+def packing_first() -> List[str]:
+    """Example: Packing Line: the cases and the order at the default noise."""
+    lines = (_packing() / "first.txt").read_text(encoding="utf-8").split("\n")
     cases = next(line for line in lines if " cases. " in line)
     return [cases, "", next(line for line in lines if line.startswith("seq("))]
 
 
-def desk_tuning() -> List[str]:
-    """Build a Model from a Log: the settings before and after, and the stages."""
-    return _report("desk.md", "| Setting", "## Score")
+def packing_tuning() -> List[str]:
+    """Example: Packing Line: the settings before and after, and the stages."""
+    return _report("found.md", "| Setting", "## Score")
 
 
-def desk_order() -> List[str]:
-    """Build a Model from a Log: the cases, the order and the branches after tuning."""
-    lines = (_desk() / "desk.md").read_text(encoding="utf-8").split("\n")
+def packing_order() -> List[str]:
+    """Example: Packing Line: the cases, the order and the branches after tuning."""
+    lines = (_packing() / "found.md").read_text(encoding="utf-8").split("\n")
     cases = next(line for line in lines if " cases. " in line)
     order = next(line for line in lines if line.startswith("seq("))
-    return [cases, "", order, "", *_report("desk.md", "| After", "## Arrivals")]
+    return [cases, "", order, "", *_report("found.md", "| After", "## Arrivals")]
 
 
-def desk_times() -> List[str]:
-    """Build a Model from a Log: the service times and the pools."""
-    return _report("desk.md", "## Service Times", "## Waits by Cause")
+def fit_packing() -> List[str]:
+    """Fit a Distribution: the table of candidates for the packing times of the log."""
+    folder = _packing()
+    script = DOCS / "snippets/guides/log_columns.py"
+    subprocess.run([sys.executable, str(script)], cwd=folder, check=True)
+    return in_folder(
+        folder, "fit", "pack_times.csv", "--column", "pack_seconds", "--lower", "0"
+    )
 
 
-def desk_fields() -> List[str]:
-    """Build a Model from a Log: the fields, and what was copied."""
-    return _report("desk.md", "## Fields", "## Log Against a Run")
+def packing_times() -> List[str]:
+    """Example: Packing Line: the service times and the pools."""
+    return _report("found.md", "## Service Times", "## Waits by Cause")
 
 
-def desk_score() -> List[str]:
-    """Build a Model from a Log: the score on the cases that were kept apart."""
-    return _report("desk.md", "| Measure", "A model that is close")
+def packing_fields() -> List[str]:
+    """Example: Packing Line: the fields, and what was copied."""
+    return _report("found.md", "## Fields", "## Log Against a Run")
 
 
-def desk_experiment() -> List[str]:
-    """Build a Model from a Log: the results with three technicians and with two."""
+def packing_score() -> List[str]:
+    """Example: Packing Line: the score on the cases that were kept apart."""
+    return _report("found.md", "| Measure", "A model that is close")
+
+
+def packing_experiment() -> List[str]:
+    """Example: Packing Line: the results with three packers and with two."""
     return _report(
-        "results/two-technicians/report.md", "| Design | Measure", "## Comparisons"
+        "results/two-packers/report.md", "| Design | Measure", "## Comparisons"
     )
 
 
@@ -106,39 +118,39 @@ def _payload(*arguments: str) -> List[str]:
 
 
 def payload_fields() -> List[str]:
-    """Payloads from Your Data: what the command prints for the records."""
+    """Records from Sample or Schema: what the command prints for the records."""
     return _payload("order_records.jsonl", "--by", "event_type", "--out", "orders.yaml")
 
 
 def payload_blueprint() -> List[str]:
-    """Payloads from Your Data: the tasks and the end of the run."""
+    """Records from Sample or Schema: the tasks and the end of the run."""
     payload_fields()
     text = (_payloads() / "orders.yaml").read_text(encoding="utf-8")
     return text.rstrip("\n").split("\n")
 
 
 def payload_schema() -> List[str]:
-    """Payloads from Your Data: what the command prints for the schema."""
+    """Records from Sample or Schema: what the command prints for the schema."""
     return _payload("order.schema.json", "--out", "order.yaml")
 
 
 @functools.lru_cache(maxsize=None)
-def _repairs() -> Path:
+def _small_log() -> Path:
     """The folder of the Command Line section, with its log and the discovered model."""
     folder = _new_folder()
-    shutil.copy(DOCS / "snippets/guides/repairs.csv", folder)
+    shutil.copy(DOCS / "snippets/guides/packing.csv", folder)
     in_folder(
-        folder, "discover", "repairs.csv", *_COLUMNS,
-        "--out", "repairs.yaml", "--report", "repairs.md",
+        folder, "discover", "packing.csv", *_COLUMNS,
+        "--out", "packing.yaml", "--report", "packing.md",
     )  # fmt: skip
-    records = in_folder(folder, "run", "repairs.yaml", "--stdout")
-    (folder / "repairs.jsonl").write_text("\n".join(records) + "\n", encoding="utf-8")
+    records = in_folder(folder, "run", "packing.yaml", "--stdout")
+    (folder / "packing.jsonl").write_text("\n".join(records) + "\n", encoding="utf-8")
     return folder
 
 
 def cli_compare() -> List[str]:
     """Command Line: the log against the records of the discovered model."""
-    return in_folder(_repairs(), "compare", "repairs.csv", "repairs.jsonl", *_COLUMNS)
+    return in_folder(_small_log(), "compare", "packing.csv", "packing.jsonl", *_COLUMNS)
 
 
 def theory_hours() -> List[str]:
@@ -150,13 +162,14 @@ def theory_hours() -> List[str]:
 
 
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
-    "desk-first": desk_first,
-    "desk-tuning": desk_tuning,
-    "desk-order": desk_order,
-    "desk-times": desk_times,
-    "desk-fields": desk_fields,
-    "desk-score": desk_score,
-    "desk-experiment": desk_experiment,
+    "packing-first": packing_first,
+    "fit-packing": fit_packing,
+    "packing-tuning": packing_tuning,
+    "packing-order": packing_order,
+    "packing-times": packing_times,
+    "packing-fields": packing_fields,
+    "packing-score": packing_score,
+    "packing-experiment": packing_experiment,
     "payload-fields": payload_fields,
     "payload-blueprint": payload_blueprint,
     "payload-schema": payload_schema,

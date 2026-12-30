@@ -168,11 +168,17 @@ class RedisIngress(BaseIngress):
     async def _receive(self, update_queue: queue.Queue) -> None:
         """Reads messages from the subscription until an error or a cancel ends it."""
         assert self.pubsub is not None
+        count = 0
         while True:
             message = await self.pubsub.get_message(
                 ignore_subscribe_messages=True, timeout=self.poll_interval
             )
             if message and message["type"] == "message":
+                count += 1
+                if not count % 100:
+                    # Messages that have arrived already are read without a wait, and
+                    # the other sources share this loop
+                    await asyncio.sleep(0)
                 try:
                     update_queue.put(self.queue_item(orjson.loads(message["data"])))
                 except Exception as e:

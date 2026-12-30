@@ -460,8 +460,8 @@ def test_a_move_picks_the_latest_row_of_a_uniform_user(tmp_path, project):
     newest row of that user, as `moves` of the ecommerce-cdc run does with its list of
     current users (`state.users[index]`, which a move replaces). `moves` waits on the
     running context's arrival, so it cannot be called alone. No project code is called:
-    the test states that rule, and skips when the project is absent to stay with the
-    other project rows."""
+    the test states that rule, and needs the project as the other project rows do.
+    """
     project("ecommerce-cdc")
     ids, reads = 4, 400
     text = HEAD % 5 + textwrap.dedent(

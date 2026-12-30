@@ -1,39 +1,40 @@
-"""A Dagster asset that runs the shop with desflow and keeps its figures as metadata.
+"""A Dagster asset that checks every night whether the shop still meets its target.
 
-Keep this file beside shop.yaml. `python dagster_asset.py` materializes the asset once,
-in this process, with no Dagster instance.
+Keep this file beside shop_check.yaml and the shop. `python dagster_asset.py` materializes
+the asset once, in this process, with no Dagster instance.
 """
 
 from pathlib import Path
 
-from dagster import Definitions, MaterializeResult, asset, materialize
-from desflow import SimulationContext
-
-# The folder that holds this file and shop.yaml
-FOLDER = Path(__file__).resolve().parent
-# The figures the asset keeps as metadata
-FIGURES = (
-    "tasks.pack.finished",
-    "tasks.pack.wait_mean",
-    "resources.packers.utilization_avg",
+from dagster import (
+    Definitions,
+    MaterializeResult,
+    ScheduleDefinition,
+    asset,
+    materialize,
 )
+from desflow import run_experiment
+
+# The folder that holds this file and shop_check.yaml
+FOLDER = Path(__file__).resolve().parent
 
 
 @asset
-def shop_result() -> MaterializeResult:
-    app = SimulationContext.from_yaml(FOLDER / "shop.yaml", variables={"PACKERS": "3"})
-    app.random_seed = 7
-    app.with_stats("typical")  # keeps the mean wait as well as the counts
-    app.run(until=3600)
-    readings = app.env.stats.readings()
+def shop_check() -> MaterializeResult:
+    # A check that fails raises CheckFailed, which fails the asset
+    result = run_experiment(FOLDER / "shop_check.yaml")
     return MaterializeResult(
-        metadata={name: readings[f"Shop.stats.{name}"] for name in FIGURES}
+        metadata={row["measure"]: row["value"] for row in result.checks}
     )
 
 
-defs = Definitions(assets=[shop_result])
+# Every night at 02:00 UTC, once the schedule is switched on
+nightly = ScheduleDefinition(
+    name="nightly", cron_schedule="0 2 * * *", target=[shop_check]
+)
+defs = Definitions(assets=[shop_check], schedules=[nightly])
 
 if __name__ == "__main__":
-    result = materialize([shop_result])
-    metadata = result.asset_materializations_for_node("shop_result")[0].metadata
+    result = materialize([shop_check])
+    metadata = result.asset_materializations_for_node("shop_check")[0].metadata
     print({name: value.value for name, value in metadata.items()})

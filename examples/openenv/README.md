@@ -1,8 +1,8 @@
-# A shop with a hidden fault, for OpenEnv
+# A Shop with a Hidden Fault, for OpenEnv
 
-[OpenEnv](https://github.com/openenv/OpenEnv) is an open format for environments in which AI agents are trained and tested. This folder makes such an environment from the evaluations of a desflow server: a reset starts a simulation with a hidden fault, a step calls one tool, and the step that submits an answer gives the score, from 0 to 1, as its reward. Every other step gives 0. The simulation, its faults and the score stay on the server. [Test an AI Agent](https://jaehyeon.me/desflow/latest/server/test-an-agent/) explains them.
+[OpenEnv](https://github.com/openenv/OpenEnv) is an open format for environments in which AI agents are trained and tested. This folder makes such an environment from the evaluations of a desflow server: a reset starts a simulation with a hidden fault, a step calls one tool, and the step that submits an answer gives the score, from 0 to 1, as its reward. Every other step gives 0. The simulation, its faults and the score stay on the server. The page [AI Agent Tests](https://jaehyeon.me/desflow/latest/test-your-systems/test-an-ai-agent/) explains them.
 
-## Run it
+## Run It
 
 Start a desflow server, from the root of a clone:
 
@@ -23,20 +23,19 @@ In a third terminal, start the environment, in this folder:
 uv run uvicorn app:app --port 8000
 ```
 
-An OpenEnv client plays an episode. This one waits 15 minutes and answers that nothing is wrong. Save it in this folder as `play.py`, and run it with `uv run python play.py`:
+`play.py` holds a simple agent, and plays one episode with it. It prints each step. The number is the seed:
 
-```python
-from openenv.core.env_server.mcp_types import CallToolAction
-from openenv.core.mcp_client import MCPToolClient
-
-with MCPToolClient(base_url="http://127.0.0.1:8000").sync() as env:
-    env.reset(seed=2)
-    env.step(CallToolAction(tool_name="advance", arguments={"time": "15 min"}))
-    last = env.step(CallToolAction(tool_name="submit_answer", arguments={"fault": "none"}))
-    print(last.reward, last.done)  # 1.0 True: seed 2 plants no fault
+```bash
+uv run python play.py 3
 ```
 
-The same seed gives the same episode. An episode also ends, with 0, when the agent has used all its calls. An episode needs the client's WebSocket connection, which the client above opens, because each plain HTTP request of OpenEnv makes a new environment.
+`train.py` plays many episodes with that agent, and keeps the setting with the highest mean reward:
+
+```bash
+uv run python train.py
+```
+
+The same seed gives the same episode. An episode also ends, with 0, when the agent has used all its calls. An episode needs the client's WebSocket connection, which `play.py` and `train.py` open, because each plain HTTP request of OpenEnv makes a new environment.
 
 ## Settings
 
@@ -52,6 +51,8 @@ The same seed gives the same episode. An episode also ends, with 0, when the age
 |---|---|
 | `environment.py` | the environment: a reset, the tools and the score |
 | `app.py` | the web application that OpenEnv serves |
+| `play.py` | a simple agent, and one episode that it plays |
+| `train.py` | the training of that agent from its rewards |
 | `openenv.yaml`, `validation/runtime.json` | the description that `openenv validate` reads, and a short episode for it |
 | `pyproject.toml`, `uv.lock` | the packages, with versions of their own: desflow does not depend on OpenEnv |
 | `Dockerfile` | an image of the environment, without the desflow server |

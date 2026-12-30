@@ -504,7 +504,7 @@ def test_c1_drain_waits_for_a_signals_on_actions():
 
 def test_c1_drain_waits_through_a_balking_next():
     """A drain waits for a non-final task A's `on:` actions when its next task B balks
-    at once: B balks, but A's spawned sweep still runs and ends at 8."""
+    at once: B balks, but A's spawned sweep still runs and ends at 7."""
     app = SimulationContext("C1", factor=0.0)
     app.add_resource("boxer", current_cap=1, max_cap=1)
     app.add_service("packing", dist="constant", value=2)
@@ -532,6 +532,7 @@ def test_c1_drain_waits_through_a_balking_next():
     app.add_process(script)
     records = _drain(app, 4)
     assert _failed(records, "box") == []  # box balked, it did not fail
+    assert times(records, "box", "balked") == [2.0]
     assert times(records, "sweep") == [7.0]
 
 
@@ -560,10 +561,10 @@ def test_c1_drain_waits_through_a_chain_of_firings():
     assert times(records, "sweep") == [5.0]
 
 
-def test_c1_process_signal_fire_is_not_counted():
-    """A signal fired from a process has no entity, so its `on:` actions are not
-    counted against one and a drain does not wait for them: the drain ends at its
-    until of 4, before the sweep the signal spawns could end at 9."""
+def test_c1_drain_waits_for_the_task_of_a_signal_a_process_fires():
+    """A signal fired from a process has no entity, and the task its `on:` actions
+    spawn is an entity in the model all the same: the drain waits for the sweep
+    started at 2, which ends at 7, after the drain's until of 4."""
     app = SimulationContext("C1", factor=0.0)
     app.add_service("sweeping", dist="constant", value=5)
     app.add_signal("bell", once=True, on=[{"spawn": {"task": "sweep"}}])
@@ -573,15 +574,13 @@ def test_c1_process_signal_fire_is_not_counted():
         return {"event": "swept"}
 
     def script(context):
-        yield context.env.timeout(4)
-        context.signal("bell").fire()  # fired from a process: no entity to count
+        yield context.env.timeout(2)
+        context.signal("bell").fire()  # fired from a process, with no entity
         yield context.env.event()
 
     app.add_process(script)
-    # No entity is ever in the model, so the drain ends at until; the sweep the bell
-    # spawns at 4 would end at 9, but the run does not wait for it
     records = _drain(app, 4)
-    assert times(records, "sweep") == []
+    assert times(records, "sweep") == [7.0]
 
 
 def test_c1_on_spawn_upstream_after_each_end():

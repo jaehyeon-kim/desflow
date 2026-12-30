@@ -45,6 +45,7 @@ def build(env):
     path_id = "Centre.service.talk"
     instances = {"answer_call": itertools.count(), "hang_up": itertools.count()}
 
+    # --8<-- [start:key]
     def call(key):
         instance = next(instances["answer_call"])
 
@@ -88,6 +89,8 @@ def build(env):
             )
             yield env.timeout(sampler.sample(env.registry.get_config(path_id)))
             publish({"event_type": "answered", "call_id": instance})
+
+    # --8<-- [end:key]
 
     def calls():
         gap = env.registry.get_config("Centre.arrival.calls")

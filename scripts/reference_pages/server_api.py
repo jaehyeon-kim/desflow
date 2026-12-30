@@ -1,13 +1,15 @@
-"""The Server API page, from the OpenAPI document of the server's routes."""
+"""The Server REST API page and the OpenAPI document that it shows."""
 
+import json
 from typing import Any, Dict, Iterator, List, Mapping, Set, Tuple
 
-_INTRO = """\
-# Server API
+from .meanings import meanings
 
-Every route of the [server](index.md), generated from its code. The paths below follow \
-`/api/v1`, so the first one is `http://127.0.0.1:8090/api/v1/health` on a server with \
-the default settings.
+_INTRO = """\
+# Server REST API
+
+Every route of the [server](index.md), generated from its code. Open a route to see what \
+you send and what you get, and send a request to your own server from this page.
 
 - **Login:** HTTP Basic, with the user and the password of the server. Only \
 `GET /health` answers without it.
@@ -15,22 +17,60 @@ the default settings.
 know is refused.
 - **Times:** ISO 8601, in UTC.
 - **Errors:** `{"detail": "..."}` with the status `401` without the login, `403` for a \
-change sent from a page of another web site, `404` for \
+change sent from a page of a web site that the server does not allow, `404` for \
 something that does not exist, `409` when the state does not allow the request, such as \
 a stop of a run that has ended, and `422` for a wrong value.
 - **Changes:** a 1.x release adds routes and fields and removes none, as the \
 [Compatibility Policy](../about/compatibility.md) says. Ignore a field you do not know.
+- **For a tool:** download [openapi.json](openapi.json), the OpenAPI document of all the \
+routes. A running server gives its own at `/api/v1/openapi.json`.
 
-A running server shows the same routes at `/api/v1/docs`, where you can try them, and \
-gives the OpenAPI document at `/api/v1/openapi.json`.
+---
+
+## Send a Request
+
+1. Start a server that lets this site call it. The [setting](settings.md#server-variables) \
+is needed because a server refuses the pages of other web sites:
+
+    ```bash title="docs/snippets/server/commands.sh:serve-docs"
+    DESFLOW_ALLOWED_ORIGINS=https://docs.example.com desflow serve
+    ```
+
+    Replace `https://docs.example.com` with the site on which you read this page. For the \
+published docs it is `https://jaehyeon.me`, and for a copy on your machine, for example, \
+`http://127.0.0.1:8000`. Give no path. The setting opens the REST API only, not the pages of the \
+server or its MCP tools. **Name only sites you trust, and only while you need them,** because every \
+page of such a site can try to log in, and whoever has the login can run code on the machine. With \
+`DESFLOW_AUTH=none`, the site needs no login at all.
+
+2. Under **Routes**, press **Authorize** and give the login of the server, which is `user` and \
+`password` unless you changed it. For another server, change **host** first, and **protocol** when it speaks HTTPS.
+3. Open a route, press **Try it out**, then **Execute**. `GET /api/v1/sims` lists the simulations.
+
+The request goes from your browser straight to your server. Chrome asks once whether this site may \
+reach your machine. A server on another machine needs HTTPS, because \
+browsers block plain HTTP from this site. If a browser blocks the request, open `http://127.0.0.1:8090/api/v1/docs`: every \
+running server has the same page there, and it needs no setting.
+
+---
+
+## Routes
+
+<swagger-ui src="openapi.json"></swagger-ui>
+
+??? note "The same routes as a list"
+
+    | Route | What it does |
+    |---|---|
 """
-_GROUPS = {
-    "health": "Health",
-    "simulations": "Simulations",
-    "runs": "Runs",
-    "schedules": "Schedules",
+_MEANINGS = "server_field_meanings.yaml"
+# The fields that a request and an answer share, in the words of an answer
+_IN_ANSWERS = {
+    "version": "the id of the version",
+    "actor": "who asked, in their own words",
+    "reason": "why, in their own words",
+    "params": "the values that were set, by registry path",
 }
-_PREFIX = "/api/v1"
 
 
 def document() -> Dict[str, Any]:
@@ -78,25 +118,10 @@ def type_name(schema: Mapping[str, Any], objects: List[str]) -> str:
     return "time" if schema.get("format") == "date-time" else str(kind)
 
 
-def _limits(schema: Mapping[str, Any]) -> str:
-    """The limits of a value, such as ", 1 to 500", or nothing."""
-    for one in schema.get("anyOf", [schema]):
-        low, high = one.get("minimum"), one.get("maximum")
-        if low is not None and high is not None:
-            return f", {low:g} to {high:g}"
-        if low is not None:
-            return f", {low:g} or more"
-        if "exclusiveMinimum" in one:
-            return f", above {one['exclusiveMinimum']:g}"
-        if "maxLength" in one:
-            return f", up to {one['maxLength']} characters"
-    return ""
-
-
 def _operations(found: Mapping[str, Any]) -> Iterator[Tuple[str, str, Dict[str, Any]]]:
     for path, methods in found["paths"].items():
         for method, operation in methods.items():
-            yield path.removeprefix(_PREFIX), method.upper(), operation
+            yield path, method.upper(), operation
 
 
 def _content(answer: Mapping[str, Any]) -> Dict[str, Any]:
@@ -107,72 +132,14 @@ def _content(answer: Mapping[str, Any]) -> Dict[str, Any]:
     return {}
 
 
-def _default(schema: Mapping[str, Any], required: bool) -> str:
-    if required:
-        return "required"
-    value = schema.get("default")
-    if isinstance(value, bool):
-        return f"`{str(value).lower()}`"
-    return "" if value is None or value == {} else f"`{value}`"
-
-
-def _table(title: str, rows: List[Tuple[str, str, str]]) -> List[str]:
-    lines = [f"| {title} | Type | Default |", "|---|---|---|"]
-    return [*lines, *(f"| `{a}` | {b} | {c} |" for a, b, c in rows), ""]
-
-
-def _fields(
-    schema: Mapping[str, Any], objects: List[str]
-) -> List[Tuple[str, str, str]]:
-    required = schema.get("required", [])
-    return [
-        (
-            name,
-            type_name(one, objects) + _limits(one),
-            _default(one, name in required),
-        )
-        for name, one in schema.get("properties", {}).items()
-    ]
-
-
-def _route(
-    path: str, method: str, operation: Mapping[str, Any], objects: List[str]
-) -> List[str]:
-    lines = [f"### {method} {path}", ""]
-    lines += [" ".join(operation["description"].split()), ""]
-    rows = [
-        (
-            one["name"],
-            type_name(one["schema"], objects)
-            + _limits(one["schema"])
-            + (", a header" if one["in"] == "header" else ""),
-            _default(one["schema"], one.get("required", False)),
-        )
-        for one in operation.get("parameters", [])
-    ]
-    if rows:
-        lines += _table("Parameter", rows)
-    body = operation.get("requestBody")
-    if body is not None:
-        schema = _content(body)
-        if schema:
-            lines += [f"**Request:** {type_name(schema, objects)}.", ""]
-        else:
-            lines += [
-                "**Request:** `multipart/form-data`, with each file as `files`.",
-                "",
-            ]
-    for status, answer in operation["responses"].items():
-        if not status.startswith("2"):
-            continue
-        if status == "204":
-            lines += ["**Answer:** `204`, with no body.", ""]
-            continue
-        schema = _content(answer)
-        kinds = [kind for kind in answer.get("content", {}) if "json" not in kind]
-        what = f"`{kinds[0]}`" if kinds else type_name(schema, objects)
-        lines += [f"**Answer:** `{status}`, {what}.", ""]
-    return lines
+def _answer_meaning(model: str, field: str) -> str:
+    """What a field of an answer is. A meaning that the file gives only for all objects
+    is written for a request, so an answer has its own words for it."""
+    words = meanings(_MEANINGS)
+    found = words.of(model, field)
+    if field in _IN_ANSWERS and found == words.of("shared", field):
+        return _IN_ANSWERS[field]
+    return found
 
 
 def sent_objects(found: Mapping[str, Any]) -> Set[str]:
@@ -185,37 +152,49 @@ def sent_objects(found: Mapping[str, Any]) -> Set[str]:
     return {_name(schema) for schema in bodies if "$ref" in schema}
 
 
-def server_api_page() -> str:
-    """The Server API page: every route, then every object they take and give."""
+def openapi_text() -> str:
+    """The OpenAPI document as the site publishes it, with what each parameter and
+    field is."""
+    from desflow import __version__
+
     found = document()
-    schemas = {
-        name: schema
-        for name, schema in found["components"]["schemas"].items()
-        if schema.get("type") == "object"
-        and "ValidationError" not in name
-        and not name.startswith("Body_")
-    }
-    objects = list(schemas)
-    lines = [_INTRO]
-    for tag, title in _GROUPS.items():
-        lines += ["---", "", f"## {title}", ""]
-        for path, method, operation in _operations(found):
-            if operation["tags"] == [tag]:
-                lines += _route(path, method, operation, objects)
+    found["info"].update(title="desflow server", version=__version__)
+    found["servers"] = [
+        {
+            "url": "{protocol}://{host}",
+            "description": "your own server",
+            "variables": {
+                "protocol": {"enum": ["http", "https"], "default": "http"},
+                "host": {"default": "127.0.0.1:8090"},
+            },
+        }
+    ]
+    words = meanings(_MEANINGS)
+    for path, _, operation in _operations(found):
+        operation["description"] = " ".join(operation["description"].split())
+        named = "secret" if "/secrets" in path else "simulation"
+        for one in operation.get("parameters", []):
+            meaning = words.of("parameters", one["name"])
+            one["description"] = meaning.replace("{object}", named)
     sent = sent_objects(found)
-    for title, chosen in (
-        ("Objects You Send", [name for name in schemas if name in sent]),
-        ("Objects You Get", [name for name in schemas if name not in sent]),
-    ):
-        lines += ["---", "", f"## {title}", ""]
-        for name in chosen:
-            schema = schemas[name]
-            lines += [f"### {name}", "", " ".join(schema["description"].split()), ""]
-            fields = _fields(schema, objects)
-            if name in sent:
-                lines += _table("Field", fields)
-                continue
-            # An answer has every field, so there is no default to show
-            lines += ["| Field | Type |", "|---|---|"]
-            lines += [*(f"| `{a}` | {b} |" for a, b, _ in fields), ""]
-    return "\n".join(lines)
+    for name, schema in found["components"]["schemas"].items():
+        # An upload's body and FastAPI's own errors have no meanings of ours
+        if "ValidationError" in name or name.startswith("Body_"):
+            continue
+        if "description" in schema:
+            schema["description"] = " ".join(schema["description"].split())
+        for field, one in schema.get("properties", {}).items():
+            one["description"] = (
+                words.of(name, field) if name in sent else _answer_meaning(name, field)
+            )
+    return json.dumps(found, indent=2, ensure_ascii=False) + "\n"
+
+
+def server_api_page() -> str:
+    """The Server REST API page: the OpenAPI document in Swagger UI, and its routes as a
+    list, which the search of the site reads."""
+    rows = [
+        f"    | `{method} {path}` | {' '.join(operation['description'].split())} |"
+        for path, method, operation in _operations(document())
+    ]
+    return _INTRO + "\n".join(rows) + "\n"

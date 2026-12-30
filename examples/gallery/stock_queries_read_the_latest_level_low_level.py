@@ -48,6 +48,7 @@ def build(env):
             )
             yield env.timeout(5)
 
+    # --8<-- [start:key]
     def queries():
         for number in itertools.count(1):
             yield env.timeout(sampler.sample(gap))
@@ -59,6 +60,8 @@ def build(env):
                 task="read_stock",
                 instance=number - 1,
             )
+
+    # --8<-- [end:key]
 
     for number in range(1, 6):
         env.process(product(number))

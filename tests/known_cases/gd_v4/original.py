@@ -1,4 +1,4 @@
-"""GD-V4: A process is an event and its value is returned by the run. The plain SimPy program: from the SimPy program."""
+"""GD-V4: A process is an event that the run can end at. The plain SimPy program: from the SimPy program."""
 
 from tests.known_cases import simpy_harness
 from tests.known_cases.simpy_harness import go, new

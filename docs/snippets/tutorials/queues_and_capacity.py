@@ -6,7 +6,7 @@ number of packers, unpaced, and prints the mean wait of each run. `network` is t
 shop with a checker and rework.
 """
 
-from desflow import SimulationContext
+from desflow import Next, SimulationContext
 from desflow.explain import render_terminal
 
 UNTIL = "1 h"  # the busy hour
@@ -36,6 +36,9 @@ def shop(packers: int) -> SimulationContext:
     return app
 
 
+app = shop(1)  # desflow explain and desflow check read this one
+
+
 # --8<-- [start:explain]
 def explain(packers: int) -> str:
     """The busy hour with `packers` packers, as `desflow explain` prints it."""
@@ -63,7 +66,7 @@ def network() -> SimulationContext:
     @app.task(
         service_id="checking",
         resource_id="checkers",
-        next={"weights": {"ship_order": 9, "pack_order": 1}},
+        next=Next(weights={"ship_order": 9, "pack_order": 1}),
     )
     def check_order(task_id):
         return {"event_type": "order_checked"}

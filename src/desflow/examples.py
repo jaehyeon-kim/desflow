@@ -151,7 +151,7 @@ EXAMPLES: Dict[str, Example] = {
         Example(
             "open-orders",
             "Open Orders",
-            "a run that starts with the orders in the shop now, and clerks with names and speeds",
+            "a run that starts with the orders in the shop now, and packers with names and speeds",
             _three("open_orders.yaml", "open_orders_example.py"),
         ),
         Example(
@@ -174,16 +174,16 @@ EXAMPLES: Dict[str, Example] = {
             _three("process_events.yaml", "process_events_example.py"),
         ),
         Example(
-            "fuel-dock",
-            "Fuel Dock",
-            "a lane of your own store type, a tank with no capacity limit, a put that is not waited for, and a wait on how many trucks are held outside the lane",
+            "loading-lane",
+            "Loading Lane",
+            "a lane of your own store type, a bin that fills up, a put that is not waited for, and a wait on how many carts are held outside the lane",
             {
                 "yaml": [
-                    "yaml/advanced/fuel_dock.yaml",
-                    "yaml/advanced/fuel_dock_types.py",
+                    "yaml/advanced/loading_lane.yaml",
+                    "yaml/advanced/loading_lane_types.py",
                 ],
-                "builder": ["builder/fuel_dock_example.py"],
-                "low-level": ["low-level/fuel_dock_example.py"],
+                "builder": ["builder/loading_lane_example.py"],
+                "low-level": ["low-level/loading_lane_example.py"],
             },
         ),
         Example(

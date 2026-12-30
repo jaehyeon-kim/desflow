@@ -94,7 +94,7 @@ def test_a_model_without_sinks_goes_live_with_an_observer(caplog):
 
 
 def test_a_paced_run_takes_a_change_while_it_waits_for_its_next_event():
-    app = SimulationContext(sim_id="Shop", factor=0.1)
+    app = SimulationContext(sim_id="Shop", factor=0.3)
     app.add_variable("limit", 1)
     app.add_process(ten_seconds)
     changes, waits = [], []
@@ -113,8 +113,8 @@ def test_a_paced_run_takes_a_change_while_it_waits_for_its_next_event():
     )
     app.run(until=10)
     ((at, value),) = changes
-    # Three waits of 0.1 s at 10 simulation seconds for each real one
-    assert value == 2 and 2.9 < at < 5
+    # Three waits of 0.1 s, where 0.3 real seconds are one simulation second
+    assert value == 2 and 0.9 < at < 5
     assert app.env.now == 10
 
 

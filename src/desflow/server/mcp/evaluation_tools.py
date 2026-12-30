@@ -209,13 +209,19 @@ class _Tools:
             str, Field(description="One of the possible_faults of get_task")
         ],
         began_at: Annotated[
-            Optional[float],
-            Field(description="The simulation time at which it began; not for none"),
+            Any,
+            Field(
+                description="The simulation time at which it began, in seconds from "
+                "the start or as in '2 h'; not for none"
+            ),
         ] = None,
     ) -> dict[str, Any]:
         """Says what is wrong and when it began. It can be called once, and ends your
         access. Make your changes before it, because the simulation then runs on to its
         end with them."""
+
+        if began_at is not None:
+            began_at = float(checked_seconds(began_at, "began_at", ends=True))
 
         async def work(asked: Asked) -> Any:
             return await evaluations.submit(asked, fault, began_at)

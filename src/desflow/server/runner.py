@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import shutil
+import stat
 import uuid
 from collections import deque
 from datetime import datetime, timezone
@@ -40,11 +41,15 @@ HISTORY_EVERY = 60.0
 LOG_LINES = 200
 SWEEP_EVERY = 60.0
 _HISTORY_FILE = "telemetry.json"
+MOVEMENTS_FILE = "movements.json"
 # How long a stopping server waits for its runs, and for the ones it then kills
 SHUTDOWN_WAIT = 60.0
 _KILL_WAIT = 10.0
 _ERROR_LINES = 50
 _ERROR_CHARACTERS = 20_000
+# The bytes a run's log may have, and how many of the newest stay when it has more
+_MOST_LOG = 100 * 1024 * 1024
+_KEPT_LOG = _MOST_LOG // 2
 
 
 class Runner:
@@ -372,13 +377,32 @@ class Runner:
         """Waits for a run to end, and stores its telemetry history as it goes."""
         loop = asyncio.get_running_loop()
         next_history = loop.time() + HISTORY_EVERY
+        log = self.work_dir(child.run_id) / LOG_FILE
         while not await child.wait(0.5):
+            if _size(log) > _MOST_LOG:
+                await asyncio.to_thread(_shorten, log)
             if loop.time() >= next_history:
                 next_history = loop.time() + HISTORY_EVERY
                 try:
                     await asyncio.to_thread(self._store_history, child)
+                    if not child.files_too_large:
+                        await asyncio.to_thread(self._check_files, child)
                 except OSError as exc:
                     logger.warning("Run %s: no history stored: %s", child.run_id, exc)
+
+    def _check_files(self, child: Child) -> None:
+        """Says in the log of a run, once, that its files are larger than what is
+        kept."""
+        work_dir = self.work_dir(child.run_id)
+        files = (work_dir / FILES_FOLDER).rglob("*")
+        most = self._settings.max_run_files
+        if sum(map(_size, files)) > most:
+            with open(work_dir / LOG_FILE, "a", encoding="utf-8") as text:
+                text.write(
+                    f"The run's files are larger than {most // (1024 * 1024)} MB "
+                    f"together, so not all of them will be stored.\n"
+                )
+            child.files_too_large = True
 
     # Ending runs
 
@@ -473,22 +497,25 @@ class Runner:
         self._storage.write(key, protocol.encode(child.live.history()))
 
     def _keep_history(self, child: Child) -> None:
-        """Writes the last history to the working folder, where the sweep finds it when
-        the storage folder cannot be used now."""
+        """Writes the last history and the movements to the working folder, where the
+        sweep finds them when the storage folder cannot be used now."""
         work_dir = self.work_dir(child.run_id)
         work_dir.mkdir(parents=True, exist_ok=True)
         content = protocol.encode(child.live.history())
         (work_dir / _HISTORY_FILE).write_bytes(content)
+        movements = child.live.movements
+        if movements is not None:
+            (work_dir / MOVEMENTS_FILE).write_bytes(protocol.encode(movements))
+            child.live.movements = None
 
     def _upload(self, run_id: str) -> None:
         """Copies the files smallest first, up to the limit, and names the rest in the
         run's log."""
         work_dir = self.work_dir(run_id)
-        history = work_dir / _HISTORY_FILE
-        if history.is_file():
-            self._storage.write(
-                f"{RUNS}/{run_id}/{_HISTORY_FILE}", history.read_bytes()
-            )
+        for name in (_HISTORY_FILE, MOVEMENTS_FILE):
+            kept = work_dir / name
+            if kept.is_file():
+                self._storage.write(f"{RUNS}/{run_id}/{name}", kept.read_bytes())
         files = work_dir / FILES_FOLDER
         found = sorted(
             (path.stat().st_size, path)
@@ -577,6 +604,42 @@ def _is_run_id(name: str) -> bool:
         return str(uuid.UUID(name)) == name
     except ValueError:
         return False
+
+
+def _size(path: Path) -> int:
+    """The bytes of a file, or 0 when it is missing or no file."""
+    try:
+        found = path.lstat()
+    except OSError:
+        return 0
+    return found.st_size if stat.S_ISREG(found.st_mode) else 0
+
+
+def _shorten(path: Path) -> None:
+    """Removes the oldest lines of a log that its run goes on writing. The run always
+    writes at the end, so its next line follows the ones that stay."""
+    if _size(path) <= 2 * _KEPT_LOG:
+        # The lines that stay are written over lines already read, so they need the room
+        return
+    try:
+        with open(path, "r+b") as log:
+            log.seek(-_KEPT_LOG, os.SEEK_END)
+            kept = log.read()
+            read = log.tell()
+            most = _MOST_LOG // (1024 * 1024)
+            note = f"Older lines are removed: the log had more than {most} MB.\n"
+            log.seek(0)
+            log.write(note.encode() + kept[kept.find(b"\n") + 1 :])
+            end = log.tell()
+            # What the run has written meanwhile follows
+            while log.seek(read) and (more := log.read()):
+                read += len(more)
+                log.seek(end)
+                log.write(more)
+                end += len(more)
+            log.truncate(end)
+    except OSError as exc:
+        logger.warning("The log %s could not be shortened: %s", path, reason_of(exc))
 
 
 def last_lines(path: Path, count: int) -> List[str]:

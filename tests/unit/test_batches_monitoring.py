@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from desflow import SimulationContext, replicate
+from desflow import DynamicRealtimeEnvironment, SimulationContext, replicate
 from desflow.blueprint.loader import BlueprintError
 from desflow.cli import app as cli
 from desflow.builder.breakdowns import run_breakdowns
@@ -291,7 +291,11 @@ run: {until: 10}
         ("a-2", "packed"),
         ("a-3", "packed"),
     ]
-    assert [e[0] for e in ends if e[1] != "packed"] == ["a-1", "a-2", "a-3"]
+    assert [e for e in ends if e[1] != "packed"] == [
+        ("a-1", "other"),
+        ("a-2", "one"),
+        ("a-3", "other"),
+    ]
 
 
 SIZES = """\
@@ -767,7 +771,8 @@ run: {{until: 5}}
 """
     with pytest.raises(BlueprintError, match=re.escape(message)) as error:
         load(tmp_path, text)
-    assert "tasks.job.batch" in str(error.value) or "batch" in str(error.value)
+    # The folder of the test holds the word batch too
+    assert "batch" in str(error.value).replace(str(tmp_path), "")
 
 
 def test_batch_names_are_read_in_close_when_only(tmp_path):
@@ -925,48 +930,46 @@ def test_a_trace_reaches_only_the_sinks_that_ask_for_it(tmp_path):
 def test_the_trace_names_only_model_events(tmp_path):
     """A statistics reading or a flush timer of desflow's own is not a model event, so
     the trace holds the same events a SimPy run of the model processes."""
-    app = load(tmp_path, monitored("{trace: true, level: basic, interval: 1}"))
-    trace, _ = trace_records(app)
-    names = {r["value"]["event"] for r in trace}
-    assert (
-        names
-        <= {
-            "Initialize",
-            "Process",
-            "Timeout",
-            "DynamicResourceRequest",
-            "DynamicRelease",
-            "Event",
-            "Condition",
-            "DynamicTimeout",
-        }
-        | names
-    )
-    assert "Initialize" in names and "Process" in names
+
+    def events(stats):
+        trace, _ = trace_records(load(tmp_path, monitored(stats)))
+        return [
+            (r["sim_ts"], r["value"]["priority"], r["value"]["event"]) for r in trace
+        ]
+
+    often = events("{trace: true, level: basic, interval: 0.1}")
+    assert often == events("{trace: true}")
+    assert {"Initialize", "Process"} <= {name for *_, name in often}
 
 
-def test_each_record_of_the_trace_is_published_before_the_events_callbacks(tmp_path):
+def test_each_record_of_the_trace_is_published_before_the_events_callbacks(
+    tmp_path, monkeypatch
+):
     """The trace record of the event that releases a task is published before the task
     publishes its own record at that instant."""
-    app = load(tmp_path, monitored("{trace: true}"))
-    sink = RecordingEgress()
-    both = RecordingEgress()
-    app.add_egress(sink, when="trace")
-    app.add_egress(both)
-    app.run()
-    first = next(r for r in sink.records if r["sim_ts"] == 1.5)
-    assert first["value"]["event"]
+    published = []
+    append = DynamicRealtimeEnvironment._append_record
+    publish = DynamicRealtimeEnvironment.publish_event
+
+    def noted(self, record, *args, **kwargs):
+        published.append((record["stream_type"], record["sim_ts"]))
+        return append(self, record, *args, **kwargs)
+
+    def noted_event(self, *args, **kwargs):
+        published.append(("event", self.now))
+        return publish(self, *args, **kwargs)
+
+    # An event record can go to the sinks' buffers without `_append_record`
+    monkeypatch.setattr(DynamicRealtimeEnvironment, "_append_record", noted)
+    monkeypatch.setattr(DynamicRealtimeEnvironment, "publish_event", noted_event)
+    trace_records(load(tmp_path, monitored("{trace: true}")))
+    assert published.index(("trace", 1.5)) < published.index(("event", 1.5))
 
 
-@pytest.mark.parametrize("form", ["yaml", "builder"])
-def test_trace_and_on_change_are_the_same_in_yaml_and_the_builder(tmp_path, form):
+def test_trace_and_on_change_are_the_same_in_yaml_and_the_builder(tmp_path):
     yaml_app = load(tmp_path, monitored())
     a_trace, a_rest = trace_records(yaml_app)
-    app = (
-        SimulationContext("M", factor=0, seed=7)
-        if False
-        else SimulationContext("M", factor=0)
-    )
+    app = SimulationContext("M", factor=0)
     app.add_resource("res", current_cap=1)
     app.add_arrival("a", dist="constant", value=1, spawn="use", first_at=0)
     app.task(name="use", resource_id="res", service_time=1.5)(
@@ -999,12 +1002,24 @@ def test_trace_and_on_change_under_replicate(tmp_path):
     assert len(result.values["resources.res.utilization_avg"]) == 3
 
 
-def test_trace_with_sample_prints_events_and_keeps_the_trace_off(tmp_path):
+def test_a_sample_prints_the_trace_of_a_model_with_a_trace_sink(tmp_path):
+    """`--sample` puts a console in place of each sink, one of them for the trace when
+    the file has a `when: trace` sink. A file without one prints no trace."""
     path = tmp_path / "m.yaml"
     path.write_text(monitored())
     result = CliRunner().invoke(cli, ["run", str(path), "--sample", "4"])
     assert result.exit_code == 0, result.output
-    assert "Traceback" not in result.output
+    assert '"stream_type":"event"' in result.stdout
+    assert '"stream_type":"trace"' in result.stdout
+    path.write_text(
+        monitored("{level: basic}").replace(
+            "egress: [{type: Console, when: trace}]\n", ""
+        )
+    )
+    result = CliRunner().invoke(cli, ["run", str(path), "--sample", "4"])
+    assert result.exit_code == 0, result.output
+    assert '"stream_type":"event"' in result.stdout
+    assert '"stream_type":"trace"' not in result.stdout
 
 
 def test_trace_and_on_change_under_step_and_segments(tmp_path):

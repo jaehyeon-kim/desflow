@@ -1,0 +1,27 @@
+# Order numbers with a check digit, which a Python function makes. Its file,
+# order_logic.py, is in the same folder.
+# Run it with: desflow run check_digit.yaml
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  logical_start_time: 2026-01-01T09:00:00
+
+egress:
+  - {type: Console}
+
+arrivals:
+  orders: {dist: constant, value: 10 s, spawn: take_order}
+
+tasks:
+  # --8<-- [start:task]
+  take_order:
+    payload:
+      order_number:
+        gen: call
+        function: !python order_logic.with_check_digit
+        kwargs:
+          number: {gen: sequence, start: 1001}
+  # --8<-- [end:task]
+
+run: {until: 35 s}

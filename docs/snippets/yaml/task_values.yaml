@@ -1,6 +1,6 @@
-# The Task Flow page: the key of a task's records, the values a task draws, values
-# read from earlier records, and values carried to the next task. Customers sign up
-# and place orders. Each order is packed, and one in ten is packed again. The shop
+# The Values and Records page: the key of a task's records, the values a task draws,
+# values read from earlier records, and values carried to the next task. Customers sign
+# up and place orders. Each order is packed, and one in ten is packed again. The shop
 # closes at 100 seconds, and night sign-ups start.
 # Run it with: desflow run task_values.yaml
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
@@ -28,6 +28,8 @@ tasks:
   sign_up:
     payload:
       customer_id: {gen: sequence, format: "c-{}"}
+    # Lookups read the last 1,000 customers. Without it, they read the last million
+    history: 1000
     # The finished record carries the customer id as its key
     key_field: customer_id
   # --8<-- [end:key]
@@ -79,7 +81,7 @@ tasks:
   # --8<-- [start:carry]
   close_shop:
     payload: {event_type: shop_closed}
-    # Written now, and read as arg.closed_at by this task and the tasks after it
+    # Written as the task finishes, and read as arg.closed_at by the tasks after it
     set_args:
       closed_at: {gen: expr, expr: t}
     # Turn on the source of the night sign-ups, as the task finishes

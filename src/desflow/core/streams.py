@@ -71,6 +71,8 @@ class MessageStream:
         self.accept: Optional[Callable[[Any], Any]] = None
         self.open = True
         self.starts_at = 0.0
+        # When the messages that wait are handed over, once that is planned
+        self._opens_at: Optional[float] = None
         self._env = env
         self._held: Deque[Any] = deque()
         self._ready: Deque[Any] = deque()
@@ -78,12 +80,16 @@ class MessageStream:
         # The events that carry a message a process has not received yet
         self._carried: List[simpy.Event] = []
         self._lost = 0
+        # The messages that came after the stream closed, which are only counted
+        self._late = 0
+        # How many carried events there may be before those processed are taken out
+        self._prune_at = 64
 
     @property
     def unread(self) -> int:
         """How many messages no process has received."""
         carried = self._lost if not self.open else self._on_the_way()
-        return len(self._held) + len(self._ready) + carried
+        return len(self._held) + len(self._ready) + carried + self._late
 
     def _on_the_way(self) -> int:
         self._carried = [event for event in self._carried if not event.processed]
@@ -95,7 +101,8 @@ class MessageStream:
         Args:
             event: The event, which has succeeded with it.
         """
-        self._on_the_way()
+        if len(self._carried) >= self._prune_at:
+            self._prune_at = max(64, 2 * self._on_the_way())
         self._carried.append(event)
 
     def add(self, message: Any) -> None:
@@ -104,7 +111,10 @@ class MessageStream:
         Args:
             message: The decoded message.
         """
-        self._held.append(message)
+        if self.open:
+            self._held.append(message)
+        else:
+            self._late += 1
 
     def deliver(self) -> None:
         """Reads the messages that wait, in order, and gives each to a waiting
@@ -128,6 +138,10 @@ class MessageStream:
 
     def _hand_over(self) -> None:
         if self._env.now < self.starts_at:
+            if self._opens_at != self.starts_at:
+                self._opens_at = self.starts_at
+                opens = self._env.internal_timeout(self.starts_at - self._env.now)
+                opens.callbacks.append(lambda _: self._hand_over())
             return
         while self.open and self._ready and self._waits:
             event = self._waits.popleft()

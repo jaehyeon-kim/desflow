@@ -575,8 +575,7 @@ def test_builder_deactivate_and_activate_turn_sources_off_and_on(count):
         for r in run_builder(app, 7.5)
         if r["stream_type"] == "event" and r["task"] == "tick" and "e" in r["value"]
     ]
-    assert sorted(set(times)) == [1.0, 2.0, 6.0, 7.0]
-    assert times.count(1.0) == count
+    assert sorted(times) == sorted([1.0, 2.0, 6.0, 7.0] * count)
 
 
 def test_builder_put_item_and_set_args_reach_later_steps():

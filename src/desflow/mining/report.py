@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, 
 from desflow.mining.batches import ABOUT, FREE, SIZE, TIMEOUT, Batch
 from desflow.mining.compare import Comparison
 from desflow.mining.generators import Row
-from desflow.mining.numbers import Arrivals, Times
 from desflow.mining.miner import Order
+from desflow.mining.numbers import Arrivals, Times
 from desflow.mining.open_cases import OpenCases, open_tasks
 from desflow.mining.parts import ITEM, of_item
 from desflow.mining.pools import Pools
@@ -147,7 +147,11 @@ def _copied_text(found: "Discovery") -> str:
     if found.workers is not None and found.workers.pools:
         pools = [f"`{name}`" for name in found.workers.pools]
         # Without the other columns, the workers have the names of the log
-        what = "speed and the hours" if found.payloads else "name, speed and hours"
+        what = (
+            "speed, the hours and the activities"
+            if found.payloads
+            else "name, speed, hours and activities"
+        )
         rows.append(f"the {what} of each worker of {listed(pools)}")
     if found.payloads is not None:
         fields = _field_rows(found)
@@ -277,8 +281,8 @@ def tuned_report(found: "Tuned") -> str:
         f"The settings were tried on models of {training} cases and chosen on the next "
         f"{validation}, with {found.runs} runs. The model above is made from both parts.",
         table(("Setting", "At first", "Chosen"), settings),
-        "Each stage makes one distance smaller. For the hours it is the mean of the "
-        "pools, where 1 is the distance at the start.",
+        "Each stage makes one distance smaller. For the hours, each pool counts as a "
+        "share of its own first distance, and the row shows the mean of the shares.",
         table(("Stage", "Distance", "Before", "After", "Noise", "Result"), stages),
     ]
     if found.since is not None:
@@ -498,11 +502,20 @@ def _pools_text(pools: Pools, named: bool = True) -> str:
             or "not in the log",
             max(pool.capacity),
             ", ".join(activities[name]),
-            text_of(pool.open_hours),
+            _hours_text(pool.capacity),
         )
         for name, pool in pools.pools.items()
     ]
     return table(("Pool", "Members", "Most units", "Activities", "Hours"), rows)
+
+
+def _hours_text(capacity: Sequence[int]) -> str:
+    """The open hours, and those in which fewer units than the most are there."""
+    parts = [text_of(frozenset(h for h, units in enumerate(capacity) if units > 0))]
+    for fewer in sorted(set(capacity) - {0, max(capacity)}):
+        hours = frozenset(h for h, units in enumerate(capacity) if units == fewer)
+        parts.append(f"only {fewer} on {text_of(hours)}")
+    return "; ".join(parts)
 
 
 _RULES = {
@@ -539,6 +552,7 @@ def _workers_text(workers: Workers) -> str:
             "" if each.error is None else f"{each.error:.2g}",
             each.count,
             text_of(each.hours),
+            ", ".join(each.skills) or "all",
         )
         for pool, group in workers.pools.items()
         for each in group
@@ -547,10 +561,12 @@ def _workers_text(workers: Workers) -> str:
     if rows:
         titles = ("Worker", "Pool", "Speed", "Standard error", "Measured", "Hours")
         parts += [
-            table(titles, rows),
+            table((*titles, "Activities"), rows),
             "A speed of 1 is the mean of the workers who can be compared. A worker has "
             "another speed only when it is more than 2 standard errors from 1. The "
             "service times above are those of a worker with the speed 1.",
+            "A worker is left out of an activity after fewer than 5 of them in the log, "
+            "when so few are not chance for one who works like the others.",
             "A worker who gets the harder cases looks slow here. Do not use a speed to "
             "judge a person.",
         ]

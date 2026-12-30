@@ -41,7 +41,16 @@ NOT_BLUEPRINTS = {
     "docs/snippets/yaml/comparing_designs_experiment.yaml",
     "docs/snippets/yaml/checking_a_model_experiment.yaml",
     "docs/snippets/yaml/complete_model_experiment.yaml",
+    "docs/snippets/yaml/calibration_experiment.yaml",
+    "docs/snippets/yaml/precision_experiment.yaml",
+    "docs/snippets/yaml/search_experiment.yaml",
+    "docs/snippets/yaml/staffing_experiment.yaml",
+    "docs/snippets/yaml/review_policy_experiment.yaml",
+    "docs/snippets/yaml/uncertain_inputs_experiment.yaml",
+    "docs/snippets/yaml/monday_packers_experiment.yaml",
+    "docs/snippets/yaml/packing_times_experiment.yaml",
     "docs/snippets/yaml/fitted/orders.yaml",
+    "docs/snippets/yaml/fitted/pack.yaml",
     "docs/snippets/yaml/fitted/packing.yaml",
     "docs/snippets/yaml/fitted/packing_gamma.yaml",
     "docs/snippets/yaml/fitted/packing_times.yaml",
@@ -58,8 +67,6 @@ NOT_BLUEPRINTS = {
     "docs/snippets/yaml/iceberg_tables_catalogs/sqlite.yaml",
     "docs/snippets/yaml/test_a_model_tests.yaml",
 }
-# Blueprints that desflow refuses at load, which the schema must refuse as well
-REFUSED = {"tests/known_cases/st_rt5/model.yaml"}
 FOLDERS = (
     "examples/yaml",
     "examples/gallery",
@@ -168,11 +175,6 @@ def test_every_blueprint_matches_the_schema():
             f"one without is listed in NOT_BLUEPRINTS"
         )
         if listed:
-            continue
-        if _relative(path) in REFUSED:
-            assert not validator.is_valid(data), f"{_relative(path)}: schema accepts"
-            assert not _model_accepts(data), f"{_relative(path)}: model accepts"
-            blueprints += 1
             continue
         # A fitted file is read as part of the blueprint that includes it
         errors = sorted(validator.iter_errors(data), key=lambda e: list(e.path))
@@ -400,9 +402,10 @@ FORMS = [
     ("run", {"until": "10 min"}, True),
     ("run", {"until": 5}, True),
     ("run", {"until": "soon"}, False),
+    # The clock may start below 0, so the blueprint compares `until` with it
+    ("run", {"until": 0}, True),
+    ("run", {"until": -5}, True),
     # The lower bounds: a value the models refuse on load is refused by the schema
-    ("run", {"until": 0}, False),
-    ("run", {"until": -5}, False),
     ("simulation", {"warmup": 0}, True),
     ("simulation", {"warmup": -1}, False),
     ("stats", {"level": "all", "interval": 0}, False),
@@ -428,8 +431,7 @@ FORMS = [
         {"resources": {"p": {"current_cap": 1, "max_cap": 1, "queue_limit": "4."}}},
         False,
     ),
-    ("run", {"until": "0"}, False),
-    ("run", {"until": "-5"}, False),
+    ("run", {"until": "-5"}, True),
     ("simulation", {"warmup": "0"}, True),
     ("simulation", {"warmup": "-1"}, False),
     ("simulation", {"warmup": "2 h"}, True),

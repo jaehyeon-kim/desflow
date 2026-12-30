@@ -1,4 +1,4 @@
-"""The Record Shape table on Records and Telemetry matches the payload models.
+"""The Record Shape table on Record Format matches the payload models.
 
 The table names every field of `TelemetryPayload`, `EventPayload` and
 `LabelPayload`, in the order the records carry them, with each field's type. A
@@ -14,7 +14,7 @@ from desflow import DynamicRealtimeEnvironment
 from desflow.models.schemas import EventPayload, LabelPayload, TelemetryPayload
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs" / "reference" / "records-and-telemetry.md"
+PAGE = ROOT / "docs" / "generate-and-send-data/write-records-out/record-format.md"
 MODELS = {"Telemetry": TelemetryPayload, "Event": EventPayload, "Label": LabelPayload}
 
 

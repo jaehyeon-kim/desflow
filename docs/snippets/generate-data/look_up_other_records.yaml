@@ -7,7 +7,7 @@
 # `aggregate` to give the mean and the largest total of the last 10 orders.
 #
 # Needs: nothing.
-# Run it with: desflow run docs/snippets/generate-data/look_up_other_records.yaml
+# Run it with: desflow run look_up_other_records.yaml
 
 simulation:
   sim_id: Shop

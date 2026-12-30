@@ -21,6 +21,8 @@ from typing import (
     Tuple,
 )
 
+import numpy as np
+
 from desflow.mining.batches import ABOUT, FREE, Batch, group_batches
 from desflow.mining.events import Activity, EventLog
 from desflow.mining.numbers import Times, enabled_times, fit_times
@@ -277,7 +279,9 @@ def _extend(pieces: List[Piece], start: float, end: float) -> None:
 def _inside(pieces: List[Piece], start: float, end: float) -> List[Piece]:
     """The parts of the pieces between two times, without those of no length."""
     found = []
-    for a, b in pieces[max(bisect_right(pieces, (start, float("inf"))) - 1, 0) :]:
+    first = max(bisect_right(pieces, (start, float("inf"))) - 1, 0)
+    for at in range(first, len(pieces)):
+        a, b = pieces[at]
         if a >= end:
             break
         if min(b, end) > max(a, start):
@@ -288,18 +292,25 @@ def _inside(pieces: List[Piece], start: float, end: float) -> List[Piece]:
 def _overtaken(group: List[_Wait]) -> List[List[Piece]]:
     """For each wait, the times in which the pool worked on what came after it."""
     order = sorted(group, key=lambda wait: wait.start)
-    starts = [wait.start for wait in order]
+    # A queue can be as long as the log, so what is done for each pair is done in NumPy
+    starts, ends, ready = (
+        np.array([getattr(wait, name) for wait in order], dtype=float)
+        for name in ("start", "end", "ready")
+    )
     found = []
     for wait in group:
+        first, stop = np.searchsorted(starts, (wait.ready, wait.start))
+        came_after = first + np.flatnonzero(ready[first:stop] > wait.ready)
         pieces: List[Piece] = []
-        for other in order[bisect_left(starts, wait.ready) :]:
-            if other.start >= wait.start:
-                break
-            if other.ready > wait.ready:
-                start = max(other.start, pieces[-1][1] if pieces else wait.ready)
-                end = min(other.end, wait.start)
-                if end > start:
-                    pieces.append((start, end))
+        if len(came_after):
+            until = ends[came_after]
+            # Each piece begins where the work before it had not reached yet
+            reached = np.maximum.accumulate(np.concatenate(([wait.ready], until[:-1])))
+            begin = np.maximum(starts[came_after], reached)
+            end = np.minimum(until, wait.start)
+            longer = end > begin
+            for a, b in zip(begin[longer].tolist(), end[longer].tolist(), strict=True):
+                _extend(pieces, a, b)
         found.append(pieces)
     return found
 
@@ -407,9 +418,18 @@ def _levels(
         )
 
     before = {
-        value: sum(goes_before(other, value) for other in values) for value in values
+        value: [other for other in values if goes_before(other, value)]
+        for value in values
     }
-    if not any(before.values()):
-        return None
-    ranks = {count: rank for rank, count in enumerate(sorted(set(before.values())))}
-    return {value: ranks[count] for value, count in before.items()}
+    # One level below the last of those that go before it. A number of them would put a
+    # value below another that it was never seen to wait for
+    levels = dict.fromkeys(values, 0)
+    for _ in values:
+        found = {
+            value: max((levels[other] + 1 for other in before[value]), default=0)
+            for value in values
+        }
+        if found == levels:
+            return levels if any(levels.values()) else None
+        levels = found
+    return None  # each goes before the next in a circle, which is no order

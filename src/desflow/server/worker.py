@@ -3,13 +3,15 @@ none itself, and runs them on this machine."""
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import os
 import signal
 import socket
+import time
 import uuid
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Set, Tuple
 
 from desflow.server import repositories, worker_tables
 from desflow.server.child import LOG_FILE
@@ -41,6 +43,8 @@ from desflow.server.supervisor import Child, answers_so_far
 
 logger = logging.getLogger(__name__)
 
+# The bytes of the newest part of a log that the server can read during the run
+_LOG_PART = 1024 * 1024
 # How often a worker reports, and looks for what a lost notification would have told it
 REPORT_EVERY = 5.0
 WRITE_EVERY = 1.0
@@ -50,6 +54,8 @@ _LOG_CHARACTERS = 100_000
 # How soon a run whose schedule was in use is tried again
 _AGAIN_AFTER = 0.2
 _LOOK_EVERY = 2.0
+# Longer than PostgreSQL needs to give up a silent connection (`locks.py`)
+_SESSION_ENDS_WITHIN = 90.0
 
 
 class Worker(Runner):
@@ -80,8 +86,11 @@ class Worker(Runner):
         self._outgoing: Dict[str, OutgoingRun] = {}
         # The run and the task of each change request that waits for its answer
         self._answering: Dict[int, Tuple[str, "asyncio.Task[None]"]] = {}
+        # The requests answered since the open ones were last read
+        self._answered: Set[int] = set()
         # The size of each run's log when its last lines were sent
         self._logs: Dict[str, int] = {}
+        self._stored_logs: Dict[str, int] = {}
         self._reports: List["asyncio.Task[None]"] = []
         self._metrics: Optional[Metrics] = None
 
@@ -179,6 +188,7 @@ class Worker(Runner):
             active = await worker_tables.runs_of_worker(connection, self._id)
             await self._end_unknown(work, active)
             mine = [run_id for run_id in active if run_id in self._children]
+            self._answered.clear()
             requests = await worker_tables.open_requests(connection, mine)
         for run_id, child in list(self._children.items()):
             if run_id not in active:
@@ -190,7 +200,7 @@ class Worker(Runner):
         for request in requests:
             key, asked = request["request_id"], request["payload"]
             holder = self._children.get(request["run_id"])
-            if holder is None or key in self._answering:
+            if holder is None or key in self._answering or key in self._answered:
                 continue
             answers: Dict[str, Any] = {}
             if "command" in asked:
@@ -237,6 +247,7 @@ class Worker(Runner):
         except Exception:
             logger.exception("The answer to a change could not be stored")
         finally:
+            self._answered.add(request_id)
             del self._answering[request_id]
 
     # Its runs
@@ -290,6 +301,7 @@ class Worker(Runner):
         super()._retire(run_id)
         self._outgoing.pop(run_id)
         self._logs.pop(run_id, None)
+        self._stored_logs.pop(run_id, None)
 
     # What the server shows of them
 
@@ -337,11 +349,21 @@ class Worker(Runner):
         live.take({"type": "log", "lines": text.split("\n")})
 
     def _store_history(self, child: Child) -> None:
-        """Stores the history and the log so far, which the server reads from there."""
+        """Stores the history and the newest part of the log, which the server reads
+        from there. The whole log is stored at the end of the run."""
         super()._store_history(child)
         log = self.work_dir(child.run_id) / LOG_FILE
-        if log.is_file():
-            self._storage.upload(log, f"{RUNS}/{child.run_id}/{LOG_FILE}")
+        size = log.stat().st_size if log.is_file() else 0
+        if size == self._stored_logs.get(child.run_id, 0):
+            return
+        with open(log, "rb") as text:
+            text.seek(max(0, size - _LOG_PART))
+            part = text.read(_LOG_PART)
+        if size > _LOG_PART:
+            note = b"The older lines are stored when the run ends.\n"
+            part = note + part[part.find(b"\n") + 1 :]
+        self._storage.write(f"{RUNS}/{child.run_id}/{LOG_FILE}", part)
+        self._stored_logs[child.run_id] = size
 
 
 def _worker_id(work_dir: Path) -> str:
@@ -353,6 +375,12 @@ def _worker_id(work_dir: Path) -> str:
     made = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
     path.write_text(made, encoding="utf-8")
     return made
+
+
+def _key_of(worker_id: str) -> int:
+    """The key of the lock that the worker with this id holds."""
+    digest = hashlib.sha256(f"desflow worker {worker_id}".encode()).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
 
 
 @contextlib.asynccontextmanager
@@ -385,7 +413,7 @@ async def running_worker(
         worker = Worker(settings, database, storage, secrets, worker_id)
         locks = DatabaseLocks(
             settings.database_url,
-            [(RUNS_LOCK, True)],
+            [(RUNS_LOCK, True), (_key_of(worker_id), False)],
             {
                 worker_tables.RUNS_CHANNEL: worker.runs_queued,
                 worker_tables.COMMANDS_CHANNEL: worker.told,
@@ -398,7 +426,11 @@ async def running_worker(
                 return
 
             def lost() -> None:
-                logger.error("A desflow server now runs the simulations itself.")
+                logger.error(
+                    "A desflow server now runs the simulations itself, or another worker "
+                    "has the id %s.",
+                    worker_id,
+                )
                 stop.set()
 
             holding = asyncio.create_task(locks.hold(lost))
@@ -419,16 +451,28 @@ async def _begin(database: Database, locks: DatabaseLocks, stop: asyncio.Event) 
     """Waits until the server has prepared the database, and takes the lock that the
     workers share. It gives False when the worker is stopped meanwhile."""
     told = False
+    # PostgreSQL can keep the session of this worker's last process for a while after
+    # its machine was lost
+    refused_from = time.monotonic() + _SESSION_ENDS_WITHIN
     while not stop.is_set():
         try:
             if await database.is_ready():
-                if await locks.take() is None:
+                held = await locks.take()
+                if held is None:
                     return True
-                raise ConfigError(
-                    "the desflow server of this database runs the simulations itself. "
-                    "Start it with DESFLOW_EXECUTOR=postgres"
-                )
-            why = "the server has not prepared it yet"
+                if held == RUNS_LOCK:
+                    raise ConfigError(
+                        "the desflow server of this database runs the simulations "
+                        "itself. Start it with DESFLOW_EXECUTOR=postgres"
+                    )
+                if time.monotonic() > refused_from:
+                    raise ConfigError(
+                        "another desflow worker has the same id, because its work folder "
+                        "is a copy of this one. Delete the file worker-id in one of them"
+                    )
+                why = "another worker has the same id"
+            else:
+                why = "the server has not prepared it yet"
         except Exception as exc:
             if not (is_outage(exc) or is_missing(exc)):
                 raise

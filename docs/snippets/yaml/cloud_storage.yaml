@@ -1,4 +1,4 @@
-# The Write to Cloud Storage guide: the shop writes an hour of orders as Parquet and
+# The cloud storage guide: the shop writes an hour of orders as Parquet and
 # JSON Lines files, as fast as the machine allows. STORAGE picks the store (local, the
 # default, s3, gcs or azure) and STORAGE_BUCKET the bucket, container or local folder.
 # Needs the folder cloud_storage_stores beside it. Run it with:

@@ -1,10 +1,10 @@
-"""The shop of the Write Iceberg Tables page, built with the builder API.
+"""The shop of the Iceberg tables page, built with the builder API.
 
 The shop appends an hour of orders to the Iceberg table shop.events, as fast as the
 machine allows. Run it with `python iceberg_tables.py`; rest needs `odctl up catalog`,
 postgres needs `odctl up postgres`, and glue needs AWS credentials and ICEBERG_WAREHOUSE.
 iceberg_tables.yaml and iceberg_tables_low_level.py are the same shop in YAML and the
-low-level API. All three import the catalog and the sink of iceberg_tables_catalog.py, which
+low-level API. The two Python forms import the catalog and the sink of iceberg_tables_catalog.py, which
 must be beside them.
 """
 

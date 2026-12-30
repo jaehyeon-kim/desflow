@@ -1,0 +1,30 @@
+# A bin of parcel labels that counts how often it is filled: a container of your own
+# class. Each order takes a label, and 4 labels are added every 20 seconds.
+# The class is in shop_logic.py, beside this file.
+# Run it with: desflow run counted_bin.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+egress:
+  - {type: Console}
+
+containers:
+  # --8<-- [start:container-type]
+  # A container of your own class, from shop_logic.py beside the blueprint
+  labels: {current_cap: 10, max_cap: 10, level: 10, type: !python shop_logic.CountedBin}
+  # --8<-- [end:container-type]
+
+arrivals:
+  # An order every 5 seconds on average
+  orders: {dist: exponential, rate: 0.2, spawn: print_label}
+  refills: {dist: constant, value: 20 s, spawn: add_labels}
+
+tasks:
+  print_label:
+    get: {container: labels, amount: 1}
+    payload: {event_type: label_printed}
+  add_labels:
+    # Waits until there is room for 4 labels
+    put: {container: labels, amount: 4}
+    payload: {event_type: labels_added}
+
+run: {until: 2 min}

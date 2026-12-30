@@ -11,17 +11,31 @@ a run repeated from its log goes the same way.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import queue
 import threading
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from functools import partial
 from heapq import heappush
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping
-from typing import Optional, Set, Tuple, Union
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Deque,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+    Union,
+)
 
 import simpy
 import simpy.rt
@@ -234,7 +248,7 @@ class Decide:
         for key in ("from", "into"):
             if not isinstance(given.get(key), str) or not given[key]:
                 raise ValueError(f"decide needs {key}, a name")
-        send = given.get("send") or {}
+        send = {} if given.get("send") is None else given["send"]
         if not isinstance(send, Mapping):
             raise ValueError(f"decide send is a mapping of values, got {send!r}")
         return cls(
@@ -287,6 +301,11 @@ class _Reply:
     request_id: str
     value: Any = None
     error: Any = None
+
+
+def _asked_as(request_id: str) -> int:
+    """The number of a request in its run, which its id ends with."""
+    return int(request_id.rpartition("-")[2])
 
 
 class DecisionDesk:
@@ -363,12 +382,17 @@ class DecisionDesk:
         asyncio.set_event_loop(loop)
         self._loop = loop
         self._inboxes = {name: asyncio.Queue() for name in live}
+        loop.call_soon(ready.set)
+
+        async def serve(name: str, source: BaseDecisions) -> None:
+            # A `run` that is not `async` fails here, in the task of its source
+            await source.run(self._inboxes[name], self._reply)
+
         tasks = []
         for name, source in live.items():
-            task = loop.create_task(source.run(self._inboxes[name], self._reply))
+            task = loop.create_task(serve(name, source))
             task.add_done_callback(partial(self._ended, name))
             tasks.append(task)
-        loop.call_soon(ready.set)
         try:
             loop.run_forever()
         finally:
@@ -565,9 +589,10 @@ class DecisionDesk:
         found = self._due.pop((when, last), {})
         if self._env.factor == 0 and self._sent:
             self._gather(found)
-        for request_id, (decision, _) in list(self._open.items()):
-            if request_id in found:
-                self._settle(decision, *found[request_id])
+        # In the order they were asked, which is that of `_open`
+        for request_id in sorted(found.keys() & self._open.keys(), key=_asked_as):
+            if request_id in self._open:
+                self._settle(self._open[request_id][0], *found[request_id])
 
     def _drop(self, decision: Decision) -> None:
         self._open.pop(decision.request["id"], None)
@@ -639,25 +664,37 @@ class DecisionDesk:
     def _gather(self, found: Dict[str, Tuple[Any, str]]) -> None:
         """Waits for the answer of every open request that was sent."""
         env = self._env
+        # The requests of each source, the one sent first at the front. Its limit ends
+        # before those behind it, so each turn looks at the front alone
+        waiting: Dict[str, Deque[str]] = {}
+        for request_id in self._sent:
+            waiting.setdefault(self._open[request_id][1], deque()).append(request_id)
         while not env._ending():
+            # An answer that is here already is not late, however long the model took
+            with contextlib.suppress(queue.Empty):
+                while True:
+                    self._read(self._replies.get_nowait(), found)
             now = simpy.rt.monotonic()
             left = []
-            for request_id, sent in self._sent.items():
-                source = self._open[request_id][1]
-                if request_id in found or source in self._dead:
-                    continue
+            for source, requests in waiting.items():
                 kept = self.sources[source]
                 assert isinstance(kept, BaseDecisions)
-                if sent + kept.wait_limit <= now:
-                    self._read(
-                        _Reply(
-                            request_id,
-                            error=f"none came in {kept.wait_limit:g} real seconds",
-                        ),
-                        found,
-                    )
-                else:
-                    left.append(sent + kept.wait_limit - now)
+                while requests and source not in self._dead:
+                    request_id = requests[0]
+                    # A callback of the observer's step can cancel a request
+                    if request_id in self._sent and request_id not in found:
+                        until = self._sent[request_id] + kept.wait_limit
+                        if until > now:
+                            left.append(until - now)
+                            break
+                        self._read(
+                            _Reply(
+                                request_id,
+                                error=f"none came in {kept.wait_limit:g} real seconds",
+                            ),
+                            found,
+                        )
+                    requests.popleft()
             if not left:
                 break
             try:
@@ -675,6 +712,8 @@ class DecisionDesk:
 
     def _add_dead(self, found: Dict[str, Tuple[Any, str]]) -> None:
         """Gives the default to the open requests of a source that stopped."""
+        if not self._dead:
+            return
         for request_id, (decision, source) in self._open.items():
             if source in self._dead and request_id not in found:
                 found[request_id] = (decision.default, "default")

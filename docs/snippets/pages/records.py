@@ -1,4 +1,4 @@
-"""The publishing calls of the Records and Telemetry page.
+"""The publishing calls of the Record Format page.
 
 tests/docs runs this file unpaced with a console sink, so every record shown is
 built for real.
@@ -50,7 +50,7 @@ app.add_process(readings)
 # --8<-- [start:low-level]
 env = DynamicRealtimeEnvironment(factor=0.0)
 env.setup_egress([ConsoleEgress()])
-env.publish_telemetry("plant.power_kw", 412.5)  # path_id exactly as given
+env.publish_telemetry("warehouse.power_kw", 412.5)  # path_id exactly as given
 # key, task, instance and value as given; task and instance are optional
 env.publish_event("orders-17", {"status": "shipped"}, task="ship", instance=16)
 # A ground-truth label, which only a when: labels sink receives

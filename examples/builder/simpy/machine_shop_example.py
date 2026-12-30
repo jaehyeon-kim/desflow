@@ -21,7 +21,7 @@ Needs no containers. Runs unpaced and ends after 40320 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Interrupt, On, SimulationContext, Spawn, Wait
 from desflow.values import generator
 
 
@@ -51,7 +51,7 @@ def build(size: int = 10) -> SimulationContext:
     # --8<-- [start:machine-works-and-breaks]
     @app.task(
         name="start_machine",
-        spawn={"task": "break_loop", "copy_attributes": True},
+        spawn=Spawn(task="break_loop", copy_attributes=True),
         next="part",
     )
     def start_machine(task_id):
@@ -72,16 +72,17 @@ def build(size: int = 10) -> SimulationContext:
         on_interrupt="resume",
         on_interrupt_run="begin_repair",
         set={"parts_made": generator({"gen": "expr", "expr": "attr.parts_made + 1"})},
+        # Each machine counts its parts, and the shop keeps the count of each machine
         on=[
-            {
-                "path": "MachineShop.variables.parts_made",
-                "value": generator(
+            On(
+                path="MachineShop.variables.parts_made",
+                value=generator(
                     {
                         "gen": "expr",
-                        "expr": "set_key(registry['MachineShop.variables.parts_made'], process.key, get_key(registry['MachineShop.variables.parts_made'], process.key, 0) + 1)",
+                        "expr": "set_key(registry['MachineShop.variables.parts_made'], process.key, attr.parts_made)",
                     }
                 ),
-            }
+            )
         ],
         next="part",
     )
@@ -108,22 +109,22 @@ def build(size: int = 10) -> SimulationContext:
     # The machine's failures: one wait for each, then an interrupt of its part
     @app.task(
         name="break_loop",
-        wait={
-            "timeout": generator(
+        wait=Wait(
+            timeout=generator(
                 {"gen": "sample", "dist": "exponential", "rate": 0.0033333333333333335}
             )
-        },
+        ),
         on=[
-            {
-                "path": "MachineShop.variables.target",
-                "value": generator({"gen": "expr", "expr": "attr.id"}),
-            },
-            {
-                "interrupt": {
-                    "task": "part",
-                    "where": "attr.id == registry['MachineShop.variables.target'] and attr.broken == 0",
-                }
-            },
+            On(
+                path="MachineShop.variables.target",
+                value=generator({"gen": "expr", "expr": "attr.id"}),
+            ),
+            On(
+                interrupt=Interrupt(
+                    task="part",
+                    where="attr.id == registry['MachineShop.variables.target'] and attr.broken == 0",
+                )
+            ),
         ],
         next="break_loop",
     )

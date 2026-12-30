@@ -12,6 +12,7 @@ import importlib.util
 import inspect
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -343,6 +344,49 @@ def test_check_model_takes_any_two_forms_in_any_order(tmp_path, pair):
     done = _check_model([tmp_path / name for name in pair])
     assert done.returncode == 0, done.stdout + done.stderr
     assert "ok records of the forms" in done.stdout
+
+
+def test_check_model_says_when_only_the_start_time_is_missing(tmp_path):
+    """Its two runs differ in `timestamp` alone, so no draw is blamed."""
+    _local_copy(tmp_path, fixed=False)
+    done = _check_model([tmp_path / "builder.py"])
+    assert done.returncode == 1
+    assert "has no fixed logical_start_time, so two runs give other" in done.stdout
+    assert "it draws numbers with no seed" not in done.stdout
+
+
+def test_check_model_says_that_a_file_has_no_tests(tmp_path):
+    files = _local_copy(tmp_path)[:1]
+    done = _check_model(files)
+    assert "has no tests, so desflow test checked nothing" in done.stdout
+    assert "ok desflow test" not in done.stdout
+
+
+def test_check_model_takes_a_documented_module(tmp_path):
+    files = _local_copy(tmp_path)
+    old = "from desflow import ConsoleEgress, SimulationContext\n"
+    _change(files[1], old, old + "from desflow import values  # noqa: F401\n")
+    done = _check_model(files[1:2])
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_check_model_names_its_limit_of_events(tmp_path):
+    """A copy of the script with a limit of 10 events, which the YAML's sample
+    reaches and a Low-level file runs past."""
+    files = _local_copy(tmp_path)
+    script = (SKILL / "scripts" / "check_model.py").read_text(encoding="utf-8")
+    assert script.count("SAMPLE = 100000\n") == 1
+    copy = tmp_path / "skill" / "scripts" / "check_model.py"
+    shutil.copytree(SKILL, tmp_path / "skill")
+    copy.write_text(script.replace("SAMPLE = 100000\n", "SAMPLE = 10\n"), "utf-8")
+    done = subprocess.run(
+        [sys.executable, str(copy), str(files[0]), str(files[2])],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert done.returncode == 1
+    assert "a run reached the 10 events this script compares" in done.stdout
 
 
 def test_check_model_finds_a_different_history(tmp_path):
@@ -1036,11 +1080,11 @@ def test_skill_texts_match_what_they_describe():
     assert (
         "against the YAML form, or against the Builder form when there is no YAML"
     ) in skill
-    assert "on a Builder file that has a `tests.yaml` beside it" in skill
+    assert "on a Python file that has a `tests.yaml` beside it" in skill
     assert "(one form alone runs at two seeds and is compared with nothing)" in skill
     assert (
-        "Each Python file must build "
-        "and run its model in that process, not in a child process."
+        "Each Python file must build and run its model in that process, not in a "
+        "child process."
     ) in skill
     assert (
         "- a random generator the model seeds itself, other than one it gives to a "

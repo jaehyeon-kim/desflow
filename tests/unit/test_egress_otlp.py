@@ -317,3 +317,44 @@ def test_the_units_are_those_of_the_server():
         for statistic, (_, unit, _) in kind.items():
             assert (statistic in otlp.SECONDS) is (unit == readings.SECONDS), statistic
             assert (statistic in otlp.PERCENT) is (unit == readings.PERCENT), statistic
+
+
+def test_the_numbers_of_a_batch_keep_their_path_time_and_order():
+    """Each number has the labels of its own path and its own time, in the order of the
+    batch, and what is no finite number is left out."""
+    sink = OtlpEgress(run_id="r1")
+    sink._resource = None
+    first, second = "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:01.5+00:00"
+    pack, load = "Shop.stats.tasks.pack.wait_mean", "Shop.stats.tasks.load.wait_mean"
+    given = [
+        (pack, first, 1),
+        (load, first, 2.5),
+        (pack, second, 3),
+        ("other", first, 4),
+        (pack, second, "text"),
+        (load, second, float("nan")),
+        (load, first, 5),
+    ]
+    data, count = sink._gauges(
+        [
+            {"stream_type": "telemetry", "path_id": p, "timestamp": t, "value": v}
+            for p, t, v in given
+        ]
+    )
+    waits, others = data.resource_metrics[0].scope_metrics[0].metrics
+    start = 1_767_225_600 * 10**9
+    labels = {"simulation": "Shop", "run_id": "r1"}
+    assert count == 5
+    assert (waits.name, waits.unit) == ("desflow.task.wait_mean", "s")
+    assert [
+        (dict(p.attributes), p.time_unix_nano - start, p.value)
+        for p in waits.data.data_points
+    ] == [
+        ({**labels, "name": "pack"}, 0, 1.0),
+        ({**labels, "name": "load"}, 0, 2.5),
+        ({**labels, "name": "pack"}, 1_500_000_000, 3.0),
+        ({**labels, "name": "load"}, 0, 5.0),
+    ]
+    assert [(dict(p.attributes), p.value) for p in others.data.data_points] == [
+        ({"path": "other", "run_id": "r1"}, 4.0)
+    ]

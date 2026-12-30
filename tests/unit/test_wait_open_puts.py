@@ -39,6 +39,7 @@ def test_a_put_draws_its_item_in_every_place(tmp_path, place):
 
 def test_a_put_under_all_draws_a_generator_inside_its_mapping(tmp_path):
     items = _items(tmp_path, PLACES["all"])
+    assert len(items) == 2
     assert all(isinstance(item["k"], float) for item in items), items
 
 

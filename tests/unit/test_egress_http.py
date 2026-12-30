@@ -1,5 +1,6 @@
 """The HTTP sink against a server in the test's own process."""
 
+import asyncio
 import json
 import logging
 import queue
@@ -8,6 +9,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
+import orjson
 import pytest
 
 from desflow import HttpEgress, SimulationContext
@@ -147,10 +149,10 @@ def test_a_refusal_is_logged_with_its_records_and_not_sent_again(
 
 
 def test_a_timeout_is_tried_again_and_can_deliver_twice(server, caplog):
-    server.answers = [(200, 0.6)]
-    send(HttpEgress(server.url, timeout=0.2))
+    server.answers = [(200, 3.0)]
+    send(HttpEgress(server.url, timeout=1.0))
     assert len(server.requests) == 2
-    assert "did not answer within 0.2 s" in caplog.text
+    assert "did not answer within 1 s" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -303,3 +305,67 @@ def test_the_commands_do_not_log_the_address_of_each_request():
         assert client.getEffectiveLevel() == logging.WARNING
     finally:
         client.setLevel(before)
+
+
+def test_a_later_retry_after_makes_the_shared_wait_longer():
+    from desflow.connectors.egress.http import _Pause
+
+    pause = _Pause()
+    pause.begin(None, False)
+    first = pause.until
+    pause.extend(30.0)
+    assert pause.until > first + 20 and pause.asked
+    later = pause.until
+    pause.extend(1.0)
+    assert pause.until == later
+
+
+def test_an_array_has_the_bytes_of_its_records():
+    """The array is encoded in one call. Its bytes are those of the records encoded one
+    by one, also when a record is a model or cannot be encoded."""
+
+    class Model:
+        def model_dump(self, mode):
+            return {"stream_type": "event", "key": "m", "value": {"n": 3}}
+
+    plain = [
+        {"stream_type": "event", "key": "a", "value": {"n": 1.5, "t": "é\n"}},
+        {"stream_type": "telemetry", "path_id": "p", "value": None},
+    ]
+    sink = HttpEgress("http://127.0.0.1:1/")
+    each = [orjson.dumps(record) for record in plain]
+    assert sink._bodies(plain) == [(b"[" + b",".join(each) + b"]", 2)]
+
+    bad = {"stream_type": "event", "key": "b", "value": {"n": 2**70}}
+    mixed = [plain[0], bad, Model(), plain[1]]
+    each.insert(1, orjson.dumps(Model().model_dump(mode="json")))
+    assert sink._bodies(mixed) == [(b"[" + b",".join(each) + b"]", 3)]
+    assert sink.lost_records == 1
+    assert sink._bodies([]) == [] and sink._bodies([bad]) == []
+
+
+@pytest.mark.parametrize("batch", [True, False])
+def test_a_sink_that_is_stopped_does_not_wait_for_the_server(server, batch):
+    """A request runs in a thread. The sink ends at once when it is cancelled, counts
+    the records it was sending, and no thread keeps the process from ending."""
+    server.delay = 3.0
+    sink = HttpEgress(server.url, batch=batch, max_in_flight=2)
+    egress_queue = queue.Queue()
+    egress_queue.put([{"stream_type": "event", "value": {"n": n}} for n in range(4)])
+
+    async def main():
+        task = asyncio.create_task(sink.run(egress_queue))
+        end = time.monotonic() + 10
+        while server.running < (1 if batch else 2):
+            assert not task.done() and time.monotonic() < end
+            await asyncio.sleep(0.01)
+        started = time.monotonic()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return time.monotonic() - started
+
+    assert asyncio.run(main()) < 1.0
+    assert sink.lost_records == 4
+    assert sink.active_tasks == 0
+    named = [t for t in threading.enumerate() if t.name == "desflow-connector"]
+    assert all(thread.daemon for thread in named)

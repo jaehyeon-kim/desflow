@@ -397,6 +397,8 @@ def _outcome(app: SimulationContext, run: Any, console: bool = True) -> Outcome:
     started = time.perf_counter()
     try:
         value = run(app)
+    except TimeoutError:  # the limit of `conftest.py`, which rings once
+        raise
     except Exception as exc:  # a run failure is a result of the case
         error = exc
     seconds = time.perf_counter() - started
@@ -529,7 +531,8 @@ def original_program(case: str, size: int | None) -> Any:
     plain = types.ModuleType(f"{home.__name__}_without_asserts")
     plain.__file__ = str(path)
     exec(compile(tree, str(path), "exec"), plain.__dict__)  # noqa: S102
-    for name in ("PROCS", "MODE", "PENDING"):  # a module that holds its own harness
+    # What a module that holds its own harness records there
+    for name in ("PROCS", "MODE", "PENDING", "TELE", "TRACE", "VARS"):
         if name in plain.__dict__ and name in home.__dict__:
             setattr(plain, name, getattr(home, name))
     stripped = getattr(plain, function.__name__)
@@ -604,14 +607,16 @@ def run_against_generator(case: str, tmp_path: Path, size: int | None = None) ->
             once, or None for the document's own.
 
     Raises:
-        AssertionError: When a configuration's records differ, or the YAML fails.
+        AssertionError: When a configuration's records differ.
+        RuntimeError: When the YAML fails.
     """
     module = form(case, "original")
     for number, config in enumerate(module.CONFIGS):
         work = tmp_path / f"config{number}"
         work.mkdir()
         run = run_yaml(case, work, size, fixed=True, variables=config.get("variables"))
-        assert run.error is None, run.error
+        if run.error is not None:
+            raise RuntimeError(f"the YAML of {case} fails") from run.error
         module.compare(run.records, module.generate(config), config)
 
 

@@ -6,7 +6,7 @@ low-level model keeps each product's last price and stock itself, and draws each
 from the random sequence the blueprint's generator uses, with `Sampler`.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/build_on_the_last_value_low_level.py
+Run it with: python build_on_the_last_value_low_level.py
 """
 
 import logging

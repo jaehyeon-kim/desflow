@@ -1,4 +1,4 @@
-"""The Task Flow page: the key of a task's records, the values a task draws, values
+"""The Values and Records page: the key of a task's records, the values a task draws, values
 read from earlier records, and values carried to the next task, in the Builder.
 
 tests/docs runs this file: the model runs unpaced for 150 simulation seconds.
@@ -6,7 +6,7 @@ tests/docs runs this file: the model runs unpaced for 150 simulation seconds.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, SimulationContext
 from desflow.values import Template
 
 app = (
@@ -96,7 +96,7 @@ packed = Template(
     # Drawn after the service, and able to read the values above
     finish_vars={"fee": {"gen": "expr", "expr": "round(weight * 0.4, 2)"}},
     # One packing in ten is done again
-    next={"weights": {"pack": 1, "finish": 9}},
+    next=Next(weights={"pack": 1, "finish": 9}),
 )
 def pack(task_id):
     return packed
@@ -127,7 +127,7 @@ report = Template(
 
 
 @app.task(
-    # Written now, and read as arg.closed_at by this task and the tasks after it
+    # Written as the task finishes, and read as arg.closed_at by the tasks after it
     set_args={"closed_at": {"gen": "expr", "expr": "t"}},
     # Turn on the source of the night sign-ups, as the task finishes
     activate="night",

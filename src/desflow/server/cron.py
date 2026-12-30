@@ -20,7 +20,7 @@ def check_zone(name: str) -> ZoneInfo:
     """The time zone with a name.
 
     Args:
-        name: An IANA name, such as `Australia/Melbourne`.
+        name: An IANA name, such as `Australia/Sydney`.
 
     Raises:
         Invalid: If there is none.
@@ -29,7 +29,7 @@ def check_zone(name: str) -> ZoneInfo:
         return ZoneInfo(name)
     except (KeyError, ValueError, OSError):
         raise Invalid(
-            f"{name!r} is not a time zone; use a name such as Australia/Melbourne"
+            f"{name!r} is not a time zone; use a name such as Australia/Sydney"
         ) from None
 
 

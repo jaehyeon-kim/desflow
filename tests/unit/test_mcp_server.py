@@ -8,15 +8,17 @@ because 1.x keeps them.
 """
 
 import json
-import logging
+import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from unittest import mock
 
 import anyio
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 # The jobs at the lowest Pydantic install one below the SDK's floor, so the SDK
@@ -27,7 +29,6 @@ from mcp import Client, StdioServerParameters  # noqa: E402
 
 from desflow import examples  # noqa: E402
 from desflow.cli import app  # noqa: E402
-from desflow import mcp_server  # noqa: E402
 from desflow.mcp_server import build_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -229,23 +230,35 @@ def test_the_json_tools_return_the_document_of_the_command(
 def test_run_returns_the_summary_the_command_writes(folder, arguments, options):
     printed = _command("run", "shop.yaml", *options, "--summary", "summary.json")
     assert printed.exit_code == 0, printed.output
-    handlers = list(logging.getLogger().handlers)
     result = _call("run", {"file": "shop.yaml", **arguments}, allow_changes=True)
     assert not result.is_error, result.content[0].text
     expected = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     assert result.structured_content == expected
-    # The logging the command set up for the call is gone, and the server's is back
-    assert logging.getLogger().handlers == handlers
 
 
-def test_a_desflow_logger_a_call_creates_is_set_back_to_notset():
-    """`desflow run --replications` sets the level of loggers that may not exist
-    before the call, such as `desflow.builder`; the next call starts without it."""
-    name = "desflow.test_mcp_server.created_by_the_call"
-    assert name not in logging.root.manager.loggerDict
-    with mcp_server._command_logging():
-        logging.getLogger(name).setLevel(logging.WARNING)
-    assert logging.getLogger(name).level == logging.NOTSET
+@pytest.mark.parametrize(
+    "tool, arguments",
+    [
+        ("explain", {"source": "many.yaml"}),
+        ("run", {"file": "many.yaml", "until": "1 min"}),
+        ("run", {"file": "many.yaml", "until": "1 min", "replications": 2}),
+    ],
+    ids=["explain", "run", "replications"],
+)
+def test_a_json_tool_gives_each_warning_of_the_command_once(folder, tool, arguments):
+    """A model that asks for more packers than its limit runs with fewer, which the
+    command only logs."""
+    text = (folder / "shop.yaml").read_text(encoding="utf-8")
+    model = yaml.safe_load(text)
+    model["resources"]["packers"] = {"current_cap": 99, "max_cap": 10}
+    (folder / "many.yaml").write_text(yaml.safe_dump(model), encoding="utf-8")
+    result = _call(tool, arguments, allow_changes=True)
+    assert not result.is_error, result.content[0].text
+    expected = [
+        "current_cap 99 of resource 'packers' is outside [0, max_cap 10]. Using 10."
+    ]
+    assert result.structured_content["warnings"] == expected
+    assert json.loads(result.content[0].text)["warnings"] == expected
 
 
 def test_test_with_fix_writes_what_the_command_writes(folder):
@@ -295,17 +308,31 @@ def test_experiment_and_report_write_what_the_commands_write(folder):
     ).read_text()
 
 
-def test_get_example_downloads_what_the_command_downloads(folder):
-    def fetch(url):
+def test_get_example_downloads_what_the_command_downloads(folder, monkeypatch):
+    """The tool and the command read the examples of this repository in place of GitHub.
+    The tool's process imports a `sitecustomize` module that does so."""
+    fetch = (
+        "from pathlib import Path\n"
+        "from desflow import examples\n"
+        f"_ROOT = Path({str(ROOT)!r})\n"
+        "examples._fetch = lambda url: (\n"
+        "    _ROOT / 'examples' / url.split('/examples/', 1)[1]\n"
+        ").read_bytes()\n"
+    )
+    (folder / "site").mkdir()
+    (folder / "site/sitecustomize.py").write_text(fetch, encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(folder / "site"))
+
+    def read(url):
         return (ROOT / "examples" / url.split("/examples/", 1)[1]).read_bytes()
 
-    with mock.patch.object(examples, "_fetch", side_effect=fetch):
+    with mock.patch.object(examples, "_fetch", side_effect=read):
         printed = _command("examples", "get", "local", "--api", "yaml", "--dest", "cli")
-        result = _call(
-            "get_example",
-            {"name": "local", "api": "yaml", "dest": "tool"},
-            allow_changes=True,
-        )
+    result = _call(
+        "get_example",
+        {"name": "local", "api": "yaml", "dest": "tool"},
+        allow_changes=True,
+    )
     assert printed.exit_code == 0, printed.output
     assert _text(result) == printed.stdout.strip().replace("cli", "tool")
     assert (folder / "tool/local/yaml/local.yaml").read_bytes() == (
@@ -360,9 +387,7 @@ def test_a_file_name_that_looks_like_an_option_stays_a_file_name(folder):
 def test_a_tool_gives_its_text_without_colour_codes(folder, monkeypatch):
     """Typer writes colour codes when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set;
     a tool's text has none, so a client reads the message as the CLI prints it."""
-    import typer.rich_utils
-
-    monkeypatch.setattr(typer.rich_utils, "FORCE_TERMINAL", True)
+    monkeypatch.setenv("FORCE_COLOR", "1")
     result = _call("test", {"files": ["shop.yaml", "--fix"]})
     assert result.is_error
     assert "\x1b" not in result.content[0].text
@@ -370,8 +395,8 @@ def test_a_tool_gives_its_text_without_colour_codes(folder, monkeypatch):
 
 
 def test_a_single_run_with_no_end_time_is_refused(folder):
-    """A run that never ends would hold the server's lock, so every later call would
-    wait; the tool refuses it as replications are refused, and a given until runs."""
+    """The tool refuses a run that never ends, as replications are refused, and a given
+    until runs."""
     shop = (folder / "shop.yaml").read_text(encoding="utf-8")
     (folder / "endless.yaml").write_text(
         shop.replace("run: {until: 10 min}", ""), encoding="utf-8"
@@ -381,6 +406,92 @@ def test_a_single_run_with_no_end_time_is_refused(folder):
     assert "a run needs an end time" in result.content[0].text
     result = _call("run", {"file": "endless.yaml", "until": "1 min"}, True)
     assert not result.is_error, result.content[0].text
+
+
+# A model in real time that says when its process starts and when it is closed
+_PACED = """\
+import os
+from pathlib import Path
+
+from desflow import SimulationContext
+
+app = SimulationContext(sim_id="Paced", factor=1, random_seed=1)
+
+
+@app.add_process
+def tick(context):
+    Path("started.txt").write_text(str(os.getpid()))
+    while True:
+        yield context.env.timeout(1)
+"""
+
+
+async def _started(folder):
+    """Waits until the model of `_PACED` runs, and gives the id of its process."""
+    with anyio.fail_after(60):
+        while not (folder / "started.txt").exists() or not (
+            folder / "started.txt"
+        ).read_text(encoding="utf-8"):
+            await anyio.sleep(0.05)
+    return int((folder / "started.txt").read_text(encoding="utf-8"))
+
+
+def _is_running(process):
+    if sys.platform == "win32":
+        # os.kill(process, 0) would end the process there
+        command = ["tasklist", "/FI", f"PID eq {process}", "/NH", "/FO", "CSV"]
+        found = subprocess.run(command, capture_output=True, text=True, check=True)
+        return f'"{process}"' in found.stdout
+    try:
+        os.kill(process, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_a_long_run_keeps_no_other_call_waiting_and_ends_when_cancelled(folder):
+    """A paced run of an hour goes on while another tool answers, and its process is gone
+    once the call is cancelled."""
+    (folder / "paced.py").write_text(_PACED, encoding="utf-8")
+    seen = {}
+
+    async def run():
+        async with (
+            Client(build_server(True)) as client,
+            anyio.create_task_group() as group,
+        ):
+            group.start_soon(
+                client.call_tool, "run", {"file": "paced.py", "until": "1 h"}
+            )
+            seen["process"] = await _started(folder)
+            with anyio.fail_after(60):
+                result = await client.call_tool("check", {"files": ["shop.yaml"]})
+            seen["check"] = _text(result)
+            seen["running"] = _is_running(seen["process"])
+            group.cancel_scope.cancel()
+
+    anyio.run(run)
+    assert "ok shop.yaml" in seen["check"]
+    assert seen["running"]
+    end = time.monotonic() + 30
+    while _is_running(seen["process"]) and time.monotonic() < end:
+        time.sleep(0.05)
+    assert not _is_running(seen["process"])
+
+
+def test_an_error_of_a_model_is_its_message_without_a_traceback(folder):
+    """A task that raises ends the run; the tool's error says why in a few lines."""
+    (folder / "broken.py").write_text(
+        _PACED.replace("factor=1", "factor=0").replace(
+            "    while True:\n",
+            "    raise RuntimeError('no such shelf')\n    while True:\n",
+        ),
+        encoding="utf-8",
+    )
+    result = _call("run", {"file": "broken.py", "until": "1 min"}, allow_changes=True)
+    assert result.is_error
+    assert "no such shelf" in result.content[0].text
+    assert "Traceback" not in result.content[0].text
 
 
 def test_the_protocol_stream_holds_only_messages(folder):

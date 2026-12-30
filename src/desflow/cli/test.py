@@ -42,7 +42,8 @@ def _test(
     files: Annotated[
         List[Path],
         typer.Argument(
-            help="The blueprint files, or builder files with a tests.yaml beside them.",
+            help="The simulations: YAML blueprints, or builder or low-level Python "
+            "files with a tests.yaml beside them.",
             metavar="FILE...",
             exists=True,
             dir_okay=False,
@@ -64,7 +65,8 @@ def _test(
             "--var",
             metavar="NAME=VALUE",
             help="Fill ${NAME} in a blueprint and in the files it includes, before "
-            "the environment does. Repeat it for more.",
+            "the environment does. A Python file reads it with os.environ. Repeat it "
+            "for more.",
         ),
     ] = None,
 ) -> None:
@@ -75,7 +77,7 @@ def _test(
     egress, so a test contacts no service. A test states its measures at one seed in
     one version of desflow: a new release may draw its random numbers differently, so
     exact seeded values are not promised across versions. Run it with --fix after an
-    upgrade or a deliberate change and read the changes. A builder file reads its
+    upgrade or a deliberate change and read the changes. A Python file reads its
     tests from a tests.yaml in its folder.
 
     Prints ok for each passing test, and each difference of a failing one. Exits 1 if
@@ -106,19 +108,14 @@ def _test_file(file: Path, fix: bool, variables: Mapping[str, str]) -> bool:
     """
     from desflow.blueprint.build import load_blueprint, read_tests_file
     from desflow.blueprint.expectations import fix_expectations
-    from desflow.builder.context import SimulationContext, parts_of
-    from desflow.core.statistics import published_value
     from desflow.blueprint.loader import BlueprintError
+    from desflow.builder.context import SimulationContext, parts_of
     from desflow.cli.check import error_place
+    from desflow.core.statistics import published_value
     from desflow.loading import NoContextError, is_builder_file, load_context
 
     model: Any
     if is_builder_file(file):
-        if variables:
-            raise ValueError(
-                f"{file}: --var fills ${{NAME}} in a YAML blueprint, and a builder "
-                f"file reads its own settings"
-            )
         holder = file.with_name("tests.yaml")
         if not holder.is_file():
             raise ValueError(
@@ -127,14 +124,16 @@ def _test_file(file: Path, fix: bool, variables: Mapping[str, str]) -> bool:
             )
         tests, source = read_tests_file(holder)
         try:
-            context = load_context(file.parent, file.name)
+            context = load_context(file.parent, file.name, variables=variables)
         except (BlueprintError, NoContextError):
             raise
         except (Exception, SystemExit) as exc:
-            # A builder file runs code of its own, so any error or exit is the file's
+            # A Python file runs code of its own, so any error or exit is the file's
             raise ValueError(error_place(file, exc)) from None
         end = parts_of(context).defaults.until
-        model = functools.partial(load_context, file.parent, file.name)
+        model = functools.partial(
+            load_context, file.parent, file.name, variables=variables
+        )
     else:
         built = load_blueprint(file, None, variables)
         tests, source, context, end = (

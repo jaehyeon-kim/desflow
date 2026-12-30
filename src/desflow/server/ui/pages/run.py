@@ -34,6 +34,8 @@ _FIRST_CHARTS = (
 _MOST_CHARTS = 4
 _CHANGEABLE = ("starting", "running")
 _MOST_MARKS = 100
+# How many changes the table of a run shows
+_MOST_CHANGES = 500
 _ERROR_LINES = 20
 _FEED_TYPES = ("event", "label", "change", "telemetry")
 _FEED_LINES = 200
@@ -104,15 +106,18 @@ class _RunPage:
         self._run = run
         self._graph: Optional[schemas.RunGraph] = None
         self._node: Optional[str] = None
+        self._playable = self._played = False
         self._charts: Dict[str, LineChart] = {}
         self._chosen: List[str] = []  # the page's own choice of charts
         self._history = schemas.TelemetryHistory()
         self._marks: List[Dict[str, Any]] = []
         # The last value of each parameter the run was given or has changed
         self._changed: Dict[str, Any] = {}
+        self._seen_changes = 0
         self._tables: Dict[str, ui.table] = {}
         self._inputs: Optional[components.ParamInputs] = None  # of the chosen part
         self._figures: Optional[_Texts] = None
+        self._when: ui.label
         self._reviews: List[ui.button] = []
         self._last_item = 0
         self._timers: List[ui.timer] = []
@@ -287,6 +292,7 @@ class _RunPage:
         self._show_error()
         if self._graph is not None:
             self._show_graph(await views.get_run_graph(self._server, run.run_id))
+            await self._let_play()
         self._params.show(self._values())
         for button in self._reviews:
             button.enabled = run.status in _CHANGEABLE
@@ -322,6 +328,28 @@ class _RunPage:
         before = (run.error or "").rstrip().splitlines()[:-1][-_ERROR_LINES:]
         self._error_before.text = "\n".join(before) or "There are none."
 
+    async def _let_play(self) -> None:
+        """Lets the graph play the run, once it has ended and its record is there."""
+        run_id = self._run.run_id
+        if self._playable or self._run.status not in ENDED:
+            return
+        if not await views.has_movements(self._server, run_id):
+            return
+        self._playable = True
+
+        async def read() -> Optional[Dict[str, Any]]:
+            with components.told():
+                movements = await views.get_movements(self._server, run_id)
+                return movements.model_dump()
+            return None
+
+        def played(on: bool) -> None:
+            self._played = on
+            if self._graph is not None:
+                self._show_graph(self._graph)
+
+        self._flow.let_play(read, played)
+
     def _show_graph(self, graph: schemas.RunGraph) -> None:
         self._graph = graph
         self._flow.set_values(run_values(graph))
@@ -331,6 +359,8 @@ class _RunPage:
             self._at.text = (
                 f"The values at {components.length(graph.sim_ts)} of simulation time"
             )
+        elif self._played:
+            self._at.text = "The run at the time below the graph"
         else:
             self._at.text = "The whole run: its counts, and the means of its resources"
         self._tiles.show(
@@ -343,19 +373,29 @@ class _RunPage:
 
     async def _refresh_changes(self) -> None:
         changes = await views.get_changes(self._server, self._run.run_id)
-        if len(changes) != len(self._changes.rows):
-            self._changes.rows = [self._change_row(one) for one in changes[::-1]]
-            self._changed = values_after(self._run.params, changes)
+        if len(changes) != self._seen_changes:
+            # Only what is new, because a timetable can make thousands of changes
+            newest = changes[-_MOST_CHANGES:]
+            self._changes.rows = [self._change_row(one) for one in newest[::-1]]
+            before = self._changed if self._seen_changes else self._run.params
+            self._changed = values_after(before, changes[self._seen_changes :])
+            self._seen_changes = len(changes)
             self._marks = [
                 {"at": one.sim_ts, "text": self._change_text(one)}
                 for one in changes[-_MOST_MARKS:]
             ]
             self._draw()
+        notes = []
+        if len(changes) > _MOST_CHANGES:
+            notes.append(
+                f"The newest {_MOST_CHANGES} of {len(changes):,} changes are shown."
+            )
         if self._run.changes_not_stored:
-            self._left_out.text = (
+            notes.append(
                 f"{self._run.changes_not_stored:,} later changes of the model are not "
                 "kept."
             )
+        self._left_out.text = " ".join(notes)
 
     async def _refresh_telemetry(self) -> None:
         """Draws the charts and the readings from the run's history."""
@@ -387,6 +427,7 @@ class _RunPage:
                 nothing_chosen()
             else:
                 panel_head({"kind": node.kind, "label": node.label})
+                self._when = ui.label().classes("df-soft df-small")
                 self._figures = _Texts(ui.element("div"), value_rows)
                 if node.parameters:
                     ui.label("Parameters").classes("df-soft df-small")
@@ -410,8 +451,10 @@ class _RunPage:
 
     def _show_panel(self) -> None:
         node = self._chosen_node()
-        if node is None or self._figures is None:
+        if node is None or self._figures is None or self._graph is None:
             return
+        # The player moves the graph alone, so the figures say when they are from
+        self._when.text = "Now" if self._graph.active else "At the end of the run"
         # Beside what a run measured, what the formulas said before it
         estimates = {
             one.label: f", estimate {value_text(one.estimate, one.unit)}"
@@ -527,6 +570,26 @@ class _RunPage:
                 for path in result.pending
             ]
             self._before = {path: one.old for path, one in result.applied.items()}
+            changes = await views.get_changes(self._server, self._run.run_id)
+            for path, one in result.applied.items():
+                # The model lowers the capacity in use just before its limit
+                name, _, last = path.rpartition(".")
+                at = next(
+                    (
+                        i
+                        for i in range(len(changes) - 1, 0, -1)
+                        if (changes[i].path, changes[i].sim_ts) == (path, one.sim_ts)
+                    ),
+                    0,
+                )
+                lowered = changes[at - 1] if at else None
+                if (
+                    last == "max_cap"
+                    and lowered is not None
+                    and lowered.path == f"{name}.current_cap"
+                    and lowered.sim_ts == one.sim_ts
+                ):
+                    self._before.setdefault(lowered.path, lowered.old_value)
             self._applied_text.text = "\n".join(lines)
             self._applied.visible = True
             self._undo.visible = bool(self._before)

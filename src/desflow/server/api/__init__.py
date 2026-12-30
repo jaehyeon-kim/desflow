@@ -1,10 +1,11 @@
 """The REST API, under `/api/v1`. Each route only passes its request to a service or a
 view."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 
@@ -16,7 +17,14 @@ from desflow.server.api import (
     secrets,
     simulations,
 )
-from desflow.server.auth import require_login
+from desflow.server.auth import (
+    ALLOWED_SITE,
+    ASK_LOGIN,
+    NO_LOGIN,
+    login_of,
+    may_enter,
+    require_login,
+)
 from desflow.server.errors import Conflict, Invalid, NotFound, ServerError
 
 PREFIX = "/api/v1"
@@ -33,6 +41,7 @@ def add_api(app: FastAPI) -> None:
     parts = (simulations, runs, schedules, secrets, evaluations)
     for router in (*(part.router for part in parts), _docs(app)):
         app.include_router(router, prefix=PREFIX, dependencies=[Depends(require_login)])
+    app.add_middleware(_LoginFirst)
     app.add_middleware(_WithoutNul)
     app.add_exception_handler(ServerError, _refused)
     app.add_exception_handler(RequestValidationError, _malformed)
@@ -56,6 +65,29 @@ def _docs(app: FastAPI) -> APIRouter:
     return router
 
 
+class AllowedSites:
+    """Lets the pages of some web sites use the REST API, and nothing else of the
+    server. A browser asks the server first, without the login."""
+
+    def __init__(self, app: Any, origins: Tuple[str, ...]):
+        self._app = app
+        self._origins = {origin.encode() for origin in origins}
+        self._api = CORSMiddleware(
+            app,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=["Authorization"],
+        )
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith(f"{PREFIX}/"):
+            await self._app(scope, receive, send)
+            return
+        origin = dict(scope["headers"]).get(b"origin")
+        allowed = {**scope, ALLOWED_SITE: origin in self._origins}
+        await self._api(allowed, receive, send)
+
+
 class _WithoutNul:
     """Answers an address with a NUL character, which no name has and PostgreSQL does
     not take. FastAPI's `middleware` decorator would also hold back the streams."""
@@ -69,6 +101,28 @@ class _WithoutNul:
             await refused(scope, receive, send)
         else:
             await self._app(scope, receive, send)
+
+
+class _LoginFirst:
+    """Answers a change without the login before its body is read. FastAPI reads the
+    whole body before it asks `require_login`, so anyone could fill the memory."""
+
+    def __init__(self, app: Any):
+        self._app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if (
+            scope["type"] == "http"
+            and scope["path"].startswith(f"{PREFIX}/")
+            and scope["method"] not in ("GET", "HEAD", "OPTIONS")
+        ):
+            request = Request(scope)
+            settings = request.app.state.server.settings
+            if not await may_enter(settings, login_of(request)):
+                refused = JSONResponse({"detail": NO_LOGIN}, 401, ASK_LOGIN)
+                await refused(scope, receive, send)
+                return
+        await self._app(scope, receive, send)
 
 
 async def _refused(request: Request, exc: Exception) -> JSONResponse:

@@ -28,9 +28,9 @@ def build() -> SimulationContext:
     app.add_resource("packers", current_cap=3)
     app.add_service("pack", dist="normal", mean=2.5, std=0.3)
     app.add_arrival("orders", "exponential", rate=1, spawn="order")
-    app.add_scenario(
-        [{"at": 20, "path": "Shop.resources.packers.current_cap", "value": 1}]
-    )
+    # --8<-- [start:key]
+    app.add_step(at=20, path="Shop.resources.packers.current_cap", value=1)
+    # --8<-- [end:key]
 
     @app.task(name="order", resource_id="packers", service_id="pack")
     def order(task_id):

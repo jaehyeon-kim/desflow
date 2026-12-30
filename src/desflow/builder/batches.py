@@ -47,6 +47,7 @@ class OpenBatch:
         self.finished = False
         self.dead = False
         self.leader: Optional[BatchSeat] = None
+        self.timer: Any = None
         # The run's batches open under each batch name, which this one leaves
         self._open_batches = open_batches
 
@@ -110,6 +111,10 @@ class OpenBatch:
         """Takes the batch out of the batches open under its name."""
         if self._open_batches.get(self.key) is self:
             del self._open_batches[self.key]
+        # The timer can stay in SimPy's queue for days, and would keep the members
+        if self.timer is not None and self.timer.callbacks:
+            self.timer.callbacks.remove(self.time_out)
+        self.timer = None
 
 
 class BatchSeat:
@@ -174,6 +179,7 @@ class BatchSeat:
         if limit is not None:
             timer = env.timeout(max(0, limit - waited))
             timer.callbacks.append(batch.time_out)
+            batch.timer = timer
         return batch
 
     def join(self, batch: OpenBatch) -> None:

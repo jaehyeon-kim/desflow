@@ -41,6 +41,7 @@ def build() -> SimulationContext:
         },
         name="tasks.sign_up",
     )
+    # --8<-- [start:key]
     place_order_payload = Template(
         {
             "order_id": {"gen": "sequence"},
@@ -51,6 +52,7 @@ def build() -> SimulationContext:
         name="tasks.place_order",
         vars={"customer": {"gen": "lookup", "task": "sign_up"}},
     )
+    # --8<-- [end:key]
 
     # history is the number of rows a blueprint keeps (1_000_000 here, as in the YAML);
     # place_order looks up the sign-up rows

@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from functools import partial
 from typing import Any, List, Optional, Tuple
 
 import httpx
@@ -14,6 +15,7 @@ import orjson
 from desflow.connectors._checks import checked_headers, checked_poll, checked_whole
 from desflow.connectors._logs import without_httpx_log
 from desflow.connectors._retry import FIRST_DELAY, next_delay
+from desflow.connectors._threads import run_in_daemon_thread
 from desflow.connectors.egress.base import (
     BaseEgress,
     drop_reserved_keys,
@@ -65,6 +67,12 @@ class _Pause:
         if self.failing_since is None:
             self.failing_since = time.monotonic()
         return wait
+
+    def extend(self, asked: float) -> None:
+        """Makes the wait longer when another request was told a later time."""
+        until = time.monotonic() + asked
+        if until > self.until:
+            self.until, self.asked = until, True
 
     def end(self) -> None:
         """Forgets the failures, after a request the server took."""
@@ -203,7 +211,9 @@ class HttpEgress(BaseEgress):
         address = httpx.URL(self.url)
         if self.params:
             address = address.copy_merge_params(self.params)
-        async with httpx.AsyncClient(
+        # The blocking client in a thread takes about half the processor time of
+        # httpx.AsyncClient, whose every request goes through the event loop many times
+        with httpx.Client(
             headers=self.headers,
             timeout=self.timeout,
             limits=httpx.Limits(
@@ -225,8 +235,17 @@ class HttpEgress(BaseEgress):
 
     def _bodies(self, batch: list) -> List[Tuple[bytes, int]]:
         """The body of each request of a batch, with the number of its records."""
+        batch = drop_reserved_keys(batch, self)
+        if self.batch and self.envelope and batch:
+            try:
+                # One call for the array gives the same bytes as one for each record, in
+                # less time
+                return [(orjson.dumps(batch), len(batch))]
+            except TypeError:
+                # A record is no dictionary, or JSON cannot hold it: found below
+                pass
         records = []
-        for data in drop_reserved_keys(batch, self):
+        for data in batch:
             record = extract_dict(data)
             # With envelope off an event is its value alone; a label keeps its envelope
             plain = not self.envelope and record.get("stream_type") != "label"
@@ -240,12 +259,13 @@ class HttpEgress(BaseEgress):
                     record.get("key"),
                     error,
                 )
+                self.lost_records += 1
         if not self.batch:
             return [(record, 1) for record in records]
         return [(b"[" + b",".join(records) + b"]", len(records))] if records else []
 
     async def _send_batch(
-        self, client: httpx.AsyncClient, address: httpx.URL, batch: list
+        self, client: httpx.Client, address: httpx.URL, batch: list
     ) -> None:
         """Sends the requests of one batch, and logs once what the server refused."""
         requests = self._bodies(batch)
@@ -255,13 +275,15 @@ class HttpEgress(BaseEgress):
         # counts as a task
         left = len(requests)
         self.active_tasks += left
+        unsent = sum(count for _, count in requests)
 
         async def sender() -> None:
-            nonlocal left
+            nonlocal left, unsent
             for body, count in bodies:
                 reason = await self._send(client, address, body)
                 left -= 1
                 self.active_tasks -= 1
+                unsent -= count
                 if reason is not None:
                     refused[reason] += count
 
@@ -271,18 +293,22 @@ class HttpEgress(BaseEgress):
         ]
         try:
             await asyncio.gather(*senders)
+        except (_GiveUp, asyncio.CancelledError):
+            self.lost_records += unsent
+            raise
         finally:
             for one in senders:
                 one.cancel()
             await asyncio.gather(*senders, return_exceptions=True)
             self.active_tasks -= left
+            self.lost_records += sum(refused.values())
             for reason, count in refused.items():
                 logger.error(
                     "HttpEgress lost %d records: %s %s.", count, self._server, reason
                 )
 
     async def _send(
-        self, client: httpx.AsyncClient, address: httpx.URL, body: bytes
+        self, client: httpx.Client, address: httpx.URL, body: bytes
     ) -> Optional[str]:
         """Sends one request until the server takes or refuses it.
 
@@ -298,7 +324,9 @@ class HttpEgress(BaseEgress):
             asked, unreachable = None, False
             try:
                 with without_httpx_log():
-                    response = await client.request(self.method, address, content=body)
+                    response = await run_in_daemon_thread(
+                        partial(client.request, self.method, address, content=body)
+                    )
             except httpx.TransportError as error:
                 unreachable = isinstance(
                     error, (httpx.ConnectError, httpx.ConnectTimeout)
@@ -308,11 +336,13 @@ class HttpEgress(BaseEgress):
                     reason = f"did not answer within {self.timeout:g} s"
             except httpx.DecodingError:
                 self._pause.end()
+                self._note_answer()
                 return "gave an answer that cannot be read"
             else:
                 status = response.status_code
                 if status != 429 and status < 500:
                     self._pause.end()
+                    self._note_answer()
                     if response.is_success:
                         return None
                     if response.is_redirect:
@@ -323,11 +353,14 @@ class HttpEgress(BaseEgress):
                     return f"answered {status}"
                 reason = f"answered {status}"
                 asked = _retry_after(response)
+            self._away = self._answered
             if self._pause.count == waits:
                 wait = self._pause.begin(asked, self._ending)
                 logger.error(
                     "HttpEgress: %s %s. Retrying in %.3gs", self._server, reason, wait
                 )
+            elif asked is not None:
+                self._pause.extend(asked)
             if self._ending and unreachable:
                 raise _GiveUp
 

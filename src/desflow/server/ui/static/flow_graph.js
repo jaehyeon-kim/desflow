@@ -1,6 +1,8 @@
 // The graph of a model: the flow from left to right, each resource below its task.
 // graph.py makes the nodes, the edges and the values, and desflow.css draws them.
+// flow_player.js plays a run that has ended on it.
 import { Graph, layout } from "dagre";
+import { Player, clock, speedName } from "flow_player";
 
 // [width, height] of a node by kind, and the smaller ones of a model above 12 nodes
 const FULL = { resource: [212, 118], other: [176, 78], end: [152, 66] };
@@ -9,13 +11,15 @@ const MANY_NODES = 12;
 const SMALLEST_START = 0.8; // below it, the names are too small to read
 const MOST_MARKS = 24;
 const MOST_UNITS = 16;
+const BAR = 52; // the height of the player's controls
+const TOLD_EVERY = 100; // milliseconds between two updates of the values in the nodes
 const isFlow = (edge) => edge.kind === "next" || edge.kind === "spawn";
 
 export default {
   template: `
-    <div ref="box" :class="['df-graph', { 'df-dim': lit, 'df-moving': moving, 'df-compact': compact }]"
+    <div ref="box" :class="['df-graph', { 'df-dim': lit, 'df-moving': moving, 'df-compact': compact, 'df-played': played }]"
          role="group" aria-label="The model as a graph"
-         @wheel="wheel" @pointerdown="press" @scroll="unscroll">
+         @wheel="wheel" @pointerdown="press" @scroll="unscroll" @pointermove="point" @pointerleave="tip = null">
       <div class="df-world" :style="worldStyle">
         <svg :width="size.width" :height="size.height" aria-hidden="true">
           <defs>
@@ -48,8 +52,28 @@ export default {
           <span v-if="value(node).line" class="df-node-line">{{ value(node).line }}</span>
         </button>
       </div>
+      <canvas v-show="played" ref="dots" class="df-dots" aria-hidden="true"></canvas>
+      <span v-if="tip" class="df-tip df-dot-tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">{{ tip.text }}</span>
       <div class="df-key" aria-hidden="true">
         <span><i></i>flow</span><span v-if="hasDashed"><i class="df-dashed"></i>uses</span>
+        <template v-if="played && arrivals.length > 1">
+          <span v-for="(name, i) in arrivals" :key="name"><b :class="'df-colour' + (i % 4)"></b>{{ name }}</span>
+        </template>
+      </div>
+      <button v-if="playable && !played" type="button" class="df-play-run" :disabled="loading" @click="want">
+        <span class="df-icon"></span>{{ loading ? "Loading" : "Play the run" }}
+      </button>
+      <div v-if="played" class="df-player" role="group" aria-label="Player">
+        <button type="button" :class="['df-play', { 'df-going': going }]" :aria-label="going ? 'Pause' : 'Play'" @click="toggle">
+          <span class="df-icon"></span>
+        </button>
+        <input type="range" min="0" max="1000" step="1" :value="share" aria-label="Time of the run"
+               :aria-valuetext="time" :style="{ '--share': share / 10 + '%' }" @input="seek($event.target.value)">
+        <span class="df-time">{{ time }} <span>of {{ length }}{{ partial ? ", the first part of the run" : "" }}</span></span>
+        <select v-model.number="speed" aria-label="Speed">
+          <option v-for="one in speeds" :key="one" :value="one">{{ speedOf(one) }}</option>
+        </select>
+        <button type="button" aria-label="Close the player" @click="closePlayer">&times;</button>
       </div>
       <svg v-if="!allSeen" class="df-map" :viewBox="'0 0 ' + size.width + ' ' + size.height" aria-hidden="true">
         <rect v-for="node in placed" :key="node.id" :x="node.x" :y="node.y" :width="node.width" :height="node.height" rx="8"/>
@@ -62,8 +86,8 @@ export default {
         <button type="button" @click="fit(); touched = true">Fit</button>
       </div>
     </div>`,
-  props: { nodes: Array, edges: Array, values: Object, selected: String },
-  emits: ["choose"],
+  props: { nodes: Array, edges: Array, values: Object, selected: String, playable: Boolean },
+  emits: ["choose", "want", "played"],
   data() {
     return {
       now: this.values || {},
@@ -73,6 +97,18 @@ export default {
       touched: false,
       view: { x: 0, y: 0, k: 1 },
       seenSize: { width: 1, height: 1 },
+      // The player: whether it is open and goes on, and what its controls show
+      played: false,
+      loading: false,
+      going: false,
+      share: 0,
+      time: "",
+      length: "",
+      partial: false,
+      speed: 1,
+      speeds: [],
+      arrivals: [],
+      tip: null,
       ...this.place(),
     };
   },
@@ -97,22 +133,32 @@ export default {
   },
   watch: {
     values(values) {
-      this.now = values || {};
+      this.show(values || {});
+    },
+    speed(speed) {
+      if (this.player) this.player.speed = speed;
+    },
+    view() {
+      if (this.played && !this.going) this.draw(null);
     },
   },
   mounted() {
     this.sizes = new ResizeObserver(() => {
-      this.seenSize = { width: this.$refs.box.clientWidth, height: this.$refs.box.clientHeight };
-      if (!this.touched && this.seenSize.width) this.start();
+      this.measure();
     });
     this.sizes.observe(this.$refs.box);
+    // The dots take their colours from the page, which can change its theme
+    this.themes = new MutationObserver(() => this.played && this.draw(null));
+    this.themes.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     addEventListener("pointermove", this.drag);
     addEventListener("pointerup", this.release);
     addEventListener("pointercancel", this.release);
     addEventListener("keydown", this.key);
   },
   unmounted() {
+    cancelAnimationFrame(this.frame);
     this.sizes.disconnect();
+    this.themes.disconnect();
     removeEventListener("pointermove", this.drag);
     removeEventListener("pointerup", this.release);
     removeEventListener("pointercancel", this.release);
@@ -121,7 +167,92 @@ export default {
   methods: {
     // Called from Python, each second on a run's page
     show(values) {
-      this.now = values;
+      this.still = values;
+      if (!this.played) this.now = values;
+    },
+
+    // --- The player ---
+
+    want() {
+      this.loading = true;
+      this.$emit("want");
+    },
+    // Called from Python with the record of the run, or with null when there is none
+    play(record) {
+      this.loading = false;
+      if (!record) return;
+      this.still = this.still || this.now;
+      this.player = new Player(record, this.placed, this.lines, this.compact);
+      this.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.at = this.player.start;
+      this.arrivals = this.player.arrivals;
+      this.speeds = this.player.speeds;
+      this.speed = this.player.speed;
+      this.length = clock(this.player.end, this.player.end);
+      this.partial = !record.complete;
+      this.played = true;
+      this.touched = false;
+      this.$emit("played", true);
+      this.measure();
+      this.$nextTick(this.toggle);
+    },
+    closePlayer() {
+      this.going = this.played = false;
+      cancelAnimationFrame(this.frame);
+      this.player = this.tip = null;
+      this.now = this.still;
+      this.$emit("played", false);
+      this.measure();
+    },
+    toggle() {
+      this.going = !this.going;
+      cancelAnimationFrame(this.frame);
+      if (!this.going) return;
+      if (this.at >= this.player.end) this.at = this.player.start;
+      this.before = performance.now();
+      this.frame = requestAnimationFrame(this.tick);
+    },
+    tick(now) {
+      // A page in the background gets no frames, and goes on where it was
+      const seconds = Math.min((now - this.before) / 1000, 0.1);
+      this.before = now;
+      this.at = Math.min(this.at + seconds * this.speed, this.player.end);
+      if (this.at >= this.player.end) this.going = false;
+      this.draw(seconds);
+      if (this.going) this.frame = requestAnimationFrame(this.tick);
+    },
+    seek(share) {
+      const { start, end } = this.player;
+      this.at = start + (share / 1000) * (end - start);
+      this.told = 0;
+      this.draw(null);
+    },
+    draw(seconds) {
+      const { player, at } = this;
+      player.draw(this.$refs.dots, this.view, at, this.calm ? null : seconds);
+      const now = performance.now();
+      if (this.going && now - (this.told || 0) < TOLD_EVERY) return;
+      this.told = now;
+      this.now = player.values(at);
+      this.share = player.end > player.start ? (1000 * (at - player.start)) / (player.end - player.start) : 1000;
+      this.time = clock(at, player.end);
+      this.tell();
+    },
+    speedOf(speed) {
+      return speedName(speed);
+    },
+    // Says which entity the pointer is at
+    point(event) {
+      if (!this.played) return;
+      const box = this.$refs.box.getBoundingClientRect();
+      this.pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
+      this.tell();
+    },
+    tell() {
+      if (!this.pointer || !this.player) return;
+      const { x, y } = this.pointer, { view } = this;
+      const text = this.player.told((x - view.x) / view.k, (y - view.y) / view.k, this.at);
+      this.tip = text && { x, y: y - 40, text };
     },
 
     // Where every node and edge is
@@ -170,7 +301,13 @@ export default {
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", d);
       const { x, y } = path.getPointAtLength(path.getTotalLength() / 2);
-      return { index, d, x, y, flow: isFlow(edge), backwards, share: edge.share, source: edge.source, target: edge.target };
+      // For the player, which moves entities along it
+      const long = path.getTotalLength(), track = [];
+      for (let i = 0; i <= 24; i++) {
+        const at = path.getPointAtLength((long * i) / 24);
+        track.push([at.x, at.y]);
+      }
+      return { index, d, x, y, track, flow: isFlow(edge), backwards, share: edge.share, source: edge.source, target: edge.target };
     },
 
     value(node) {
@@ -255,6 +392,13 @@ export default {
       this.$refs.box.scrollLeft = this.$refs.box.scrollTop = 0;
     },
 
+    measure() {
+      const { clientWidth: width, clientHeight: height } = this.$refs.box;
+      this.seenSize = { width, height: height - (this.played ? BAR : 0) };
+      // The whole way of an entity is to be seen while the run plays
+      if (!this.touched && width) this.played ? this.fit() : this.start();
+      if (this.played) this.$nextTick(() => this.draw(null));
+    },
     // A long model starts at its arrivals, large enough to read, and the overview shows the rest
     start() {
       this.fit();
@@ -283,7 +427,7 @@ export default {
       this.zoom(Math.exp(-event.deltaY * 0.01), event.clientX - at.left, event.clientY - at.top);
     },
     press(event) {
-      if (event.button !== 0 || event.target.closest(".df-tools")) return;
+      if (event.button !== 0 || event.target.closest(".df-tools, .df-player, .df-play-run")) return;
       this.dragged = false;
       this.from = { x: event.clientX, y: event.clientY, view: this.view };
     },

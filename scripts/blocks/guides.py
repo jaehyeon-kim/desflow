@@ -1,6 +1,6 @@
-"""The blocks of the How-To pages and of Records and Telemetry."""
+"""The blocks of the pages with steps and of Records and Telemetry."""
 
-import contextlib
+from pathlib import Path
 from typing import Callable, Dict, List
 
 from .capture import (
@@ -33,6 +33,7 @@ def theory_two() -> List[str]:
 def theory_python() -> List[str]:
     """Check Against Theory: the comparison from Python."""
     module = load_script("docs/snippets/guides/check_against_theory.py")
+    module.BLUEPRINT = Path(_THEORY).resolve()  # the page keeps it beside the script
     return printed_lines(module.verify)
 
 
@@ -42,22 +43,11 @@ def theory_unsupported() -> List[str]:
     return printed_lines(module.unsupported)
 
 
-def fit_gaps() -> List[str]:
-    """Fit a Distribution: the table of candidates for the gaps between orders."""
-    import io
-
-    module = load_script("docs/snippets/guides/fit_a_distribution.py")
-    printed = io.StringIO()
-    with contextlib.redirect_stdout(printed):
-        module.fit()
-    return printed.getvalue().rstrip("\n").split("\n")
-
-
 def record_examples() -> List[str]:
     """Records and Telemetry: one telemetry record and the events of one task."""
     readings = yaml_records("docs/snippets/yaml/scenario.yaml")
     telemetry = [line for line in readings if "packers.in_use'" in line][:1]
-    lines = yaml_records("docs/snippets/yaml/tasks.yaml")
+    lines = yaml_records("docs/snippets/full/tasks/pack_orders.yaml")
     events = [
         line
         for line in event_lines(lines)
@@ -89,7 +79,6 @@ BLOCKS: Dict[str, Callable[[], List[str]]] = {
     "reneging-follow-up": reneging_follow_up,
     "python-error": python_error,
     "record-examples": record_examples,
-    "fit-gaps": fit_gaps,
     "theory-one": theory_one,
     "theory-two": theory_two,
     "theory-python": theory_python,

@@ -7,6 +7,7 @@ import statistics
 import pytest
 
 from desflow import SimulationContext
+from desflow.values import generator
 from tests.conformance.harness import run_builder, run_yaml_text
 
 SHOP = """
@@ -198,11 +199,15 @@ def test_keys_that_come_again_do_not_keep_an_arrival_waiting():
     app.add_start_state([{"key": f"k{n}", "task": "approve"} for n in range(2)])
     app.add_arrival("orders", gap=100, spawn="approve", key=lambda n: f"k{n % 2}")
 
+    starts = []
+
     @app.task(service_time=60)
     def approve(task_id):
+        starts.append(app.env.now)
         return None
 
     app.run(until=250)
+    assert starts == [0, 0, 100, 200]
 
 
 SHARED = """
@@ -570,3 +575,58 @@ def test_the_wait_before_the_run_counts_once_for_a_batch(tmp_path):
     steps = "scenario:\n  - {at: 10, interrupt: {task: approve}}\nrun:"
     records = run(tmp_path, text.replace("run:", steps))
     assert events(records, "started") == [(130, "b")]
+
+
+@pytest.mark.parametrize(
+    "entity, message",
+    [
+        ({"attributes": []}, "attributes is a mapping"),
+        ({"attributes": 0}, "attributes is a mapping"),
+        ({"in_service": 0, "unit": ["u1"]}, "unit is the name of a unit"),
+        ({"branches": {"pick": [[{"task": "child"}]]}}, "element 0 needs a task"),
+    ],
+)
+def test_a_malformed_entity_is_refused(entity, message):
+    app = SimulationContext(sim_id="Shop", factor=0)
+    with pytest.raises(ValueError, match=message):
+        app.add_start_state([{"key": "a", "task": "pack", **entity}])
+
+
+def test_a_service_time_that_reads_a_var_is_drawn_until_it_is_long_enough():
+    ends = []
+    for seed in range(20):
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=seed)
+        app.add_resource("clerks", current_cap=1, max_cap=1)
+        app.add_arrival("orders", gap=float("inf"), spawn="approve")
+
+        @app.task(
+            resource_id="clerks",
+            vars={"work": generator({"gen": "uniform", "low": 0, "high": 20})},
+            service_time=generator({"gen": "var", "name": "work"}),
+        )
+        def approve(task_id):
+            return {"event_type": "approved"}
+
+        app.add_start_state([{"key": "a", "task": "approve", "in_service": 15}])
+        app.run()
+        ends.append(app.env.now)
+    # What is left of a service time between 15 and 20
+    assert len(ends) == 20
+    assert all(0 < end < 5 for end in ends)
+
+
+def test_a_lookup_can_read_a_task_that_only_the_start_state_begins(tmp_path):
+    records = run(
+        tmp_path,
+        """
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+arrivals: {orders: {gap: 10, max_events: 1, spawn: pack}}
+start_state: {entities: [{key: a, task: stock}]}
+tasks:
+  stock: {payload: {shelf: 7}}
+  pack: {payload: {shelf: {gen: lookup, task: stock, path: shelf}}}
+run: {until: 20}
+""",
+    )
+    [packed] = [r["value"] for r in records if r.get("task") == "pack"]
+    assert packed == {"shelf": 7}

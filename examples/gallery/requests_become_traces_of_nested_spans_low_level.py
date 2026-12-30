@@ -52,6 +52,7 @@ def build(env):
     def uuid_of(rng):
         return str(uuid.UUID(bytes=rng.bytes(16), version=4))
 
+    # --8<-- [start:key]
     def request(key):
         # The trace and the gateway span are the request's own, and the children name them
         trace, gateway, began = uuid_of(trace_id), uuid_of(gateway_span), env.now
@@ -73,6 +74,8 @@ def build(env):
                 ),
             }
             env.publish_event(key, span, task=task, instance=instance)
+
+    # --8<-- [end:key]
 
     def requests():
         for number in itertools.count(1):

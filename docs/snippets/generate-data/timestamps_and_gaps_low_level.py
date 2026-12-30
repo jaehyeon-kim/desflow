@@ -8,7 +8,7 @@ environment: the start time plus the simulation time, written as the blueprint's
 and `format_time` write them.
 
 Needs: nothing.
-Run it with: python docs/snippets/generate-data/timestamps_and_gaps_low_level.py
+Run it with: python timestamps_and_gaps_low_level.py
 """
 
 import itertools

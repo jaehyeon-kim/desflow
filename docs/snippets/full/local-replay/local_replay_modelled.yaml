@@ -1,0 +1,32 @@
+# The Replaying Orders tutorial: the same shop with random arrivals at the same rate.
+# Run it with: desflow run local_replay_modelled.yaml
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  # Simulation time 0 is 09:00 on the recorded day
+  logical_start_time: 2026-10-01T09:00:00
+
+resources:
+  packers: {current_cap: 1, max_cap: 2}
+
+services:
+  packing: {dist: constant, value: 1.5 s}
+
+arrivals:
+  # An order every 1.83 seconds on average, as many as in the recorded morning
+  orders: {dist: exponential, rate: 0.545, spawn: pack_order}
+
+tasks:
+  pack_order:
+    service: packing
+    resource: packers
+    payload: {event_type: order_packed}
+
+# Orders packed, and the mean and longest wait, at the end
+stats: {level: typical, interval: 2 h}
+
+egress:
+  - {type: Console}
+
+run: {until: 1 h}

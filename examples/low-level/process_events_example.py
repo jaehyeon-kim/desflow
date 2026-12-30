@@ -1,7 +1,7 @@
 """Process events: a one-shot signal, a spawn after a delay, a subscribe and an on: action, low-level API.
 
-The low-level version of `builder/process_events_example.py`. A guard starts an alarm
-round and is told when it ends; a packed order fires the `ready` signal from its own
+The low-level version of `builder/process_events_example.py`. A packer prepares
+parcels while the van is out and is told when it is back; a packed order fires the `ready` signal from its own
 payload, which a shipper waiting for it reads; and closing time starts a sweep one
 second later, as a new entity. In the low-level API each of these is plain SimPy:
 `Signal`, an interrupt handled by `env.any_of`, and `simpy.util.start_delayed`.
@@ -33,13 +33,13 @@ PARAMS = SimParameter(
         "orders": DistributionConfig(dist="constant", value=6),
         "shippers": DistributionConfig(dist="constant", value=7),
         "closers": DistributionConfig(dist="constant", value=9),
-        "guards": DistributionConfig(dist="constant", value=8),
+        "packers": DistributionConfig(dist="constant", value=8),
     },
     service={
         "packing": DistributionConfig(dist="constant", value=2),
-        "alarming": DistributionConfig(dist="constant", value=2),
+        "driving": DistributionConfig(dist="constant", value=2),
         "sweeping": DistributionConfig(dist="constant", value=1),
-        "guarding": DistributionConfig(dist="constant", value=100),
+        "preparing": DistributionConfig(dist="constant", value=100),
     },
 )
 
@@ -62,6 +62,7 @@ class Shop:
         return self.sampler.sample(self.env.registry.get_config(f"Shop.service.{name}"))
 
 
+# --8<-- [start:ready]
 def pack(shop, key):
     """Packs an order, then fires ready with its finished payload."""
     env, task_id = shop.env, shop.next_id("pack")
@@ -91,6 +92,9 @@ def ship(shop, key):
     shop.publish(key, "ship", task_id, {"event_type": "order_shipped"})
 
 
+# --8<-- [end:ready]
+
+
 def sweep(shop, key):
     """Sweeps the floor, a timed step started after the shop closes."""
     env, task_id = shop.env, shop.next_id("sweep")
@@ -109,6 +113,7 @@ def sweep(shop, key):
     shop.publish(key, "sweep", task_id, {"event_type": "floor_swept"})
 
 
+# --8<-- [start:close]
 def close(shop, key):
     """Closes the shop and starts a sweep one second later, as a new entity."""
     env, task_id = shop.env, shop.next_id("close")
@@ -117,59 +122,65 @@ def close(shop, key):
     yield env.timeout(0)
 
 
-def alarm(shop, key):
-    """The alarm round: a timed step that ends with its payload."""
-    env, task_id = shop.env, shop.next_id("alarm")
+# --8<-- [end:close]
+
+
+def van_round(shop, key):
+    """The van's round: a timed step that ends with its payload."""
+    env, task_id = shop.env, shop.next_id("van_round")
     shop.publish(
         key,
-        "alarm",
+        "van_round",
         task_id,
         {
-            "path_id": "Shop.service.alarming",
+            "path_id": "Shop.service.driving",
             "sim_id": "Shop",
-            "service": "alarming",
+            "service": "driving",
             "status": "started",
         },
     )
-    yield env.timeout(shop.service("alarming"))
-    payload = {"event_type": "alarm_rang"}
-    shop.publish(key, "alarm", task_id, payload)
+    yield env.timeout(shop.service("driving"))
+    payload = {"event_type": "van_back"}
+    shop.publish(key, "van_round", task_id, payload)
     return payload
 
 
-def guard(shop, key):
-    """Starts the alarm round and is interrupted when it ends, then ends the shift."""
-    env, task_id = shop.env, shop.next_id("guard")
+# --8<-- [start:prepare]
+def prepare(shop, key):
+    """Sends the van out, prepares parcels, and is interrupted when the van is back."""
+    env, task_id = shop.env, shop.next_id("prepare")
     shop.publish(
         key,
-        "guard",
+        "prepare",
         task_id,
         {
-            "path_id": "Shop.service.guarding",
+            "path_id": "Shop.service.preparing",
             "sim_id": "Shop",
-            "service": "guarding",
+            "service": "preparing",
             "status": "started",
         },
     )
-    alarm_round = env.process(alarm(shop, key))
-    done = yield env.any_of([alarm_round, env.timeout(100)])
-    if alarm_round in done:
-        cause = {"event": "alarm", "value": alarm_round.value}
+    trip = env.process(van_round(shop, key))
+    done = yield env.any_of([trip, env.timeout(100)])
+    if trip in done:
+        cause = {"event": "van_round", "value": trip.value}
         shop.publish(
             key,
-            "guard",
+            "prepare",
             task_id,
             {
-                "path_id": "Shop.service.guarding",
+                "path_id": "Shop.service.preparing",
                 "sim_id": "Shop",
-                "service": "guarding",
+                "service": "preparing",
                 "status": "interrupted",
                 "cause": cause,
             },
         )
 
 
-TASKS = {"orders": pack, "shippers": ship, "closers": close, "guards": guard}
+# --8<-- [end:prepare]
+
+TASKS = {"orders": pack, "shippers": ship, "closers": close, "packers": prepare}
 
 
 def generator(shop, arrival):
@@ -189,7 +200,7 @@ def build(env, sampler):
 
 def processes(env, sampler, shop):
     """The four arrivals, in the builder's order."""
-    return [generator(shop, a) for a in ("orders", "shippers", "closers", "guards")]
+    return [generator(shop, a) for a in ("orders", "shippers", "closers", "packers")]
 
 
 def run():

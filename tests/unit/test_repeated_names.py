@@ -84,13 +84,18 @@ def test_yaml_refuses_a_name_in_two_sections_at_the_second_place(tmp_path):
     assert "signal 'desk' has the name of a resource" in str(refused.value)
 
 
+def _add(kind, name):
+    given = {} if kind == "signal" else {"current_cap": 5}
+    getattr(_app(), f"add_{kind}")(name, **given)
+
+
 @pytest.mark.parametrize("name, word", [("a.b", "dot"), ("a b", "space")])
 @pytest.mark.parametrize("kind", ["resource", "store", "container", "signal"])
 def test_a_name_an_expression_cannot_read_is_refused_in_both(
     tmp_path, kind, name, word
 ):
     with pytest.raises(ValueError, match=f"has a {word} in its name"):
-        _app()._families.check_name(kind, name)
+        _add(kind, name)
     section = {"resource": "resources", "store": "stores"}.get(kind, kind + "s")
     body = "{}" if kind == "signal" else "{current_cap: 5}"
     path = tmp_path / "m.yaml"
@@ -112,7 +117,7 @@ def test_a_name_read_as_another_name_is_refused_in_both(tmp_path, kind):
     """`ﬁve` (a ligature) is read as `five` by every expression, so the Builder and
     YAML refuse it, naming the name read."""
     with pytest.raises(ValueError, match="'ﬁve' is read as 'five'"):
-        _app()._families.check_name(kind, "ﬁve")
+        _add(kind, "ﬁve")
     section = {"resource": "resources", "store": "stores"}.get(kind, kind + "s")
     body = "{}" if kind == "signal" else "{current_cap: 5}"
     path = tmp_path / "m.yaml"

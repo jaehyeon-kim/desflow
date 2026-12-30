@@ -10,7 +10,7 @@ Needs no containers. Runs unpaced and ends on its own.
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Drain, SimulationContext, Stop, Transfer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -33,7 +33,7 @@ app = (
 @app.task(
     service_id="packing",
     resource_id="packers",
-    get={"container": "boxes", "amount": 1},
+    get=Transfer(container="boxes", amount=1),
 )
 def pack(task_id, context):
     return {"event_type": "order_packed"}
@@ -52,9 +52,9 @@ def run():
         # No new orders after closing time
         until=120,
         # Then pack the orders in the shop, for at most 60 seconds
-        drain={"limit": 60},
+        drain=Drain(limit=60),
         # Stop at once when the last box is taken
-        stop={"condition": "level.boxes == 0"},
+        stop=Stop(condition="level.boxes == 0"),
     )
     # --8<-- [end:run]
 

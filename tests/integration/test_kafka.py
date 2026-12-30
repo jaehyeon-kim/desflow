@@ -15,8 +15,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.services]
 @pytest.mark.asyncio
 async def test_kafka_egress_and_admin(kafka_container):
     """
-    Tests that KafkaEgress successfully writes to a broker,
-    and KafkaAdminConnector successfully creates topics and reads them.
+    KafkaAdminConnector creates a topic, and KafkaEgress writes to it. A plain
+    consumer reads the record.
     """
     bootstrap_servers = kafka_container
 
@@ -550,7 +550,7 @@ def test_a_message_replaces_one_model_of_the_ranking_blueprint(
         finally:
             await producer.stop()
 
-    source = Path(__file__).parents[2] / "docs/snippets/yaml/rank_products.yaml"
+    source = Path(__file__).parents[1] / "unit/rank_products.yaml"
     parts = yaml.safe_load(source.read_text())
     parts["ingress"][0]["config"] = {
         "topic": topic,

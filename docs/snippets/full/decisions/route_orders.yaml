@@ -1,0 +1,48 @@
+# How Long Does the Run Wait: a function reviews each order, and a program behind Kafka
+# plans its route. It needs a Kafka broker with TLS at KAFKA_BOOTSTRAP_SERVERS or
+# 127.0.0.1:9092, the topics route-requests and route-answers, and a program that
+# answers. Without an answer, the route is None. Keep routing_logic.py in the same
+# folder. Run it with: desflow run route_orders.yaml
+simulation: {sim_id: Shop, factor: 1}
+
+egress:
+  - {type: Console}
+
+# --8<-- [start:settings]
+decisions:
+  reviewer:
+    type: python
+    function: !python routing_logic.review
+    # Up to 8 calls at the same time. At factor 0, 5 real seconds from each request
+    # to its answer
+    max_in_flight: 8
+    wait_limit: 5
+  planner:
+    type: kafka
+    bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+    request_topic: route-requests
+    answer_topic: route-answers
+    # The topics are there already, and the broker asks for TLS
+    topic_policy: manual
+    wait_limit: 20
+    # An empty ssl takes the certificates of the system
+    config:
+      security_protocol: SSL
+      ssl: {}
+# --8<-- [end:settings]
+
+arrivals:
+  orders: {dist: constant, value: 10, spawn: review_order}
+
+tasks:
+  review_order:
+    decide: {from: reviewer, into: verdict}
+    payload:
+      verdict: {gen: attr, name: verdict}
+    next: plan_route
+  plan_route:
+    decide: {from: planner, into: route}
+    payload:
+      route: {gen: attr, name: route}
+
+run: {until: 1 min}

@@ -245,7 +245,7 @@ EXAMPLE_CASES = [
     ("filtered_inventory", "filtered_inventory.yaml", None, 120, _patience),
     ("process_interaction", "process_interaction.yaml", None, 300, _interaction),
     ("process_events", "process_events.yaml", None, 12, _events),
-    ("fuel_dock", "advanced/fuel_dock.yaml", None, 40, _dock),
+    ("loading_lane", "advanced/loading_lane.yaml", None, 40, _dock),
     ("interruptions", "interruptions.yaml", None, 120, _patience),
     ("competing_resources", "competing_resources.yaml", None, 120, _competing),
     ("end_conditions", "end_conditions.yaml", None, 120, _ending),

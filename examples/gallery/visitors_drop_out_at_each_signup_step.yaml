@@ -20,6 +20,7 @@ arrivals:
   visitors: {dist: exponential, rate: 0.5, spawn: visited}
 
 tasks:
+  # --8<-- [start:key]
   visited:
     payload: {stage: visited}
     next:
@@ -34,6 +35,7 @@ tasks:
     payload: {stage: trial_started}
     next:
       weights: {paid: 25, left: 75}
+  # --8<-- [end:key]
   paid:
     payload: {stage: paid}
   left:

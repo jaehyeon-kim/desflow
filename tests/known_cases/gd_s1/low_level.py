@@ -91,4 +91,4 @@ def build(env: DynamicRealtimeEnvironment, size: int = 1) -> None:
         fire()
 
     arrival(env, "a", a, initial=size)
-    arrival(env, "b", b, gap=2, max_events=1)
+    arrival(env, "b", b, gap=2, max_events=3)

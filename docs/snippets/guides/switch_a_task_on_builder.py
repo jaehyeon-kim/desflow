@@ -7,7 +7,7 @@ the shop for 5 simulated minutes and prints its events, as switch_a_task_on.yaml
 
 import logging
 
-from desflow import ConsoleEgress, SimulationContext
+from desflow import ConsoleEgress, Next, SimulationContext
 
 logging.basicConfig(level=logging.INFO)
 
@@ -34,12 +34,12 @@ def build() -> SimulationContext:
         service_id="packing",
         resource_id="packers",
         # Read when each order is packed: 3 to 0 before the switch, 3 to 1 after it
-        next={
-            "weights": {
+        next=Next(
+            weights={
                 "ship_order": 3,
                 "wrap_gift": 'registry["Shop.variables.wrap_weight"]',
             }
-        },
+        ),
     )
     def pack_order(task_id: int):
         return {"event_type": "order_packed"}
@@ -55,15 +55,11 @@ def build() -> SimulationContext:
 
     # --8<-- [start:scenario]
     # At 1 minute wrapping starts, and the step records what it did
-    app.add_scenario(
-        [
-            {
-                "at": "1 min",
-                "path": "Shop.variables.wrap_weight",
-                "value": 1,
-                "record": {"intervention": "gift_wrapping_on"},
-            }
-        ]
+    app.add_step(
+        at="1 min",
+        path="Shop.variables.wrap_weight",
+        value=1,
+        record={"intervention": "gift_wrapping_on"},
     )
     # --8<-- [end:scenario]
     return app

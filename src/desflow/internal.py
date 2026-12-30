@@ -76,6 +76,32 @@ class InternalStore(Store):
     get = BoundClass(_InternalStoreGet)
 
 
+class FaultEvent(Event):
+    """The start or the end of an incident. It is a model event, because the end can let
+    a task go on, but it moves no entity by itself."""
+
+
+def is_move(event: Any) -> bool:
+    """Whether `event` belongs to the entities of the model, and is neither desflow's own
+    nor an incident's.
+
+    Args:
+        event: Any event in the queue.
+    """
+    return not is_internal(event) and not isinstance(event, FaultEvent)
+
+
+def is_change(event: Any) -> bool:
+    """Whether `event` brings a registry change to what watches the path, such as a new
+    capacity to its resource. It is written with a put, whose processing triggers the
+    get of the watcher.
+
+    Args:
+        event: Any event in the queue.
+    """
+    return isinstance(event, (_InternalStorePut, _InternalStoreGet))
+
+
 def internal_process(env: Any, generator: Any) -> Process:
     """Starts `generator` as a process desflow owns, on any environment.
 

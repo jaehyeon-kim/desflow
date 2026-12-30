@@ -114,7 +114,7 @@ def test_yaml_refuses_a_bad_container_amount(tmp_path, amount):
         + f"tasks: {{t: {{get: {{container: tank, amount: {amount}}}, payload: {{}}}}}}\n"
         + TAIL
     )
-    with pytest.raises(BlueprintError, match="m.yaml|amount"):
+    with pytest.raises(BlueprintError, match=r"m\.yaml:4:.*amount"):
         SimulationContext.from_yaml(path)
 
 
@@ -158,7 +158,7 @@ def test_a_family_with_members_that_read_the_entity_is_refused(tmp_path):
         + "tasks: {t: {payload: {}}}\n"
         + TAIL
     )
-    with pytest.raises(Exception, match=r"m\.yaml:\d+"):
+    with pytest.raises(Exception, match=r"m\.yaml:3:.*members"):
         SimulationContext.from_yaml(path)
 
 

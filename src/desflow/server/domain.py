@@ -6,8 +6,10 @@ import unicodedata
 from pathlib import PurePosixPath
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from desflow.models.distributions import TIME_PARAMETERS
 from desflow.server import schemas
 from desflow.server.errors import Invalid
+from desflow.utils import checked_seconds
 
 ACTIVE = ("queued", "starting", "running", "stopping")
 # The active statuses in which a run has a process, or is about to have one
@@ -189,12 +191,19 @@ def check_params(
 
 
 def is_number(value: Any) -> bool:
-    """Whether a value is a number, which true and false are not.
+    """Whether a value is a number, which true and false are not, and neither is a whole
+    number that no float holds.
 
     Args:
         value: The value.
     """
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        float(value)
+    except OverflowError:
+        return False
+    return True
 
 
 def _converted(value: Any, entry: Mapping[str, Any]) -> Any:
@@ -203,6 +212,14 @@ def _converted(value: Any, entry: Mapping[str, Any]) -> Any:
         if entry["nullable"]:
             return None
         raise ValueError("does not take null")
+    if (
+        kind in ("int", "number")
+        and isinstance(value, str)
+        and entry["path"].rpartition(".")[2] in TIME_PARAMETERS
+    ):
+        # A time is written as in a blueprint: seconds, or `10 min`
+        value = checked_seconds(value, "a time", ends=True, below_zero=True)
+        kind = "number"
     number = is_number(value)
     if kind == "bool":
         if isinstance(value, bool):
@@ -210,6 +227,8 @@ def _converted(value: Any, entry: Mapping[str, Any]) -> Any:
         raise ValueError(f"takes true or false, got {value!r}")
     if kind == "int":
         if number and math.isfinite(value) and value == int(value):
+            if not -(2**63) <= value < 2**63:
+                raise ValueError(f"takes a whole number of 64 bits, got {value!r}")
             return int(value)
         raise ValueError(f"takes a whole number, got {value!r}")
     if kind == "number":

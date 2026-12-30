@@ -11,7 +11,7 @@ from simpy.resources.store import StoreGet
 
 from desflow.models.distributions import get_distribution
 from desflow.internal import InternalStore
-from desflow.utils import suggestion
+from desflow.utils import mean_note, suggestion
 from desflow.core.rules import check_capacity, exceeds_float
 from desflow.models.params import (
     CapacityConfig,
@@ -24,7 +24,7 @@ from desflow.models.params import (
 logger = logging.getLogger(__name__)
 
 
-_DISTRIBUTION_KINDS = ("service", "arrival", "breakdown")
+_DISTRIBUTION_KINDS = ("service", "arrival", "breakdown", "incidents")
 _AS_GIVEN_KINDS = (*_DISTRIBUTION_KINDS, "containers", "faults")
 _SEQUENCE_TYPES = (list, tuple, set, frozenset, dict)
 _CAPACITY_KINDS = ("resources", "containers", "stores")
@@ -42,7 +42,8 @@ class _PathKind:
 
     Attributes:
         kind (str): The section it belongs to: `arrival`, `service`, `resources`,
-            `containers`, `stores`, `breakdown`, `variables` or `faults`.
+            `containers`, `stores`, `breakdown`, `incidents`, `variables` or
+            `faults`.
         config (str): The path of its config object, as `Shop.resources.desk`.
         attr (str): The attribute or key of that config it sets, as `current_cap`.
     """
@@ -388,7 +389,7 @@ class ParamRejected(ValueError):
 
 class DynamicValue:
     """
-    The atom of the registry. Holds a value and a SimPy event that triggers whenever the value changes.
+    One value of the registry, with a SimPy event that triggers whenever the value changes.
 
     This class is used internally by the `SimulationRegistry` to wrap configuration
     values so that SimPy processes can yield and wait for them to change.
@@ -496,13 +497,25 @@ def is_settable(registry: "SimulationRegistry", path: str) -> bool:
     return not (_is_capacity(registered) and units)
 
 
+def is_level(registry: "SimulationRegistry", path: str) -> bool:
+    """Whether a path is the level of a container, which the model itself changes with
+    every put and get.
+
+    Args:
+        registry: The registry.
+        path: A registered path.
+    """
+    registered = registry._kinds[path]
+    return registered.kind == "containers" and registered.attr == "level"
+
+
 class SimulationRegistry:
     """
     A central registry that maps dot-notation paths to dynamic simulation parameters.
 
-    The Registry acts as the single source of truth for the simulation's state. It allows
-    external streams (like Kafka or Redis) to update parameters while the simulation
-    runs, and passes each change to the SimPy processes that use it.
+    A message (from Kafka or Redis, for example), a scenario step or your own code
+    changes a parameter here while the simulation runs, and the registry passes each
+    change to the SimPy processes that use it.
 
     Attributes:
         env (Environment): The active SimPy environment.
@@ -550,9 +563,12 @@ class SimulationRegistry:
         Raises:
             KeyError: If the config path does not exist in the registry.
         """
-        if path not in self._configs:
-            raise KeyError(f"Config path '{path}' not found in Simulation Registry.")
-        return self._configs[path]
+        try:
+            return self._configs[path]
+        except KeyError:
+            raise KeyError(
+                f"Config path '{path}' not found in Simulation Registry."
+            ) from None
 
     def is_queue_limit(self, path: str) -> bool:
         """
@@ -605,6 +621,18 @@ class SimulationRegistry:
                 variables mapping, in the order they were registered.
         """
         return dict(self._configs)
+
+    def copy_configs(self) -> None:
+        """Replaces every configuration object by a copy, so a later change no longer
+        reaches the objects that were registered. An object that another one holds, such
+        as a named unit of a resource, stays the same object in both copies."""
+        copied: Dict[int, Any] = {}
+        self._configs = {
+            path: dict(config)
+            if isinstance(config, dict)
+            else copy.deepcopy(config, copied)
+            for path, config in self._configs.items()
+        }
 
     def change(
         self,
@@ -751,7 +779,8 @@ class SimulationRegistry:
             rejected = ParamRejected(
                 path,
                 new_value,
-                f"'{path}' is not a registry path" + suggestion(path, self._values),
+                f"'{path}' is not a registry path"
+                + (mean_note(path, self._values) or suggestion(path, self._values)),
             )
             rejected._level = logging.WARNING
             rejected._log = f"Attempted to update non-existent path: {path}"
@@ -998,7 +1027,8 @@ class SimulationRegistry:
             raise ParamRejected(
                 path,
                 value,
-                f"'{path}' is not a registry path" + suggestion(path, self._values),
+                f"'{path}' is not a registry path"
+                + (mean_note(path, self._values) or suggestion(path, self._values)),
             )
         registered = self._kinds[path]
         sibling = f"{registered.config}.current_cap"
@@ -1123,6 +1153,28 @@ class SimulationRegistry:
 
         for sink, rates in param.faults.items():
             self.register_faults(prefix, sink, rates)
+
+        for name, incident in param.incidents.items():
+            self.register_incident(prefix, name, incident)
+
+    def register_incident(self, sim_id: str, name: str, incident: Any):
+        """
+        Registers an incident's two times and whether it is active.
+
+        Args:
+            sim_id (str): The simulation ID.
+            name (str): The incident's name.
+            incident (Any): The incident, with `every`, `lasts` and `active`.
+        """
+        config = f"{sim_id}.incidents.{name}"
+        self._configs[config] = incident
+        for part in ("every", "lasts"):
+            path = f"{config}.{part}"
+            self._configs[path] = getattr(incident, part)
+            self._register_dist(path, getattr(incident, part), "incidents", sim_id)
+        path = f"{config}.active"
+        self._values[path] = DynamicValue(self.env, path, incident.active)
+        self._kinds[path] = _PathKind("incidents", config, "active")
 
     def register_faults(self, sim_id: str, sink: str, rates: Mapping[str, float]):
         """
@@ -1278,6 +1330,9 @@ class SimulationRegistry:
         get no path.
         """
         dist_config.stream = path_prefix[len(sim_id) + 1 :]
+        # A config that is registered again may still have the factor of an incident
+        # that its last run ended in
+        dist_config.factor = 1.0
         for name in get_distribution(dist_config.dist).live:
             value = getattr(dist_config, name)
             if value is not None:
