@@ -6,6 +6,7 @@ import queue
 import sys
 import threading
 import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -54,6 +55,32 @@ def pytest_configure(config):
         # A copy, because pytest replaces the standard error of a test
         output = os.fdopen(os.dup(2), "w")
         threading.Thread(target=_watch_memory, args=(output,), daemon=True).start()
+
+
+# The module path when the first test of this process starts
+_MODULE_PATH: list[str] = []
+
+
+def _keep_module_path(when):
+    """Puts back what `sys.path` has lost, and names the test in a warning."""
+    lost = [entry for entry in _MODULE_PATH if entry not in sys.path]
+    if lost:
+        sys.path.extend(lost)
+        warnings.warn(f"sys.path had lost {lost} {when}", stacklevel=2)
+
+
+@pytest.fixture(autouse=True)
+def keep_the_module_path(request):
+    """
+    Lets each test find the installed packages, whatever ran before it in the process.
+
+    In one CI run a process lost them, and 12 tests failed that had nothing to do with it.
+    """
+    if not _MODULE_PATH:
+        _MODULE_PATH.extend(sys.path)
+    _keep_module_path(f"before {request.node.nodeid}")
+    yield
+    _keep_module_path(f"in {request.node.nodeid}")
 
 
 @pytest.fixture(autouse=True)
