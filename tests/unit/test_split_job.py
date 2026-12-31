@@ -7,6 +7,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -599,6 +600,31 @@ def _start_dead(process):
     """Starts a process that ends at once with exit code 1."""
     process._target, process._args = sys.exit, (1,)
     process.start()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="has no signal of a thread")
+def test_a_ctrl_c_that_another_thread_takes_waits_for_the_end_of_a_start():
+    # NumPy has threads of its own on Linux, which the signal mask does not reach
+    ended = threading.Event()
+    other = threading.Thread(target=ended.wait, daemon=True)
+    other.start()
+    steps = []
+
+    class Starting:
+        def start(self):
+            steps.append("begun")
+            signal.pthread_kill(other.ident, signal.SIGINT)
+            time.sleep(0.2)
+            steps.append("started")
+
+    handler = signal.getsignal(signal.SIGINT)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            job_module.start_process(Starting())
+    finally:
+        ended.set()
+    assert steps == ["begun", "started"]
+    assert signal.getsignal(signal.SIGINT) is handler
 
 
 def test_a_window_needs_a_split(tmp_path):

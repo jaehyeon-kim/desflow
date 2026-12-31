@@ -9,6 +9,7 @@ import multiprocessing
 import pickle
 import signal
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from multiprocessing.connection import wait
@@ -327,7 +328,8 @@ class _Runs:
 
 def start_process(process: Any) -> None:
     """Starts a process that a Ctrl+C cannot end before it can close its sinks: it takes
-    the signal over once it runs, and unblocks it then.
+    the signal over once it runs, and unblocks it then. Here a Ctrl+C is raised right
+    after the start, not in the middle of it.
 
     Args:
         process: The process, as `multiprocessing` makes it.
@@ -335,11 +337,22 @@ def start_process(process: Any) -> None:
     if sys.platform == "win32":
         process.start()
         return
+    came: List[Any] = []
+    # The mask holds for this thread only, and any other, such as one of NumPy, can take
+    # the signal. Python then calls the handler here, so that one waits as well
+    handler = signal.getsignal(signal.SIGINT)
+    waits = callable(handler) and threading.current_thread() is threading.main_thread()
+    if waits:
+        signal.signal(signal.SIGINT, lambda *given: came.append(given))
     before = signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGINT])
     try:
         process.start()
     finally:
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
+        if waits:
+            signal.signal(signal.SIGINT, handler)
+    if came and callable(handler):
+        handler(*came[0])
 
 
 def _send(pipe: Any, data: bytes) -> None:
