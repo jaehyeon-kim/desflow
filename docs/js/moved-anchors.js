@@ -5,7 +5,7 @@
 (function () {
   var MOVED = {
     "build-a-model/build-from-your-data/": {
-      "one-shop-three-ways": "build-a-model/build-from-your-data/#one-shop-two-commands"
+      "one-shop-three-ways": "build-a-model/build-from-your-data/#comparison-of-the-commands"
     },
     "server/": {
       "set-up-the-server": "server/#setup-and-operation"
@@ -98,16 +98,16 @@
       "make-the-columns": "build-a-model/build-from-your-data/fit-a-distribution/#before-you-start",
       "fit-the-packing-times": "build-a-model/build-from-your-data/fit-a-distribution/#write-a-model-of-the-step",
       "fit-the-gaps-between-orders": "build-a-model/build-from-your-data/fit-a-distribution/#check-the-arrivals-and-the-people",
-      "put-the-fits-into-the-model": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-your-own-model",
-      "no-good-fit": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-measured-times-themselves",
+      "put-the-fits-into-the-model": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-another-model",
+      "no-good-fit": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-measured-times",
       "quality-of-the-fit": "build-a-model/build-from-your-data/fit-a-distribution/#judge-the-quality-of-the-fit",
       "read-the-table": "build-a-model/build-from-your-data/fit-a-distribution/#read-the-table-of-distributions",
       "make-the-column": "build-a-model/build-from-your-data/fit-a-distribution/#before-you-start",
       "fit-the-column": "build-a-model/build-from-your-data/fit-a-distribution/#write-a-model-of-the-step",
-      "load-the-fit": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-your-own-model",
+      "load-the-fit": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-another-model",
       "fit-it": "build-a-model/build-from-your-data/fit-a-distribution/#write-a-model-of-the-step",
-      "load-it": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-your-own-model",
-      "when-nothing-fits": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-measured-times-themselves",
+      "load-it": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-another-model",
+      "when-nothing-fits": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-measured-times",
       "can-you-trust-it": "build-a-model/build-from-your-data/fit-a-distribution/#judge-the-quality-of-the-fit",
       "how-the-best-one-is-found": "cli/fit/#selection-method",
       "how-it-works": "cli/fit/#selection-method",
@@ -119,8 +119,8 @@
       "outcomes": "build-a-model/build-from-your-data/fit-a-distribution/#read-the-table-of-distributions",
       "when-a-distribution-is-not-used": "build-a-model/build-from-your-data/fit-a-distribution/#read-the-table-of-distributions",
       "options": "cli/fit/#options",
-      "load-the-settings": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-your-own-model",
-      "load-the-result": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-your-own-model",
+      "load-the-settings": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-another-model",
+      "load-the-result": "build-a-model/build-from-your-data/fit-a-distribution/#use-the-fit-in-another-model",
       "stability-and-limits": "build-a-model/build-from-your-data/fit-a-distribution/#judge-the-quality-of-the-fit"
     },
     "run-a-study/compare-designs/number-of-workers/": {
@@ -478,14 +478,15 @@
       "how-it-works": "run-live/speed-and-pacing/#go-live"
     },
     "build-a-model/build-from-your-data/discover-a-model/": {
+      "measure-a-model-you-wrote": "build-a-model/build-from-your-data/discover-a-model/#measure-an-existing-model",
       "three-commands": "build-a-model/build-from-your-data/#when-to-use-which",
       "tune-the-model": "build-a-model/build-from-your-data/discover-a-model/#tune-the-settings",
       "get-a-log": "build-a-model/build-from-your-data/discover-a-model/#log-format",
       "let-the-log-choose-the-settings": "build-a-model/build-from-your-data/discover-a-model/#tune-the-settings",
       "read-the-numbers": "build-a-model/build-from-your-data/discover-a-model/#read-the-report",
       "read-the-fields": "cli/discover/#fields",
-      "change-the-capacity": "build-a-model/build-from-your-data/discover-a-model/#ask-for-more-orders",
-      "ask-a-question": "build-a-model/build-from-your-data/discover-a-model/#ask-for-more-orders",
+      "change-the-capacity": "build-a-model/build-from-your-data/discover-a-model/#simulate-more-orders",
+      "ask-a-question": "build-a-model/build-from-your-data/discover-a-model/#simulate-more-orders",
       "ask-about-a-shop-that-closes": "build-a-model/build-from-your-data/discover-a-model/#opening-hours",
       "model-opening-hours": "build-a-model/build-from-your-data/discover-a-model/#opening-hours",
       "what-the-log-must-look-like": "build-a-model/build-from-your-data/discover-a-model/#log-format",

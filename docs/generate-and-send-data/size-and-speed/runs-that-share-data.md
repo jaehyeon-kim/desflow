@@ -6,11 +6,11 @@ When no run needs what another one changes, [split the job by hand](long-and-lar
 
 ---
 
-## How the Runs Go On
+## How a Split Job Runs
 
 **Every run simulates the whole period**, such as a month. desflow divides the arrivals, not the days: with four runs, each takes about a quarter of the orders of every day. The days cannot be divided, because a day begins with the stock, the queues and the statuses that the day before has left.
 
-The runs go through the period in steps, called windows. In a window each run works alone. At its end every run waits for the others, takes the changes of all runs, and goes on:
+The runs simulate the period in steps, called windows. Within a window each run works independently. At the end of the window every run waits for the others, applies the changes of all runs, and continues with the next window:
 
 ![Four runs simulate the same hour, wait at its end, exchange their changes and go on with the next hour](../../assets/diagrams/runs-in-step.png)
 
@@ -31,7 +31,7 @@ The runs wait for each other as in conservative parallel simulation, where the t
 
 ## Split the Model
 
-Say how long the period is, how many runs there are, how long a window is, and what the runs share:
+`split` sets the number of runs, the length of a window, and what the runs share:
 
 === "YAML"
 
@@ -96,7 +96,7 @@ Say how long the period is, how many runs there are, how long a window is, and w
 
 - **`until`** is the period that every run simulates, such as `31 days`. `desflow run --until` changes it.
 - **`runs`** is the number of processes. More than the computer has cores gives no gain.
-- **`window`** is the time between two exchanges, so it is how late a change may arrive. It is no warm-up, and nothing is simulated ahead of the period: a month of 31 days with a window of an hour has 744 windows. It has no default, because it is part of your model: an hour is fine for a customer's status and too long for a payment that must be refused at once.
+- **`window`** is the time between two exchanges, so it is how late a change may arrive. It is no warm-up, and nothing is simulated ahead of the period: a month of 31 days with a window of an hour has 744 windows. It has no default, because it is part of your model: an hour is suitable for a customer's status, and too long for a payment that must be refused at once.
 - **`share`** names the tasks and variables that every run sees. The newest change holds.
 - **`add`** names variables whose changes are added up, such as a stock that every order takes from.
 - **`own`** names what each run has for itself, such as `resources.packers`. An arrival in `own` starts whole in every run, so four runs make four times its entities.

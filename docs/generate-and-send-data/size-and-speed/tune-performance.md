@@ -143,7 +143,7 @@ desflow draws the numbers of a [distribution](../../build-a-model/when-things-ha
 Two more cases are drawn one at a time:
 
 - **A `std` of 0.** Use `constant`, which draws nothing.
-- **Parameters that change at almost every draw.** A block holds for one set of parameters. After a change, desflow draws some numbers alone before it makes blocks again. A change now and then costs almost nothing.
+- **Parameters that change at almost every draw.** A block holds for one set of parameters. After a change, desflow draws some numbers alone before it makes blocks again. An occasional change costs almost nothing.
 
 ---
 
@@ -235,7 +235,7 @@ Four things limit how fast one run goes, how large it gets and whether it reache
 - **One processor core.** A run works on one event after the other, so a computer with more cores does not make it faster.
 - **Memory.** When the model makes records faster than the sink writes them, they wait in memory, up to a million for each sink unless you change it. Then the model waits for the sink. For a model that keeps little itself, plan 1 GB for a long run. See [Backpressure and Failures](../write-records-out/choose-a-sink.md#backpressure-and-failures).
 - **Real time.** With `factor: 1`, a second of the model takes a second on the clock. A run that cannot keep up stops with an error, unless `strict: false` lets it go on late. See [Strict Pacing](../../run-live/speed-and-pacing.md#strict-pacing).
-- **A service that stays away.** A sink keeps its records and tries again while its service does not answer, for up to five minutes when it has answered before. A longer absence can end the run with an error. See [Delivery Guarantees](../write-records-out/choose-a-sink.md#delivery-guarantees).
+- **An unavailable service.** A sink keeps its records and tries again while its service does not answer, for up to five minutes when it has answered before. A longer absence can end the run with an error. See [Delivery Guarantees](../write-records-out/choose-a-sink.md#delivery-guarantees).
 
 ---
 

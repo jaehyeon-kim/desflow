@@ -49,7 +49,7 @@ Slowest: statistics, 31% of the run. A lower statistics level makes it faster.
 
 | Option | What it does |
 |---|---|
-| `--sinks` | Writes the records and shows each sink as a step. Without it the records are made and dropped, so your sinks stay as they are |
+| `--sinks` | Writes the records and shows each sink as a step. Without it the records are made and dropped, and nothing is written to the sinks |
 | `--split 4` | Shows what keeps four runs from being four times as fast |
 | `--window "1 hour"` | Tries another window of the split |
 | `--store URL` | Sends the changes of the split through Redis, as runs on several computers do |
@@ -78,7 +78,7 @@ This uses the [model with four warehouses](../generate-and-send-data/size-and-sp
     desflow profile own_packers_low_level.py --split 4 --store redis://store:6379 --until "30 days"
     ```
 
-The options of [`desflow run`](run.md) that change the work are here too:
+These options of [`desflow run`](run.md) also apply to a profile:
 
 ```bash
 desflow profile shop.yaml --var PACKERS=3 --until "30 days" --drain --seed 7 --json

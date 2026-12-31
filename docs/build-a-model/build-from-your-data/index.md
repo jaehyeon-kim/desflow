@@ -9,7 +9,7 @@ Both read the same files, databases and topics, and both compare a run of the mo
 
 ---
 
-## One Shop, Two Commands
+## Comparison of the Commands
 
 The pages of this section use one log, [shop_log.csv](../../assets/data/shop_log.csv). It holds 1,661 orders of an online shop in four weeks. An order is picked, packed and sent, and one in ten is checked before it is packed:
 
@@ -22,25 +22,25 @@ order-1,pack,dan,2026-09-07T09:08:50,2026-09-07T09:08:50,2026-09-07T09:13:28
 
 | | `desflow discover` | `desflow fit` |
 |---|---|---|
-| **You type** | `desflow discover shop_log.csv` | `desflow fit shop_log.csv --activity pack` |
-| **The question** | How does the shop work, and what if 20% more orders come? | How long does packing take, and are two packers enough? |
-| **You get** | a model with all four steps, and a report | a model with one step, and a table of every distribution that was tried |
-| **The log needs** | every step of each order | the rows of one step, with their start and their end |
+| **Command** | `desflow discover shop_log.csv` | `desflow fit shop_log.csv --activity pack` |
+| **Use** | the whole process, such as the effect of 20% more orders | one step, such as the time of packing and the number of packers |
+| **Output** | a model with all four steps, and a report | a model with one step, and a table of every distribution that was tried |
+| **Required in the log** | every step of each order | the rows of one step, with their start and their end |
 | **Not in the model** | reasons that the log does not hold | the steps before and after, and what else the packers do |
 
 ---
 
 ## When to Use Which
 
-| Your case | Use |
+| Case | Use |
 |---|---|
-| You do not know exactly how the process runs | [Discover a Model](discover-a-model.md) |
-| You want to change one step and see what happens to the others | [Discover a Model](discover-a-model.md) |
-| The question is about one step, or the log has only one | [Fit a Distribution](fit-a-distribution.md) |
-| You have a model, and one step in it has a guessed time | [Use the Fit in Your Own Model](fit-a-distribution.md#use-the-fit-in-your-own-model) |
-| You have a model, and a log can supply all its numbers | [Measure a Model You Wrote](discover-a-model.md#measure-a-model-you-wrote) |
-| You have a list of times without a log, for example from a stopwatch | `fit_column` in Python, as in [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md) |
-| You want the orders of certain days again, each at its own time | [Replay Recorded Arrivals](../when-things-happen/replay-recorded-arrivals.md) |
+| The steps of the process or their order are not known | [Discover a Model](discover-a-model.md) |
+| The effect of a change in one step on the other steps | [Discover a Model](discover-a-model.md) |
+| One step, or a log with only one step | [Fit a Distribution](fit-a-distribution.md) |
+| An existing model in which the time of one step is an estimate | [Use the Fit in Another Model](fit-a-distribution.md#use-the-fit-in-another-model) |
+| An existing model whose numbers a log can supply | [Measure an Existing Model](discover-a-model.md#measure-an-existing-model) |
+| A list of measured times without a log | `fit_column` in Python, as in [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md) |
+| The recorded orders of certain days, each at its recorded time | [Replay Recorded Arrivals](../when-things-happen/replay-recorded-arrivals.md) |
 
 **Without data of the process,** start with a distribution from [Arrivals and Services](../when-things-happen/arrivals-and-services.md). A few sample records or a schema say what the data looks like, and not how the process runs: [Records from Sample or Schema](../../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md) makes records like them.
 
@@ -57,7 +57,7 @@ order-1,pack,dan,2026-09-07T09:08:50,2026-09-07T09:08:50,2026-09-07T09:13:28
 
 ---
 
-## When Something Is Missing
+## Incomplete Logs
 
 A model needs arrivals, times and, for a queue, people. When the log cannot supply one of them, the command writes no model. It says what is missing and which option gives it:
 

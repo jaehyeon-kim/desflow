@@ -194,4 +194,4 @@ desflow supports Python 3.11 to 3.15. A later 1.x release may need a newer Pytho
 
 - **New to simulation:** read [What Is Discrete-Event Simulation?](../learn/what-is-des.md), then follow the [tutorial](../learn/first-model/first-simulation.md), which builds one shop step by step.
 - **You know SimPy:** [Coming from SimPy](../reference/simpy/coming-from-simpy.md) shows where each part of a SimPy model goes.
-- **You have a task in mind:** the table on [Home](../index.md#where-to-start) leads to the section for it.
+- **You have a task in mind:** the table on [Home](../index.md#next-steps) leads to the section for it.

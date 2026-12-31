@@ -1,12 +1,12 @@
 # Replay Recorded Arrivals
 
-You have a model of a packing line and a list of the orders that came in the last ten days. **How long would these orders have waited with two packers in place of three?**
+`replay` starts the entities of an arrival from recorded rows, each at its recorded time, in place of a distribution. This page replays the 1,462 orders that reached a packing line in ten days, and compares their waits with two and with three packers:
 
-1. You have one row for each order, with the time when it came: `orders-1` after 30.2 seconds, `orders-2` after 30.5 and so on.
-2. You name this file in your model, in place of a distribution.
-3. In a run, the same orders come at the same times. You change the number of packers and compare the waits.
+1. **Input:** a file with one row for each order and the time of its arrival, such as `orders-1` after 30.2 seconds and `orders-2` after 30.5.
+2. **Model:** the arrival names this file in place of a distribution.
+3. **Run:** the same orders arrive at the same times in every run, so only the number of packers differs.
 
-Only the arrivals come from the data. The steps, the packers and the packing times are those of your model. For a question about days that you have not seen, let the arrivals be random: [Fit a Distribution](../build-from-your-data/fit-a-distribution.md) measures how often orders come.
+Only the arrivals come from the data. The steps, the packers and the packing times come from the model. For days that are not in the data, use random arrivals: [Fit a Distribution](../build-from-your-data/fit-a-distribution.md) measures how often orders come.
 
 ---
 

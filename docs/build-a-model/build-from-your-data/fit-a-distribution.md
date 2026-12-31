@@ -1,10 +1,10 @@
 # Fit a Distribution
 
-Two packers work in an online shop. **How long does packing take, how often does an order reach them, and are two packers enough?** The shop has a log of four weeks, and `desflow fit` writes a model of this one step from it:
+`desflow fit` writes a model of one step from an event log. The model has the distribution of the step's time, its arrivals, and its workers with their hours. This page fits the packing step of an online shop, with 1,661 orders in four weeks and two packers:
 
-1. You name the log and the step: `desflow fit shop_log.csv --activity pack`.
-2. desflow tries every distribution it knows on the 1,661 packing times. The best is `lognormal`, 530 seconds on average.
-3. It measures how many orders come in each hour, how many packers work and when, and writes a model that runs.
+1. **Input:** the log and the name of the step, as in `desflow fit shop_log.csv --activity pack`.
+2. **Distribution:** the command fits every distribution family to the packing times and selects the best one. Here it is `lognormal`, with a mean of 530 seconds.
+3. **Arrivals and workers:** the command measures the arrivals in each hour, the number of packers and their hours, and writes a model that runs.
 
 The steps before and after packing are not in this model. [Discover a Model](discover-a-model.md) finds the whole process, and [Build from Your Data](index.md) compares the two.
 
@@ -34,7 +34,7 @@ The steps before and after packing are not in this model. [Discover a Model](dis
 desflow fit shop_log.csv --activity pack
 ```
 
-It writes the model to `fitted.yaml` and prints a report. If your columns have other names, say which is which, for example with `--case order_id --activity-column step`. Without `--activity`, the command lists the steps of the log.
+It writes the model to `fitted.yaml` and prints a report. For columns with other names, set the options of the columns, for example `--case order_id --activity-column step`. Without `--activity`, the command lists the steps of the log.
 
 ### Read the Table of Distributions
 
@@ -59,7 +59,7 @@ empirical         fitted                                           edges: 21 num
 The blueprint has lognormal, mean 530.5, std 238.9.
 ```
 
-- **Fitted** means that the numbers of a distribution were found, not yet that it is a good choice. The lowest [AIC](../../cli/fit.md#aic-and-the-ks-test) is the best, here `lognormal`. Its **KS p** of 0.96 says that the times could well come from it. For `gamma` and `weibull` it is below 0.05, and `normal` can even draw a time below 0.
+- **Fitted** means that the numbers of a distribution were found, not yet that it is a good choice. The lowest [AIC](../../cli/fit.md#aic-and-the-ks-test) is the best, here `lognormal`. Its **KS p** of 0.96 is consistent with the times. For `gamma` and `weibull` it is below 0.05, and `normal` can even draw a time below 0.
 - **Rejected** means that its mean or spread is more than 25% off, or that it makes impossible values. `exponential` has a much larger spread than these times.
 - **Skipped** means that it cannot fit your data at all. `constant` needs values that are all equal.
 - **Did not fit** means that the search for its numbers failed.
@@ -105,7 +105,7 @@ The report goes on with the other two parts of the model:
 - **Arrivals:** an order arrives at this step when the step before it ended, or at `enabled_time` when the log has that column. So 10.2 orders an hour reach the packers.
 - **Resource:** `Members` counts the names in the log, and `Most units` is how many worked at once. The packers are there from 9:00 to 18:00. A night or a weekend in the middle of a packing is not counted as work.
 
-When you know better than the log, or the log does not show it, give the number yourself: `--every 10min` for the mean time between two orders while the shop is open, and `--capacity 3` for the packers.
+Two options replace a number that the log does not show or shows wrongly: `--every 10min` for the mean time between two orders while the shop is open, and `--capacity 3` for the packers.
 
 ### Judge the Quality of the Fit
 
@@ -125,15 +125,15 @@ When you know better than the log, or the log does not show it, give the number 
 
 **Do not use the mean alone.** With a constant time of 530 seconds, the packers would never have a run of long orders, and the queue would be much too short.
 
-### Use the Measured Times Themselves
+### Use the Measured Times
 
 If no distribution is close, desflow uses your data itself, the `empirical` distribution. It divides the times into 20 bins and draws from them as often as your log has them. `--bins` sets another number, and `--candidates empirical` asks for it even when a distribution fits.
 
-A few very long times, such as a step that somebody forgot to close, would put almost all others into one bin. When bins of equal width would change the mean by more than 5%, desflow makes the bins narrow where most of the times are.
+A few very long times, such as a step that was not closed in time, would put almost all others into one bin. When bins of equal width would change the mean by more than 5%, desflow makes the bins narrow where most of the times are.
 
 Such a distribution never draws a value outside your data. If your longest packing took an hour, the model never sees a longer one. So a distribution that fits is the better choice, above all when you have few times.
 
-### Use the Fit in Your Own Model
+### Use the Fit in Another Model
 
 You may have a model already, and need only the packing time:
 
@@ -265,7 +265,7 @@ cycle_time                  1.71    1.1  min
 resource_use pack_pool    0.0549  0.076  busy units
 ```
 
-Each number is a distance from the log, so 0 is perfect. **Noise** is how far one half of the log is from the other half. `cycle_time` is the time of an order at this step, with its wait: the model is 1.7 minutes off, against a noise of 1.1. That is a little off, and good enough for most questions. [desflow compare](../../cli/compare.md#read-the-distances) explains each row.
+Each number is a distance from the log, so 0 is perfect. **Noise** is how far one half of the log is from the other half. `cycle_time` is the time of an order at this step, with its wait: the model is 1.7 minutes off, against a noise of 1.1. That is within 3 times the noise, which is close enough for most questions. [desflow compare](../../cli/compare.md#read-the-distances) explains each row.
 
 **Are two packers enough?** Write the model with one packer, `--capacity 1`, and the distance of `cycle_time` rises to more than 8,000 minutes: the queue grows from day to day. So the shop needs both.
 
@@ -273,7 +273,7 @@ Each number is a distance from the log, so 0 is perfect. **Noise** is how far on
 
 ### A Real Log
 
-The shop above was made for these pages. A real log is less regular. This one holds the loan applications of a Dutch bank, which Boudewijn van Dongen published as [BPI Challenge 2017](https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b). David Chapela-Campa and Marlon Dumas prepared it for simulation, with a start and an end for each step, in [Zenodo record 10435849](https://zenodo.org/records/10435849) (CC BY 4.0). We took the loans that began in four weeks of March and April 2016, and gave them new numbers.
+The shop log above is simulated, and a real log is less regular. This log holds the loan applications of a Dutch bank, which Boudewijn van Dongen published as [BPI Challenge 2017](https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b). David Chapela-Campa and Marlon Dumas prepared it for simulation, with a start and an end for each step, in [Zenodo record 10435849](https://zenodo.org/records/10435849) (CC BY 4.0). The files hold the loans that began in four weeks of March and April 2016, with new numbers.
 
 The step is `Complete application`, in which an employee completes the application for a loan. A loan can have it more than once. Its first two weeks are in [applications_first.csv](../../assets/data/applications_first.csv), and the next two in [applications_rest.csv](../../assets/data/applications_rest.csv). The model is made from the first file only. The times are in UTC, and the option for the time zone gives the hours on the clocks of the bank:
 

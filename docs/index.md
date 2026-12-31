@@ -12,7 +12,7 @@ This shop runs on the desflow server. Orders wait for two packers, a third is ad
 
 If you need only a table of plausible names and numbers, with no process behind them, a library such as [Faker](https://faker.readthedocs.io/) is simpler. desflow is for data in which one thing causes another.
 
-## A First Look
+## Example Model
 
 This model is a shop with one packer. An order arrives about every 2 seconds and takes 1.5 seconds to pack:
 
@@ -199,7 +199,7 @@ sim_ts 7.934  orders-3  order_packed
 
 `sim_ts` is the time in the simulation, in seconds, and the records are shortened here. [First Simulation](learn/first-model/first-simulation.md) builds this shop step by step.
 
-## What You Can Do
+## Features
 
 ### Describe a Process
 
@@ -330,7 +330,7 @@ An agent can also [operate a run](server/ai-agents.md) that is not a test, withi
 
 The [plugin](ai/plugin.md) for Claude Code, Codex and Antigravity gives the assistant the desflow skill and the desflow commands as tools. It then writes a model from your description, checks it and runs it.
 
-## Where to Start
+## Next Steps
 
 If you are new to simulation, follow one path: [Installation](get-started/installation.md), then [What Is Discrete-Event Simulation?](learn/what-is-des.md), then the [tutorial](learn/first-model/first-simulation.md), which builds one shop page by page.
 

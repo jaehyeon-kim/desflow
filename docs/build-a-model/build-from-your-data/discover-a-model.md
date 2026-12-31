@@ -2,7 +2,7 @@
 
 An **event log** records the steps of a process: which step, for which order, when, and who did it. `desflow discover` reads such a log and writes a model of the process, which can then answer questions that the log cannot, such as the effect of 20% more orders. Deriving a process from its log is called **process mining**.
 
-This page does it for an online shop, measures how close the model is to the log, and asks it that question. The log must hold every step of each order. For one step alone, use [Fit a Distribution](fit-a-distribution.md).
+This page discovers a model of an online shop, simulates 20% more orders with it, and measures how close the model is to the log. The log must hold every step of each order. For one step alone, use [Fit a Distribution](fit-a-distribution.md).
 
 ---
 
@@ -62,7 +62,7 @@ A row without an end time is a step that is still going on. It is left out and c
 desflow discover shop_log.csv --out shop.yaml --report shop.md
 ```
 
-`shop.yaml` is the model, ready to run. `shop.md` is a report. If your columns have other names, say which is which:
+`shop.yaml` is the model, ready to run. `shop.md` is a report. For columns with other names, set the options of the columns:
 
 ```bash
 desflow discover shop_log.csv --case case_id --activity activity --start start_time --end end_time --resource resource --out shop.yaml --report shop.md --force
@@ -125,7 +125,7 @@ Read these parts too:
 - **Notes:** what was estimated.
 - **Waits by Cause:** why the orders waited: closed, busy, others went first, or no reason that the log shows.
 - **Fields:** how the model makes each other column of your log. A size becomes a choice with its shares, a customer an invented name, and a price that depends on the size gets one distribution for each size.
-- **Values Copied From the Log:** which texts of your log are now in the model. Read this before you give the file to anybody.
+- **Values Copied From the Log:** which texts of your log are now in the model. Check this part before sharing the file.
 
 [desflow discover](../../cli/discover.md#order-of-the-steps) explains how each part is found.
 
@@ -142,7 +142,7 @@ desflow discover shop_log.csv --tune --runs 60 --workers 4 --out tuned.yaml --re
 
 The report lists the values it tried. For this shop, it keeps every default, because no other value is better. The arrivals and the opening hours are tried only when the log is long enough, about seven weeks, because the part that decides must cover one. Settings that you give yourself are not changed. [Tune the Settings](../../cli/discover.md#tune-the-settings) lists what is tried.
 
-### Ask for More Orders
+### Simulate More Orders
 
 `shop.yaml` is a normal model, so every command works on it. This experiment runs it ten times as it is, and ten times with 20% more orders:
 
@@ -248,10 +248,10 @@ So write the usual questions like this:
 
 - **One worker fewer:** set the limit, `Discovered.resources.pack_pool.max_cap: 1`. The morning step then gets one.
 - **One worker more:** change the morning step in `scenario` to 3, and `max_cap` of the pool too. Compare the file with the one before.
-- **20% more cases, when `scenario` only switches the arrivals on and off:** the arrival has one `mean`, in seconds. Set its rate, which is 1.2 divided by that mean, as [Ask for More Orders](#ask-for-more-orders) does.
+- **20% more cases, when `scenario` only switches the arrivals on and off:** the arrival has one `mean`, in seconds. Set its rate, which is 1.2 divided by that mean, as [Simulate More Orders](#simulate-more-orders) does.
 - **20% more cases, when `scenario` sets a rate for each hour:** add a [variable](../../run-live/change-values-live.md) `variables: {busier: 1}` to the model, and multiply each rate in the scenario by it, such as `value: {gen: expr, expr: "0.00063 * registry['Discovered.variables.busier']"}`. The variant is `Discovered.variables.busier: 1.2`. `desflow explain` cannot read a rate from an expression, so use it before this change. 20% more cases make each load 1.2 times as large.
 
-### Measure a Model You Wrote
+### Measure an Existing Model
 
 The log can also supply only the numbers of a model that you wrote:
 
@@ -318,10 +318,10 @@ python open_case_ends.py today.yaml
 Each number is a distance from the log, so 0 is perfect. [desflow compare](../../cli/compare.md#read-the-distances) explains each row. The columns are:
 
 - **At first:** the model with the default settings. **Tuned:** the model in `tuned.yaml`. Here both are the same.
-- **Exponential:** the same model with the simplest service times. Its `cycle_time` is almost three times as far from the log, so the fitted times are worth having.
+- **Exponential:** the same model with the simplest service times. Its `cycle_time` is almost three times as far from the log, so the fitted times make the model more accurate.
 - **Noise:** how far one half of these orders is from the other half. A model at this distance or below it cannot be told apart from the shop. The rows by the hour have none here, because the last fifth of the orders covers less than two weeks.
 
-Between 1 and 3 times the noise, the model is a little off: use it, and check whether your answer changes with a slightly different value. If a distance is more than 3 times the noise, look at that part of the model:
+Between 1 and 3 times the noise, the model deviates slightly from the log. Check whether the result of a study changes with a slightly different value. If a distance is more than 3 times the noise, look at that part of the model:
 
 | Distance | What to look at |
 |---|---|
@@ -334,7 +334,7 @@ Here `cycle_time` is 2.1 times the noise, and a cause is in the hours. In the sh
 
 **The distance to report** is the one of this score. **Log Against a Run** in the same report compares with the orders that the model was made from. **When the noise itself is large,** the log is too short to judge the model, and `within the noise` proves little.
 
-**A good score says that the model repeats the past.** It does not prove the answer about more orders, because the log has no such weeks. Ask the people who do the work, or make a trial. [Limits of a Log](#limits-of-a-log) lists what to ask them.
+**A good score says that the model repeats the past.** It does not prove the answer about more orders, because the log has no such weeks. Confirm it with the people who do the work, or with a test in the real process. [Limits of a Log](#limits-of-a-log) lists what to ask them.
 
 **Compare a model that you changed.** Give it a sink and run it:
 
@@ -399,7 +399,7 @@ In the log, the mean is 28.1 minutes. For a CSV file, a spreadsheet gives it: th
 
 ### A Real Log
 
-The shop above was made for this page. A real process is less regular. This log holds the loan applications of a Dutch bank, which Boudewijn van Dongen published as [BPI Challenge 2017](https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b). David Chapela-Campa and Marlon Dumas prepared it for simulation, with a start and an end for each step, in [Zenodo record 10435849](https://zenodo.org/records/10435849) (CC BY 4.0). We took the 2,037 loans that began in four weeks of March and April 2016, and gave them new numbers.
+The shop log above is simulated, and a real process is less regular. This log holds the loan applications of a Dutch bank, which Boudewijn van Dongen published as [BPI Challenge 2017](https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b). David Chapela-Campa and Marlon Dumas prepared it for simulation, with a start and an end for each step, in [Zenodo record 10435849](https://zenodo.org/records/10435849) (CC BY 4.0). The files hold the 2,037 loans that began in four weeks of March and April 2016, with new numbers.
 
 [loans_first.parquet](../../assets/data/loans_first.parquet) has the 1,131 loans that began in the first two weeks, and [loans_rest.parquet](../../assets/data/loans_rest.parquet) the 906 of the next two. The model is made from the first file only. The times are in UTC, and the option for the time zone gives the hours on the clocks of the bank:
 
@@ -450,7 +450,7 @@ The model has limits of its own:
 A text gets into the model only when at least 5 cases have it. The same holds for a number that is one of a few. Rare highest and lowest amounts are left out, because one unusual amount can point to a person. At the end desflow checks every text of the model against this rule and stops if one breaks it. These are written even when they are rare:
 
 - the names of the steps and of all columns;
-- the name of somebody who works alone in a pool, such as `cat` and `fay` here;
+- the name of a person who works alone in a pool, such as `cat` and `fay` here;
 - with `--open-at`, the open cases with their data.
 
 This lowers the risk, but does not remove it. A rare order of steps can also point to a person. Read the list in the report before you share the file.
@@ -459,7 +459,7 @@ This lowers the risk, but does not remove it. A rare order of steps can also poi
 
 ## Full Files
 
-??? example "Ask for More Orders, and Check the Result: Models"
+??? example "Simulate More Orders, and Check the Result: Models"
 
     === "YAML"
 
