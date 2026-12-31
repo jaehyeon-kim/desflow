@@ -82,9 +82,10 @@ def receiver(monkeypatch):
 def test_a_server_sends_its_health_and_the_statistics_of_its_runs(serving, receiver):
     with serving(OTEL_EXPORTER_OTLP_ENDPOINT=receiver.url) as client:
         api = Caller(client)
-        # The counter is there before a run ends, so a receiver sees the first one
+        # The counter of ended runs is there before a run ends, so a receiver sees the
+        # first one. The active runs follow after the first look at the database
         seen = api.wait(
-            lambda: receiver.series, lambda s: ("desflow.runs.ended", "failed") in s
+            lambda: receiver.series, lambda s: ("desflow.runs.active", "running") in s
         )
         assert seen["desflow.runs.ended", "failed"] == 0
         assert seen["desflow.runs.active", "running"] == 0

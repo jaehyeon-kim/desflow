@@ -528,7 +528,9 @@ PART = ["--part=1", "--store", "redis://x", "--job"]
 def test_options_that_do_not_fit(tmp_path, args, message):
     done = run(tmp_path, "shop.yaml", *args)
     assert done.returncode == 2
-    assert message in " ".join(re.sub("[│╭╮╰╯─]", " ", done.stderr).split())
+    # Typer writes colour codes under GitHub Actions
+    shown = re.sub(r"\x1b\[[0-9;]*m", "", done.stderr)
+    assert message in " ".join(re.sub("[│╭╮╰╯─]", " ", shown).split())
 
 
 def test_the_address_of_a_store_in_the_environment_changes_no_other_run(tmp_path):
