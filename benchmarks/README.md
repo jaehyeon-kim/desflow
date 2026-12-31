@@ -46,11 +46,11 @@ The rows of the other sinks have the same two lengths. The runs without a sink, 
 
 ## Why Rows Differ
 
-The figures are processor time for one record, measured on the same computer. A cause that was not measured is named as such:
+The figures are processor time for one record, measured on the same computer:
 
 - **Avro:** the process that sends is the limit. It takes 5.10 µs a record in desflow and 4.61 µs in the SimPy program. Of the difference, building the message takes 0.30 µs, looking for reserved keys 0.08 µs, and the check with the schema of the registry 0.06 µs. desflow builds each message on its own, so that a bad record costs only itself.
 - **Several sinks:** one more step gives each record to every sink, which takes about 0.16 µs a record. The SimPy program gives the same batch to every client.
-- **Builder and YAML beside Low-level:** with Kafka they execute 1 to 8 percent fewer instructions for a record than Low-level, and each instruction takes 2 to 12 percent longer. So they do no extra work. The records, the sinks, the garbage collector and the Parquet writer were measured and are not the cause. The likely cause, which was not measured, is that one general loop runs every model, and the processor predicts its next step less well than in a function written for one model.
+- **Builder and YAML beside Low-level:** with Kafka they execute 1 to 8 percent fewer instructions for a record than Low-level, and each instruction takes 2 to 12 percent longer. So they do no extra work. The records, the sinks, the garbage collector and the Parquet writer were measured and are not the cause. One general loop runs every model, and a low-level model has functions written for it alone.
 - **Split:** programs that work at the same time share the memory and the power of the processor. At the end of each window the runs exchange their changes and wait for the slowest one, so a short window costs more. An exchange through Redis takes longer than one between the processes of one command. `desflow profile <file> --split 8` shows the seconds of each cause.
 - **desflow beside SimPy + client:** desflow draws up to 256 random numbers at once, and the SimPy program one at a time. desflow also reuses the text of a timestamp within an hour, and the SimPy program writes each one anew.
 

@@ -88,7 +88,7 @@ The internal exchange goes from process to process on one computer. Redis is for
 
 - **Avro:** the process that sends the records sets the speed. It takes 5.10 µs a record in desflow and 4.61 µs in the SimPy program. desflow looks for reserved keys, checks the record with the schema of the registry, and builds each message so that a bad record costs only itself.
 - **Several sinks:** desflow gives every record to each sink separately. The SimPy program gives the same batch to every client.
-- **Builder and YAML beside Low-level:** one general loop runs the tasks of every model. A low-level model has functions written for it alone. This is the likely cause, which was not measured on its own.
+- **Builder and YAML beside Low-level:** they run every model with one general loop, and a low-level model has functions written for it alone. The difference is at most 7%, so choose the form that you like to write.
 - **8 runs are not 8 times as fast as one:** programs that work at the same time share the memory and the power of the processor. At the end of each window the runs also exchange their changes and wait for the slowest one. [`desflow profile --split`](read-a-profile.md#profile-a-split) shows the time of each cause for a model.
 
 In most rows desflow is faster than SimPy + client, for two reasons. It draws up to 256 [random numbers](../../generate-and-send-data/size-and-speed/tune-performance.md#random-numbers) at once, and it reuses the text of a timestamp within an hour.

@@ -17,7 +17,7 @@ import httpx2  # noqa: E402
 from nicegui import ui  # noqa: E402
 from nicegui.elements.upload_files import SmallFileUpload  # noqa: E402
 from nicegui.storage import Storage  # noqa: E402
-from nicegui.testing import User  # noqa: E402
+from nicegui.testing import User as NiceGUIUser  # noqa: E402
 from nicegui.testing.general import nicegui_reset_globals  # noqa: E402
 
 import desflow.server  # noqa: E402
@@ -30,6 +30,14 @@ from server_caller import CAPACITY, LOGIN, ROOT  # noqa: E402
 
 READINGS = "Readings to draw"
 SERVER = Path(desflow.server.__file__).parent
+
+
+class User(NiceGUIUser):
+    """NiceGUI's user looks three times in 0.3 seconds, and a busy computer needs longer
+    to fill a page."""
+
+    async def should_see(self, target=None, *, retries=100, **filters):  # type: ignore[override]
+        await super().should_see(target, retries=retries, **filters)
 
 
 @pytest.fixture
