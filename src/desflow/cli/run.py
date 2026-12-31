@@ -1,6 +1,7 @@
 """`desflow run`: runs a simulation file, or replications of it."""
 
 import contextlib
+import dataclasses
 import functools
 import logging
 import multiprocessing
@@ -131,6 +132,12 @@ class _RunOptions:
     log_level: Optional[str] = None
     precision: Optional[float] = None
     max_replications: int = 100
+    split: Optional[int] = None
+    window: Optional[str] = None
+    part: Optional[int] = None
+    # Left out of what is printed, because the address can hold a password
+    store: Optional[str] = field(default=None, repr=False)
+    job: Optional[str] = None
 
 
 _SECRET_NAME = re.compile(
@@ -153,6 +160,13 @@ def _run_options(options: _RunOptions) -> str:
     """The options given that change the run, as a repeat command needs them."""
     text = f" --until {shlex.quote(options.until)}" if options.until is not None else ""
     text += " --drain" if options.drain else ""
+    text += f" --split {options.split}" if options.split is not None else ""
+    text += f" --window {shlex.quote(options.window)}" if options.window else ""
+    if options.part:
+        # Not the address of the store, because it can hold a password
+        text += (
+            f' --part {options.part} --job {options.job} --store "$DESFLOW_SPLIT_STORE"'
+        )
     for name, value in options.variables.items():
         text += f" --var {shlex.quote(f'{name}={_shown(name, value)}')}"
     return text
@@ -241,6 +255,51 @@ def _run(
         int,
         typer.Option(metavar="N", help="The most replications --precision runs."),
     ] = 100,
+    split: Annotated[
+        Optional[int],
+        typer.Option(
+            metavar="N",
+            min=1,
+            help="Run the model as N runs that go on in step, each in its own process "
+            "with its share of the arrivals. Overrides run.split.runs in the file; 1 "
+            "runs the model as one.",
+        ),
+    ] = None,
+    window: Annotated[
+        Optional[str],
+        typer.Option(
+            metavar="TIME",
+            help="With a split, the simulated time after which each run sees the "
+            "changes of the others, in seconds or as a duration such as '1 hour'. "
+            "Overrides run.split.window in the file.",
+        ),
+    ] = None,
+    part: Annotated[
+        Optional[int],
+        typer.Option(
+            metavar="I",
+            min=1,
+            help="Do only run I of the split, from 1, in this process, while other "
+            "computers do the others with the same command. Needs --store and --job.",
+        ),
+    ] = None,
+    store: Annotated[
+        Optional[str],
+        typer.Option(
+            metavar="URL",
+            help="With --part, the Redis server through which the runs swap their "
+            "changes, such as redis://host:6379. Set DESFLOW_SPLIT_STORE instead when "
+            "it holds a password, because others can see a command line.",
+        ),
+    ] = None,
+    job: Annotated[
+        Optional[str],
+        typer.Option(
+            metavar="NAME",
+            help="With --part, the name of the job, which is the same for all its parts "
+            "and for no other job in the store.",
+        ),
+    ] = None,
     sample: Annotated[
         Optional[int],
         typer.Option(
@@ -324,7 +383,19 @@ def _run(
         log_level,
         precision,
         max_replications,
+        split,
+        window,
+        part,
+        store or (os.environ.get("DESFLOW_SPLIT_STORE") if part else None),
+        job,
     )
+    _check_part(options, one_run=sample is None and not (stdout or watch))
+    for name, also, what in (
+        ("--replications", replications is not None, "runs the model many times"),
+        ("--watch", watch, "runs the model again after each change"),
+    ):
+        if split is not None and also:
+            refuse(f"--split runs one job in parts; {name} {what}. Use one of them")
     if (sample is not None or stdout) and replications is not None:
         refuse("--sample and --stdout print one run; leave out --replications")
     if summary is not None and (sample is not None or watch):
@@ -347,6 +418,29 @@ def _run(
     else:
         with _sigterm_as_interrupt():
             _run_once(str(file), options)
+
+
+_JOB_NAME = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def _check_part(options: _RunOptions, one_run: bool) -> None:
+    """Refuses `--part`, `--store` and `--job` that do not come together."""
+    if options.part is None:
+        if options.job is not None or options.store is not None:
+            refuse("--store and --job belong to --part; --part needs --store and --job")
+        return
+    if not options.store or options.job is None:
+        refuse("--part needs --store and --job")
+    if not _JOB_NAME.fullmatch(options.job):
+        refuse(
+            f"--job is letters, digits, '.', '_' and '-', such as january, got "
+            f"{options.job!r}"
+        )
+    if not one_run or options.replications is not None:
+        refuse(
+            "--part does one run of a split; leave out --sample, --stdout, --watch and "
+            "--replications"
+        )
 
 
 @contextlib.contextmanager
@@ -451,10 +545,16 @@ def _run_logged(path: str, options: _RunOptions) -> None:
     defaults.repeat_hint = (
         f"Repeat it with: desflow run {shown} --seed {{seed}}{repeat}"
     )
+    _set_split(context, options)
     if replications is not None:
         with quiet_builds():
             _replicate(file, replications, context, stop_at, options)
         return
+    if _is_split(context, preview):
+        _run_split(file, context, stop_at, options)
+        return
+    if options.part is not None:
+        refuse("--part needs --split with more than 1 run, or run.split in the file")
     stats = level_for(None) if options.summary is not None else None
     no_events = stopped = False
     try:
@@ -499,6 +599,161 @@ def _run_logged(path: str, options: _RunOptions) -> None:
         fail(lost_text(lost))
 
 
+def _set_split(context: Any, options: _RunOptions) -> None:
+    """Puts `--split` and `--window` in place of what the file says."""
+    from desflow.builder.context import parts_of
+    from desflow.models.split import Split
+
+    if options.split is None and options.window is None:
+        return
+    defaults = parts_of(context).defaults
+    before = defaults.split
+    if before is None and options.split is None:
+        refuse("--window needs --split, or run.split in the file")
+    before = before or Split(1)
+    window: Any = options.window
+    if window is not None:
+        with contextlib.suppress(ValueError):
+            window = float(window)
+    try:
+        defaults.split = dataclasses.replace(
+            before,
+            runs=before.runs if options.split is None else options.split,
+            window=before.window if window is None else window,
+        )
+    except ValueError as exc:
+        refuse(str(exc))
+    if defaults.split.runs > 1 and parts_of(context).low_level is not None:
+        if not defaults.factor_is_given:
+            context.factor = 0.0
+
+
+def _is_split(context: Any, preview: Any) -> bool:
+    """Whether the run is done by several processes. A preview runs the model as one."""
+    from desflow.builder.context import parts_of
+
+    split = parts_of(context).defaults.split
+    if split is None or split.runs == 1:
+        return False
+    if preview is not None:
+        logger.info("The model is split, and --sample and --stdout run it as one.")
+        return False
+    return True
+
+
+@contextlib.contextmanager
+def _log_of_run(level: Optional[str], index: int) -> Iterator[None]:
+    """Sets up the log of one run of a split, as the command sets up its own. Each line
+    names the run. The warnings of the build are left out, because the command has read
+    the same file and logged them."""
+    from desflow.blueprint.build import hold_log_level
+    from desflow.config import LOG_LEVELS
+
+    setup_logging(logging.INFO)
+    line = LOG_FORMAT.replace("%(name)s", f"run {index + 1}: %(name)s")
+    for handler in logging.getLogger().handlers:
+        handler.setFormatter(_RecordFormatter(line, LOG_DATEFMT))
+    held: ContextManager[None] = (
+        contextlib.nullcontext() if level is None else hold_log_level(LOG_LEVELS[level])
+    )
+    with held, quiet_builds():
+        yield
+
+
+def _run_split(
+    file: Path, context: Any, until: Optional[float], options: _RunOptions
+) -> None:
+    """Runs the model in several processes. The exit codes are those of one run."""
+    from desflow.analysis.runner import level_for
+    from desflow.builder.context import parts_of
+    from desflow.core.sinks import lost_text
+    from desflow.split.job import SplitFailed, job_of, run_job
+
+    defaults = parts_of(context).defaults
+    before, split = defaults.before_run, defaults.split
+    assert split is not None  # _is_split() found it
+    if options.part is not None and options.part > split.runs:
+        refuse(
+            f"--part {options.part} is not one of the {split.runs} runs of the split"
+        )
+    try:
+        job = job_of(
+            context,
+            until,
+            drain=True if options.drain else None,
+            stats=level_for(None) if options.summary is not None else None,
+            prepare=functools.partial(_log_of_run, options.log_level),
+            draws_seed=options.part in (None, 1),
+        )
+    except ValueError as exc:
+        fail(str(exc))
+    try:
+        if options.part is None:
+            ends = run_job(job, before)
+        else:
+            job, end = _run_part(job, context.random_seed, before, options)
+            ends = [end]
+    except SplitFailed as exc:
+        fail(str(exc))
+    except KeyboardInterrupt:
+        logger.info("Simulation stopped by user.")
+        _say_no_summary(options)
+        return
+    if options.summary is not None:
+        _summarise_split(file, context, job, ends, until, options)
+    lost: Dict[str, int] = {}
+    for end in ends:
+        for sink, count in end.lost.items():
+            lost[sink] = lost.get(sink, 0) + count
+    if lost:
+        fail(lost_text(lost))
+
+
+def _run_part(job: Any, seed: Optional[int], before: Any, options: _RunOptions) -> Any:
+    """Does one run of a split in this process, with the others on other computers."""
+    try:
+        from desflow.split.store import StoreError, run_in_store
+    except ImportError:
+        fail('--store needs redis. Install it with pip install "desflow[redis]"')
+    index = (options.part or 1) - 1
+    try:
+        return run_in_store(
+            job, index, str(options.store), str(options.job), seed, before
+        )
+    except StoreError as exc:
+        fail(str(exc))
+
+
+def _summarise_split(
+    file: Path,
+    context: Any,
+    job: Any,
+    ends: List[Any],
+    until: Optional[float],
+    options: _RunOptions,
+) -> None:
+    """Writes the summary of the runs of a split."""
+    from desflow.analysis.runner import split_summary
+
+    settings = _summary_settings(context, until, options)
+    settings["seed"] = job.seed
+    settings["split"] = dataclasses.asdict(job.split)
+    if options.part is not None:
+        settings["split"]["part"] = options.part
+    results = [end.result for end in ends]
+    document = split_summary(file, settings, results, first=options.part or 1)
+    _write_summary(str(options.summary), document)
+
+
+def _say_no_summary(options: _RunOptions) -> None:
+    """Says on stderr that a stopped run wrote no summary, when one was asked for."""
+    if options.summary is not None:
+        typer.echo(
+            f"The run was stopped, so no summary was written to {options.summary}.",
+            err=True,
+        )
+
+
 def _summarise_run(
     file: Path,
     context: Any,
@@ -513,9 +768,7 @@ def _summarise_run(
 
     path = str(options.summary)
     if stopped:
-        typer.echo(
-            f"The run was stopped, so no summary was written to {path}.", err=True
-        )
+        _say_no_summary(options)
         return
     measured = RunResult(
         readings=context.env.stats.readings(),
@@ -644,11 +897,7 @@ def _replicate(
         # Ended as a single run is: the log line, and with --summary the line that no
         # summary was written
         logger.info("Simulation stopped by user.")
-        if options.summary is not None:
-            typer.echo(
-                f"The run was stopped, so no summary was written to {options.summary}.",
-                err=True,
-            )
+        _say_no_summary(options)
         return
     typer.echo(result.summary_text())
     typer.echo(f"\nSeed {seed}; replication seeds: {', '.join(map(str, result.seeds))}")

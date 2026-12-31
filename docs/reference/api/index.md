@@ -153,6 +153,7 @@ A wrong argument raises `ValueError` or `TypeError`, as in the rest of Python. `
 | [`ParamChange`](environment.md#desflow.ParamChange) | [Environment](environment.md) |
 | [`ParamRejected`](environment.md#desflow.ParamRejected) | [Environment](environment.md) |
 | [`ParquetStorageEgress`](connectors.md#desflow.connectors.egress.storage.ParquetStorageEgress) | [Connector Classes](connectors.md) |
+| [`part`](settings.md#desflow.part) | [Setting Classes](settings.md) |
 | [`PostgresEgress`](connectors.md#desflow.connectors.egress.postgres.PostgresEgress) | [Connector Classes](connectors.md) |
 | [`PostgresIngress`](connectors.md#desflow.connectors.ingress.postgres.PostgresIngress) | [Connector Classes](connectors.md) |
 | [`Precision`](studies.md#desflow.Precision) | [Study Functions](studies.md) |
@@ -213,6 +214,7 @@ A wrong argument raises `ValueError` or `TypeError`, as in the rest of Python. `
 | [`SinkFaults`](connectors.md#desflow.SinkFaults) | [Connector Classes](connectors.md) |
 | [`SourceMap`](studies.md#desflow.analysis.SourceMap) | [Study Functions](studies.md) |
 | [`Spawn`](settings.md#desflow.Spawn) | [Setting Classes](settings.md) |
+| [`Split`](settings.md#desflow.Split) | [Setting Classes](settings.md) |
 | [`StartEntity`](settings.md#desflow.StartEntity) | [Setting Classes](settings.md) |
 | [`StartPlace`](settings.md#desflow.StartPlace) | [Setting Classes](settings.md) |
 | [`Step`](settings.md#desflow.Step) | [Setting Classes](settings.md) |

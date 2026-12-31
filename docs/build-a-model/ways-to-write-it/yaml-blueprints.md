@@ -172,7 +172,7 @@ services:
 
 The path starts from the file that names it. `!include {file: path, spawn: pack}` adds keys to what it reads, and a key that the file already has is refused. `${NAME}`, `!python` and `!include` work in an included file too, but a file cannot include itself.
 
-[Fit a Distribution](../build-from-your-data/fit-a-distribution.md#put-the-fits-into-the-model) has a full example.
+[Complete Model](../../learn/studies/complete-model.md) has a full example.
 
 ---
 

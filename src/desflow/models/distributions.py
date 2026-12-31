@@ -9,7 +9,9 @@ The functions take the configuration object (a `DistributionConfig`) and read it
 parameters as attributes, so a draw builds no mapping.
 """
 
+import functools
 import math
+import operator
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
@@ -46,6 +48,9 @@ class Distribution:
             or None when no simple formula gives them. It raises `ValueError`
             when the family cannot have that pair.
         no_formula: Why `from_moments` is None.
+        block: Draws a number of values in one call, exactly those that as many calls
+            of `draw` give. None for a family whose draw is more than one call of the
+            generator, which NumPy cannot repeat for a block.
     """
 
     name: str
@@ -62,6 +67,12 @@ class Distribution:
     random: bool = True
     from_moments: Optional[Callable[[float, float], Dict[str, float]]] = None
     no_formula: str = ""
+    block: Optional[Callable[[Any, np.random.Generator, int], np.ndarray]] = None
+
+    @functools.cached_property
+    def settings(self) -> Callable[[Any], Any]:
+        """The function that reads every parameter of a configuration, to compare."""
+        return operator.attrgetter(*self.parameters)
 
     @property
     def live(self) -> Tuple[str, ...]:
@@ -167,6 +178,10 @@ def _draw_lognormal(c: Any, rng: np.random.Generator) -> float:
     # With a std of 0 the draw is the mean up to rounding, so return the mean
     # exactly. The draw is still made, so later draws stay the same.
     return m if s == 0 else float(value)
+
+
+def _block_lognormal(c: Any, rng: np.random.Generator, size: int) -> np.ndarray:
+    return rng.lognormal(*_lognormal_log_parameters(c), size)
 
 
 # --- truncated normal --------------------------------------------------------
@@ -390,9 +405,9 @@ _SUMS: Dict[int, Tuple[Any, np.ndarray]] = {}
 _MOST_SUMS = 64
 
 
-def _pick(weights: Any, rng: np.random.Generator) -> int:
-    """A place drawn by weight, with the draw and the result of `rng.choice(n, p=...)`,
-    which adds up all weights at each call."""
+def _pick(weights: Any, rng: np.random.Generator, size: Optional[int] = None) -> Any:
+    """A place drawn by weight, or an array of them, with the draw and the result of
+    `rng.choice(n, p=...)`, which adds up all weights at each call."""
     known = _SUMS.get(id(weights))
     if known is None or known[0] is not weights or len(known[1]) != len(weights):
         sums = _probabilities(weights).cumsum()
@@ -400,7 +415,7 @@ def _pick(weights: Any, rng: np.random.Generator) -> int:
         if len(_SUMS) >= _MOST_SUMS:
             _SUMS.clear()
         known = _SUMS[id(weights)] = (weights, sums)
-    return int(known[1].searchsorted(rng.random(), side="right"))
+    return known[1].searchsorted(rng.random(size), side="right")
 
 
 def _draw_empirical(c: Any, rng: np.random.Generator) -> Union[int, float]:
@@ -411,6 +426,17 @@ def _draw_empirical(c: Any, rng: np.random.Generator) -> Union[int, float]:
     # A histogram: a bin chosen by its count, then a uniform point inside it
     index = _pick(c.counts, rng)
     return float(rng.uniform(c.edges[index], c.edges[index + 1]))
+
+
+def _block_empirical(c: Any, rng: np.random.Generator, size: int) -> np.ndarray:
+    if c.weights is None:
+        places = rng.integers(len(c.values), size=size)
+    else:
+        places = _pick(c.weights, rng, size)
+    # The values themselves, whole numbers or not
+    drawn = np.empty(size, dtype=object)
+    drawn[:] = [c.values[place] for place in places.tolist()]
+    return drawn
 
 
 def _empirical_moments(c: Any) -> Tuple[float, float]:
@@ -547,6 +573,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         "average gap (1 / rate)",
         check=_check_exponential,
         draw=lambda c, rng: float(rng.exponential(1.0 / c.rate)),
+        block=lambda c, rng, size: rng.exponential(1.0 / c.rate, size),
         mean=lambda c: 1.0 / c.rate,
         variance=lambda c: 1.0 / c.rate**2,
         fixed=lambda c: 1.0 / c.rate,
@@ -562,6 +589,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="std >= 0; a std of 0 gives the mean every time",
         check=_check_normal,
         draw=lambda c, rng: float(rng.normal(c.mean, c.std)),
+        block=lambda c, rng, size: rng.normal(c.mean, c.std, size),
         mean=_mean_of,
         variance=lambda c: c.std**2,
         fixed=_mean_of,
@@ -576,6 +604,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="mean > 0, std >= 0",
         check=_check_lognormal,
         draw=_draw_lognormal,
+        block=_block_lognormal,
         mean=_mean_of,
         variance=lambda c: c.std**2,
         fixed=_mean_of,
@@ -604,6 +633,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="mean >= 0; every draw is a whole number from 0",
         check=_check_poisson,
         draw=lambda c, rng: int(rng.poisson(c.mean)),
+        block=lambda c, rng, size: rng.poisson(c.mean, size),
         mean=_mean_of,
         variance=_mean_of,
         fixed=_mean_of,
@@ -618,6 +648,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="0 < p <= 1; every draw is a whole number from 1",
         check=_check_geometric,
         draw=lambda c, rng: int(rng.geometric(c.p)),
+        block=lambda c, rng, size: rng.geometric(c.p, size),
         mean=lambda c: 1.0 / c.p,
         variance=lambda c: (1.0 - c.p) / c.p**2,
         fixed=lambda c: 1.0 / c.p,
@@ -645,6 +676,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="low < high",
         check=_check_uniform,
         draw=lambda c, rng: float(rng.uniform(c.low, c.high)),
+        block=lambda c, rng, size: rng.uniform(c.low, c.high, size),
         mean=lambda c: (c.low + c.high) / 2,
         variance=lambda c: (c.high - c.low) ** 2 / 12,
         fixed=lambda c: (c.low + c.high) / 2,
@@ -659,6 +691,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="low <= mode <= high, low < high",
         check=_check_triangular,
         draw=lambda c, rng: float(rng.triangular(c.low, c.mode, c.high)),
+        block=lambda c, rng, size: rng.triangular(c.low, c.mode, c.high, size),
         mean=lambda c: (c.low + c.mode + c.high) / 3,
         variance=_triangular_variance,
         fixed=lambda c: (c.low + c.mode + c.high) / 3,
@@ -674,6 +707,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="shape > 0, scale > 0; mean = shape * scale",
         check=_check_shape_scale,
         draw=lambda c, rng: float(rng.gamma(c.shape, c.scale)),
+        block=lambda c, rng, size: rng.gamma(c.shape, c.scale, size),
         mean=lambda c: c.shape * c.scale,
         variance=lambda c: c.shape * c.scale**2,
         fixed=lambda c: c.shape * c.scale,
@@ -687,6 +721,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         rules="shape > 0, scale > 0",
         check=_check_weibull,
         draw=lambda c, rng: float(c.scale * rng.weibull(c.shape)),
+        block=lambda c, rng, size: float(c.scale) * rng.weibull(c.shape, size),
         mean=_weibull_mean,
         variance=_weibull_variance,
         fixed=_weibull_mean,
@@ -702,6 +737,7 @@ DISTRIBUTIONS: Dict[str, Distribution] = _distributions(
         "per bin, each 0 or more and adding up to more than 0; edges increasing",
         check=_check_empirical,
         draw=_draw_empirical,
+        block=_block_empirical,
         mean=lambda c: _empirical_moments(c)[0],
         variance=lambda c: _empirical_moments(c)[1],
         fixed=lambda c: _empirical_moments(c)[0],

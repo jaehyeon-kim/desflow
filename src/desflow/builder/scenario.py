@@ -281,6 +281,7 @@ def run_scenario(
                 yield schedule_urgent(env, env.internal_event(), at - env.now)
             else:
                 yield _urgent_timeout(env, at - env.now)
+        env._step_value = step.get("value")
         apply_step(
             env,
             step.get("path"),
@@ -293,6 +294,7 @@ def run_scenario(
             evaluate=evaluate,
             key=step.get("key"),
         )
+        env._step_value = None
         for key, on in (("activate", True), ("deactivate", False)):
             names = _switched_arrivals(step, key)
             if names:
@@ -368,6 +370,19 @@ def apply_step(
         interrupt(action["task"], where=action.get("where"), cause=cause)
 
 
+def key_problem(registry: "SimulationRegistry", path: str, what: str) -> Optional[str]:
+    """What is wrong with a `key` beside `path`, or None: only a mapping has keys.
+
+    Args:
+        registry: A registry that holds the path.
+        path: The path.
+        what: What has the key, such as `a step`, for the message.
+    """
+    if registry.holds_mapping(path):
+        return None
+    return f"'{path}' holds no mapping, so {what} takes no key"
+
+
 def walk_steps(
     steps: Iterable[Tuple[float, Optional[str], Any, Optional[str]]],
     registry: "SimulationRegistry",
@@ -411,8 +426,9 @@ def walk_steps(
         except KeyError:
             yield index, "path", None
             return
-        if key is not None and not registry.holds_mapping(path):
-            yield index, "key", f"'{path}' holds no mapping, so a step takes no key"
+        problem = None if key is None else key_problem(registry, path, "a step")
+        if problem is not None:
+            yield index, "key", problem
             return
         if has_generator(value):
             yield index, None, None

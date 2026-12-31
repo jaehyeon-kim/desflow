@@ -1,6 +1,26 @@
 # Log Sources and Formats
 
-An [event log](discover-a-model.md) can be stored outside the local disk. This page shows how `desflow discover`, `compare` and `payload` read one from cloud storage, a database, a table or a Kafka topic, and how they read a log with several kinds of object.
+`desflow discover`, `fit`, `compare` and `payload` read an [event log](discover-a-model.md#log-format) from a file, and also from cloud storage, a database, a table or a Kafka topic. This page shows the settings for each, and how a log with several kinds of object is read.
+
+---
+
+## Files
+
+| Format | File | Columns |
+|---|---|---|
+| CSV | `.csv` | one row for each step, as in [Log Format](discover-a-model.md#log-format) |
+| Parquet | `.parquet`, or a folder of them | the same. It needs the `parquet` extra |
+| JSON Lines | `.jsonl`, or a folder of them | the same, one object in each line |
+| XES, the format of process mining tools | `.xes`, `.xes.gz` | a start and an end event of a step become one step |
+| OCEL 2.0 | `.jsonocel`, `.xmlocel`, `.sqlite` and others | as in [Object-Centric Logs](#object-centric-logs) |
+| The records of a desflow run | a file or a folder of JSON Lines or Parquet | known, so no option is needed |
+
+For columns with other names, both commands take `--case`, `--start`, `--end`, `--enabled` and `--resource`. The column of the step is `--activity` in `desflow discover`. In `desflow fit`, `--activity` names the step itself, so the column is `--activity-column`:
+
+```bash
+desflow discover shop_log.csv --case case_id --activity activity --out shop.yaml
+desflow fit shop_log.csv --activity pack --case case_id --activity-column activity --out pack.yaml
+```
 
 ---
 
@@ -10,6 +30,7 @@ Give the address in place of the file: `s3://` for S3, `gs://` for Google Cloud 
 
 ```bash
 desflow discover s3://shop/orders.parquet --case order_id --out shop.yaml
+desflow fit s3://shop/orders.parquet --case order_id --activity pack --out pack.yaml
 ```
 
 ---
@@ -21,7 +42,7 @@ Write a small YAML file that says where the log is, and give this file to the co
 === "PostgreSQL"
 
     ```yaml title="docs/snippets/guides/log_postgres.yaml"
-    # A log in PostgreSQL, for desflow discover, compare and payload
+    # A log in PostgreSQL, for desflow discover, fit, compare and payload
     type: Postgres
 
     dsn: ${SHOP_DSN}  # such as postgresql://reader:password@db:5432/shop
@@ -107,7 +128,7 @@ If you leave it out, the command lists the kinds there are. What happens to the 
 - **Calls of a customer.** A customer can have several orders, and a call belongs to the orders that are still open.
 - **Events without a case** are left out and counted in the report.
 
-Events in OCEL have only one time, so the start of each step is estimated. To limit the model to the vans or machines that exist, name them with `--resource van`. Without that, the model has as many as it needs.
+Events in OCEL have only one time, so `desflow discover` estimates the start of each step. `desflow fit` needs a measured start, so it stops at such a log and says so. To limit the model to the vans or machines that exist, name them with `--resource van`. Without that, the model has as many as it needs.
 
 The parts of an item, such as the boxes it is packed in, get no flow of their own. To compare a run with such a log, give `desflow compare` the same `--object`.
 
@@ -118,7 +139,7 @@ The parts of an item, such as the boxes it is packed in, get no flow of their ow
 ??? example "Full files"
 
     ```yaml title="docs/snippets/guides/log_postgres.yaml"
-    # A log in PostgreSQL, for desflow discover, compare and payload
+    # A log in PostgreSQL, for desflow discover, fit, compare and payload
     type: Postgres
 
     dsn: ${SHOP_DSN}  # such as postgresql://reader:password@db:5432/shop

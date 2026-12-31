@@ -40,7 +40,7 @@ from desflow.core.registry import ParamRejected, SimulationRegistry, check_value
 from desflow.builder.runs import EndSets
 from desflow.builder.daily import order_of_steps, value_before, when_of
 from desflow.builder.incidents import incident_problems
-from desflow.builder.scenario import SWITCH_KEYS, walk_steps
+from desflow.builder.scenario import SWITCH_KEYS, key_problem, walk_steps
 from desflow.builder.signals import Signals, timing_problem
 from desflow.builder.task import TaskSpec
 from desflow.builder.task_checks import (
@@ -335,12 +335,22 @@ def written_paths(
         if incident.factor is None
         for path in incident.targets
     }
-    actions = [
+    actions = on_actions(tasks, signals)
+    return paths | {a["path"] for a in actions if isinstance(a.get("path"), str)}
+
+
+def on_actions(tasks: Tasks, signals: Signals) -> List[Dict[str, Any]]:
+    """Every entry of the `on:` lists of the tasks, their `listen` and the signals.
+
+    Args:
+        tasks: The model's tasks.
+        signals: The model's signals.
+    """
+    return [
         action
         for spec in tasks.specs.values()
         for action in [*spec.on, *(spec.listen.on if spec.listen else [])]
     ] + [action for found in signals.on.values() for action in found]
-    return paths | {a["path"] for a in actions if isinstance(a.get("path"), str)}
 
 
 def _timeout_values(wait: Any) -> Dict[Tuple[Any, ...], Any]:
@@ -1027,12 +1037,17 @@ class ModelChecks:
                         + suggestion(path, registry.paths())
                         + self._unmade_note(path, sim_id)
                     ) from None
+                key = action.get("key")
+                if key is not None:
+                    problem = key_problem(registry, path, "an on: action")
+                    if problem is not None:
+                        raise ValueError(f"{place} sets '{path}': {problem}")
                 parent = path.rpartition(".")[0]
                 if "value" not in action or has_generator(action["value"]):
                     unknown.add(parent)
                     continue
-                if parent in unknown:
-                    continue
+                if parent in unknown or key is not None:
+                    continue  # a value of one key may be anything
                 try:
                     if action.get("when") is not None:
                         # A conditional action may not run, and when it runs a
@@ -1142,9 +1157,13 @@ class ModelChecks:
         self, scratch: Callable[[], SimulationRegistry], order_warned: Set[str]
     ) -> None:
         """Warns, once each, of a mapping variable that has keys which are not text and
-        that a scenario step changes by `key`: the step's key is text, so it adds a
-        second key beside `17` and does not replace it."""
-        paths = [s["path"] for s in self._scenario_steps if s.get("key") is not None]
+        that a scenario step or an `on:` entry changes by `key`: that key is text, so it
+        adds a second key beside `17` and does not replace it."""
+        changes = [
+            *self._scenario_steps,
+            *on_actions(self._tasks, self._signals),
+        ]
+        paths = [one["path"] for one in changes if one.get("key") is not None]
         if not paths:
             return
         registry = scratch()
@@ -1153,8 +1172,8 @@ class ModelChecks:
                 continue  # a member of a family, made while the model runs
             others = [k for k in registry.get(path).value if not isinstance(k, str)]
             message = (
-                f"'{path}' has the key {others[0]!r}, which is not text, and a "
-                f"scenario step changes the variable by key. A key is text, so it "
+                f"'{path}' has the key {others[0]!r}, which is not text, and the "
+                f"model changes the variable by key. A key is text, so it "
                 f"never matches; write '{others[0]}' in quotes in the variable"
                 if others
                 else None

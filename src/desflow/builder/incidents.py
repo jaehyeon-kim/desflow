@@ -174,8 +174,8 @@ class _Incident:
         if change.path == f"{self._path}.active":
             if change.changed and not self._wake.triggered:
                 schedule_urgent(self._env, self._wake)
-        elif self._writing or change.path not in self._kept:
-            return
+        elif self._writing or change.source == "split" or change.path not in self._kept:
+            return  # a split writes its own change once more, and no task made it
         elif change.key is not None:
             # The other keys of the mapping still go back
             kept = self._kept[change.path]

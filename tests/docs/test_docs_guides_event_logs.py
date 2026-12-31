@@ -1,6 +1,8 @@
-"""The steps of Example: Packing Line and Records from Sample or Schema that no record
-block runs: the comparison of a changed model, and the runs of the written blueprints."""
+"""The steps of Discover a Model, Fit a Distribution, Replay Recorded Arrivals and Records
+from Sample or Schema that no record block runs: the comparison of a changed model, the
+runs of the written blueprints, and the comparison with a real log."""
 
+import importlib.util
 import json
 import math
 import os
@@ -9,12 +11,21 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from how_to_support import GUIDES, YAML, copy_into
+from log_facts import facts
 from typer.testing import CliRunner
 
 from desflow.cli import app
+
+DOCS = GUIDES.parents[1]
+DATA = DOCS / "assets/data"
+SECTION = DOCS / "build-a-model/build-from-your-data"
+REPLAY = DOCS / "build-a-model/when-things-happen/replay-recorded-arrivals.md"
+AMSTERDAM = "Europe/Amsterdam"
+ZONE = ZoneInfo(AMSTERDAM)
 
 
 @pytest.fixture
@@ -41,63 +52,163 @@ def _events(folder):
     return sorted((row["sim_ts"], row["key"], row["task"]) for row in rows)
 
 
+def _discover_shop(desflow, folder):
+    copy_into(folder, DATA / "shop_log.csv")
+    desflow("discover", "shop_log.csv", "--out", "shop.yaml", "--report", "shop.md")
+
+
 def test_the_study_in_python_gives_the_table_of_the_page(desflow, tmp_path):
-    """two_packers.py runs the experiment of two_packers.yaml, whose table is on the
-    page."""
-    copy_into(tmp_path, YAML / "packing_line.yaml")
-    desflow("run", "packing_line.yaml")
-    desflow(
-        "discover", "packing_log", "--noise", "0.1", "--no-run", "--out", "found.yaml",
-        "--report", "found.md",
-    )  # fmt: skip
-    script = [sys.executable, GUIDES / "two_packers.py"]
+    """more_orders.py runs the experiment of more_orders.yaml, whose table is on the
+    page, and its rate is 1.2 times that of the discovered model."""
+    _discover_shop(desflow, tmp_path)
+    script = [sys.executable, GUIDES / "more_orders.py"]
     subprocess.run([*map(str, script)], check=True, capture_output=True)
-    written = (tmp_path / "results/two-packers/comparisons.csv").read_text("utf-8")
-    copy_into(tmp_path, GUIDES / "two_packers.yaml")
-    desflow("experiment", "two_packers.yaml", "--output", "yaml")
+    written = (tmp_path / "results/more-orders/comparisons.csv").read_text("utf-8")
+    copy_into(tmp_path, GUIDES / "more_orders.yaml")
+    desflow("experiment", "more_orders.yaml", "--output", "yaml")
     assert written == (tmp_path / "yaml/comparisons.csv").read_text("utf-8")
+    model = (tmp_path / "shop.yaml").read_text("utf-8")
+    mean = re.search(r"dist: exponential\W+mean: ([\d.]+)", model)
+    assert mean, "the arrival of shop.yaml has no mean"
+    assert round(1.2 / float(mean[1]), 5) == 0.00346
 
 
 def test_a_sink_in_the_discovered_model_gives_a_log_to_compare(desflow, tmp_path):
-    copy_into(tmp_path, YAML / "packing_line.yaml")
-    desflow("run", "packing_line.yaml")
-    desflow(
-        "discover", "packing_log", "--noise", "0.1", "--no-run", "--out", "found.yaml",
-        "--report", "found.md",
-    )  # fmt: skip
+    _discover_shop(desflow, tmp_path)
+    script = [sys.executable, GUIDES / "changed_log.py"]
+    subprocess.run([*map(str, script)], check=True, capture_output=True)
+    built = _events(tmp_path / "changed_log")
     script = [sys.executable, GUIDES / "case_times.py"]
     done = subprocess.run(
-        [*map(str, script), "packing_log"],
-        capture_output=True, text=True, check=True,
-    )  # fmt: skip
-    counted, mean, most = (line.split(": ")[1] for line in done.stdout.splitlines())
-    page = (
-        GUIDES.parents[1] / "build-a-model/build-from-your-data/packing-line.md"
-    ).read_text("utf-8")
-    assert counted == "1462"
-    assert (
-        f"the mean is {mean} minutes, and nine in ten orders take less than {most}"
-        in page
+        [*map(str, script), "changed_log"], capture_output=True, text=True, check=True
     )
+    page = (SECTION / "discover-a-model.md").read_text("utf-8")
+    assert done.stdout.strip() in page
+    shutil.rmtree(tmp_path / "changed_log")
+    model = tmp_path / "shop.yaml"
+    text = model.read_text("utf-8")
+    model.write_text(text + (GUIDES / "changed_log.yaml").read_text("utf-8"), "utf-8")
+    desflow("run", "shop.yaml")
+    assert _events(tmp_path / "changed_log") == built
+    lines = desflow("compare", "shop_log.csv", "changed_log").splitlines()
+    measures = {line.split()[0] for line in lines if line.strip()}
+    assert {"order", "arrival_gaps", "cycle_time"} <= measures
+
+
+def test_a_discovered_model_holds_no_name_of_a_customer(desflow, tmp_path):
+    copy_into(tmp_path, YAML / "packing_line.yaml")
+    desflow("run", "packing_line.yaml")
+    desflow("discover", "packing_log", "--no-run", "--out", "found.yaml")
     customers = {
         json.loads(line).get("customer")
         for file in (tmp_path / "packing_log").rglob("*.jsonl")
         for line in file.read_text("utf-8").splitlines()
     } - {None}
-    model = tmp_path / "found.yaml"
-    text = model.read_text("utf-8")
+    text = (tmp_path / "found.yaml").read_text("utf-8")
     assert len(customers) > 1000
     assert not [name for name in customers if name in text]
-    script = [sys.executable, GUIDES / "changed_log.py"]
-    subprocess.run([*map(str, script)], check=True, capture_output=True)
-    built = _events(tmp_path / "changed_log")
-    shutil.rmtree(tmp_path / "changed_log")
-    model.write_text(text + (GUIDES / "changed_log.yaml").read_text("utf-8"), "utf-8")
-    desflow("run", "found.yaml")
-    assert _events(tmp_path / "changed_log") == built
-    lines = desflow("compare", "packing_log", "changed_log").splitlines()
-    measures = {line.split()[0] for line in lines if line.strip()}
-    assert {"order", "cycle_time", "resource_use", "field"} <= measures
+
+
+def test_the_log_of_the_section_is_what_its_script_makes():
+    script = DOCS.parent / "scripts/shop_log.py"
+    spec = importlib.util.spec_from_file_location("shop_log", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.shop_log() == (DATA / "shop_log.csv").read_text("utf-8")
+
+
+@pytest.mark.parametrize(
+    "page, file",
+    [
+        (SECTION / "index.md", "shop_log.csv"),
+        (SECTION / "discover-a-model.md", "shop_log.csv"),
+        (SECTION / "fit-a-distribution.md", "shop_log.csv"),
+        (REPLAY, "orders.csv"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else value.stem,
+)
+def test_a_page_shows_the_first_rows_of_its_data(page, file):
+    rows = (DATA / file).read_text("utf-8").splitlines()[:4]
+    lines = [line.strip() for line in page.read_text("utf-8").splitlines()]
+    start = lines.index(rows[0])
+    assert lines[start : start + 4] == rows
+    assert f"(../../assets/data/{file})" in page.read_text("utf-8")
+
+
+def _table(page, first):
+    """The rows of the comparison with a real log: the name, and the three numbers."""
+    text = page.read_text("utf-8").split("## A Real Log")[1]
+    table = text[text.index(first) :].split("\n\n")[0]
+    rows = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in table.splitlines()[2:]
+    ]
+    return {row[0]: [float(cell) for cell in row[1:4]] for row in rows}
+
+
+def _compare(desflow, folder, model, files):
+    """The facts of the first part of a log, of the rest, and of a run of the model."""
+    path = folder / model
+    sink = (GUIDES / "changed_log.yaml").read_text("utf-8")
+    path.write_text(path.read_text("utf-8") + sink, "utf-8")
+    desflow("run", model)
+    return [facts(DATA / file, ZONE) for file in files] + [
+        facts(folder / "changed_log", ZONE)
+    ]
+
+
+def _assert_shown(shown, found, names, days=()):
+    for name, measure in names.items():
+        for number, side in zip(shown[name], found):
+            value = side[measure] / (24 if name in days else 1)
+            # The page rounds to the digits that it shows
+            assert abs(number - value) <= 0.051 + 0.005 * number, (name, value)
+
+
+def test_a_fitted_step_is_as_close_to_the_real_log_as_the_page_says(desflow, tmp_path):
+    pytest.importorskip("scipy")
+    desflow(
+        "fit", str(DATA / "applications_first.csv"), "--activity",
+        "Complete application", "--timezone", AMSTERDAM, "--no-run",
+        "--out", "applications.yaml",
+    )  # fmt: skip
+    files = ("applications_first.csv", "applications_rest.csv")
+    found = _compare(desflow, tmp_path, "applications.yaml", files)
+    shown = _table(SECTION / "fit-a-distribution.md", "| | First two weeks")
+    _assert_shown(shown, found, {
+        "Minutes for one application, mean": "minutes of work a step, mean",
+        "Minutes for one application, median": "minutes of work a step, median",
+        "Applications on a usual working day": "steps a working day",
+    })  # fmt: skip
+
+
+def test_a_discovered_model_is_as_close_to_the_real_log_as_the_page_says(
+    desflow, tmp_path
+):
+    pytest.importorskip("pyarrow")
+    pytest.importorskip("scipy")
+    desflow(
+        "discover", str(DATA / "loans_first.parquet"), "--timezone", AMSTERDAM,
+        "--no-run", "--out", "loans.yaml", "--report", "loans.md",
+    )  # fmt: skip
+    files = ("loans_first.parquet", "loans_rest.parquet")
+    found = _compare(desflow, tmp_path, "loans.yaml", files)
+    shown = _table(SECTION / "discover-a-model.md", "| | First two weeks")
+    days = {
+        "Days from first to last step, mean": "hours from first to last, mean",
+        "Days from first to last step, median": "hours from first to last, median",
+        "Days, nine in ten loans take less than": (
+            "hours from first to last, nine in ten"
+        ),
+        "Days of waiting in a loan, mean": "hours without work, mean",
+    }
+    _assert_shown(shown, found, {
+        "Loans on a usual working day": "cases a working day",
+        "Steps of a loan": "steps a case",
+        "Minutes of work in a step, mean": "minutes of work a step, mean",
+        **days,
+    }, days)  # fmt: skip
 
 
 def _shown(value, page):
@@ -107,58 +218,59 @@ def _shown(value, page):
     return any(math.isclose(value, float(x), rel_tol=1e-12) for x in numbers)
 
 
-def test_the_inputs_from_the_log_give_one_answer_in_every_form(desflow, tmp_path):
-    """Fit a Distribution and Replay Recorded Arrivals: the script takes the columns out
-    of the log, the fits are those of the docs, and the three forms print the numbers of
-    the pages."""
-    shutil.copy(YAML / "packing_line.yaml", tmp_path)
-    shutil.copy(YAML / "fit_a_distribution.yaml", tmp_path)
-    shutil.copy(YAML / "packing_replay.yaml", tmp_path)
-    scripts = ("log_columns", "fit_a_distribution", "fit_a_distribution_low_level")
-    for name in (*scripts, "packing_replay", "packing_replay_low_level"):
-        shutil.copy(GUIDES / f"{name}.py", tmp_path)
-    desflow("run", "packing_line.yaml")
+def _python(name):
+    done = subprocess.run(
+        [sys.executable, name], capture_output=True, text=True, check=True
+    )
+    return done.stdout.splitlines()
 
-    def _python(name):
-        done = subprocess.run(
-            [sys.executable, name], capture_output=True, text=True, check=True
-        )
-        return done.stdout.splitlines()
 
-    assert _python("log_columns.py") == ["1179 packing times and 1462 orders"]
-    folder = GUIDES.parents[1] / "build-a-model/build-from-your-data"
-    fits = (folder / "fit-a-distribution.md").read_text("utf-8")
-    replay = (folder / "replay-recorded-arrivals.md").read_text("utf-8")
-    head = (tmp_path / "orders.csv").read_text("utf-8").splitlines()[:4]
-    assert "\n".join(head) in replay
-    for file, column, out in (
-        ("pack_times.csv", "pack_seconds", "pack.yaml"),
-        ("gaps.csv", "gap_seconds", "orders.yaml"),
-    ):
-        out = f"fitted/{out}"
-        desflow("fit", file, "--column", column, "--lower", "0", "--out", out)
-        assert (tmp_path / out).read_text("utf-8") == (YAML / out).read_text("utf-8")
+def _last(desflow, statistic, *words):
+    """The last value of a statistic that a run prints."""
+    lines = desflow("run", *words, "--stdout").splitlines()
+    found = [line for line in lines if f".tasks.{statistic}" in line]
+    return json.loads(found[-1])["value"]
 
-    def last(statistic, *words):
-        lines = desflow("run", *words, "--stdout").splitlines()
-        found = [line for line in lines if f".tasks.{statistic}" in line]
-        return json.loads(found[-1])["value"]
 
-    wait = last("sort.wait_mean", "fit_a_distribution.yaml")
-    packing = last("pack.service_mean", "fit_a_distribution.yaml")
-    assert _shown(wait, fits) and _shown(packing, fits)
-    lines = [f"mean packing time: {packing:.0f} s", f"mean wait to sort: {wait:.0f} s"]
+def test_the_fit_gives_one_answer_in_every_form(desflow, tmp_path):
+    """Fit a Distribution: the blueprint by hand has the service that the command wrote,
+    and the three forms print the numbers of the page."""
+    scripts = ("fit_a_distribution", "fit_a_distribution_low_level")
+    copy_into(
+        tmp_path, DATA / "shop_log.csv", YAML / "fit_a_distribution.yaml",
+        *(GUIDES / f"{name}.py" for name in scripts),
+    )  # fmt: skip
+    page = (SECTION / "fit-a-distribution.md").read_text("utf-8")
+    desflow("fit", "shop_log.csv", "--activity", "pack", "--no-run")
+    settings = r"dist: lognormal\W+mean: ([\d.]+)\W+std: ([\d.]+)"
+    fitted = re.search(settings, (tmp_path / "fitted.yaml").read_text("utf-8"))
+    by_hand = re.search(settings, (YAML / "fit_a_distribution.yaml").read_text("utf-8"))
+    assert fitted and by_hand and fitted.groups() == by_hand.groups()
+
+    wait = _last(desflow, "pack.wait_mean", "fit_a_distribution.yaml")
+    packing = _last(desflow, "pack.service_mean", "fit_a_distribution.yaml")
+    assert _shown(wait, page) and _shown(packing, page)
+    lines = [f"mean packing time: {packing:.0f} s", f"mean wait to pack: {wait:.0f} s"]
+    assert "\n    ".join(lines) in page
     assert _python("fit_a_distribution.py")[-2:] == lines
     assert _python("fit_a_distribution_low_level.py")[-2:] == lines
+
+
+def test_the_replay_gives_one_answer_in_every_form(desflow, tmp_path):
+    copy_into(
+        tmp_path, DATA / "orders.csv", YAML / "packing_replay.yaml",
+        GUIDES / "packing_replay.py", GUIDES / "packing_replay_low_level.py",
+    )  # fmt: skip
+    page = REPLAY.read_text("utf-8")
     lines = []
     for packers in (3, 2):
         words = ("packing_replay.yaml", "--var", f"PACKERS={packers}")
-        wait = last("sort.wait_mean", *words)
-        assert _shown(wait, replay)
+        wait = _last(desflow, "sort.wait_mean", *words)
+        assert _shown(wait, page)
         lines.append(
             f"{packers} packers: an order waits {wait / 60:.1f} minutes to be sorted"
         )
-    assert "\n    ".join(lines) in replay
+    assert "\n    ".join(lines) in page
     assert _python("packing_replay.py") == lines
     assert _python("packing_replay_low_level.py") == lines
 

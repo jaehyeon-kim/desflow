@@ -554,6 +554,11 @@ def test_change_accepts_a_cast_and_a_clamp(registry, sample_params):
     [
         ("Shop.resources.lath.current_cap", 3, "is not a registry path"),
         ("Shop.resources.packers.max_cap", "x", "needs a whole number of 0 or more"),
+        (
+            "Shop.resources.packers.current_cap",
+            None,
+            "or more for current_cap, got None",
+        ),
         ("Shop.service.packing.std", -1.0, "invalid value for"),
     ],
 )

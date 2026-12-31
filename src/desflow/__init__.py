@@ -85,6 +85,7 @@ from desflow.models.params import (
     Unit,
 )
 from desflow.models.scenario import Step
+from desflow.models.split import Split, part
 from desflow.models.settings import (
     After,
     Batch,
@@ -198,6 +199,8 @@ __all__ = [
     "Spawn",
     "StartEntity",
     "StartPlace",
+    "Split",
+    "part",
     "Stop",
     "Wait",
     "read_trace",

@@ -159,8 +159,12 @@ class _Work(threading.local):
     cannot add up to more than `_LARGEST_RANGE` between them. Each thread has its
     own count, so simulations in two threads do not add their items together."""
 
-    depth = 0
-    made = 0
+    depth: int
+    made: int
+
+    def __init__(self) -> None:
+        # Kept in the thread's own `__dict__`, which `Expression.evaluate` reads once
+        self.depth = self.made = 0
 
 
 _WORK = _Work()
@@ -179,6 +183,8 @@ def _spend(items: int) -> None:
 def _multiply(a: Any, b: Any) -> Any:
     """`a * b`, refusing a list, tuple or text repeated into more than 1,000,000
     items."""
+    if type(a) is float or type(b) is float:
+        return a * b  # which repeats nothing
     for sequence, times in ((a, b), (b, a)):
         if isinstance(sequence, (list, tuple, str)) and isinstance(times, _Integral):
             made = len(sequence) * max(int(times), 0)
@@ -188,6 +194,20 @@ def _multiply(a: Any, b: Any) -> Any:
                 )
             _spend(made)
     return a * b
+
+
+class _RepeatsSomething(Exception):
+    """A product that is not one of two numbers, which counts as work."""
+
+
+def _product(a: Any, b: Any) -> Any:
+    """`a * b` of two numbers, with no count of work, for `direct_reader`."""
+    if type(a) in _PLAIN_NUMBERS and type(b) in _PLAIN_NUMBERS:
+        return a * b
+    raise _RepeatsSomething
+
+
+_PLAIN_NUMBERS = frozenset((int, float))
 
 
 def _modulo(a: Any, b: Any) -> Any:
@@ -241,11 +261,11 @@ def _prod(values: Any) -> Any:
 
 
 _ARITHMETIC: Dict[type, Callable[[Any, Any], Any]] = {
-    ast.Add: lambda a, b: a + b,
-    ast.Sub: lambda a, b: a - b,
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
     ast.Mult: lambda a, b: _multiply(a, b),
-    ast.Div: lambda a, b: a / b,
-    ast.FloorDiv: lambda a, b: a // b,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
     ast.Mod: _modulo,
     ast.Pow: _power,
 }
@@ -394,12 +414,12 @@ RESERVED_NAMES = frozenset(
     )  # fmt: skip
 )
 _COMPARISONS: Dict[type, Callable[[Any, Any], bool]] = {
-    ast.Lt: lambda a, b: a < b,
-    ast.LtE: lambda a, b: a <= b,
-    ast.Gt: lambda a, b: a > b,
-    ast.GtE: lambda a, b: a >= b,
-    ast.Eq: lambda a, b: a == b,
-    ast.NotEq: lambda a, b: a != b,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
     ast.In: lambda a, b: a in b,
     ast.NotIn: lambda a, b: a not in b,
     ast.Is: lambda a, b: a is b,
@@ -649,12 +669,103 @@ def _key_read_as(container: Mapping[str, Any], name: str) -> Optional[str]:
     return None
 
 
+# The operators whose function above does what the sign does in Python
+_SIGNS: Dict[type, str] = {
+    ast.Add: "+",
+    ast.Sub: "-",
+    ast.Div: "/",
+    ast.FloorDiv: "//",
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+    ast.Eq: "==",
+    ast.NotEq: "!=",
+}
+
+
 def _field(value: Any, name: str, what: str = "the value") -> Any:
     """The field `name` of a mapping, for a dotted read."""
     key = _key_read_as(value, name) if isinstance(value, Mapping) else None
     if key is None:
         raise KeyError(f"{what} has no field '{name}'")
     return value[key]
+
+
+def reads_little(expression: "Expression") -> bool:
+    """Whether an expression reads nothing but bare names, the entity's attributes, the
+    registry and the time.
+
+    Args:
+        expression: The expression.
+    """
+    few = ("name", "attr", "has", "registry", "loop", "flag")
+    held = expression.references
+    return (
+        held["flag"] <= {"t"}
+        and not expression.rule_reads
+        and not expression.record_names
+        and not any(names for source, names in held.items() if source not in few)
+    )
+
+
+def direct_reader(expression: "Expression") -> Optional[Callable[[Any], Any]]:
+    """The function that gives an expression's value with nothing around it, for one that
+    calls nothing, repeats nothing and has no loop, so it needs no count of its work.
+    None for any other.
+
+    It raises the error of Python, or one of its own for a product that repeats a list
+    or a text, so a caller evaluates the expression after an error, which gives its
+    value or names it.
+
+    Args:
+        expression: The expression.
+    """
+    nodes = list(ast.walk(expression._tree))
+    if any(isinstance(node, (ast.Call, ast.ListComp)) for node in nodes):
+        return None
+    # A product inside another kind of part is left to the function that counts it
+    products = sum(isinstance(node, ast.Mult) for node in nodes)
+    if products != _products_written(expression._tree):
+        return None
+    return expression._compiled(_product)
+
+
+def _products_written(node: ast.AST) -> int:
+    """How many products `Expression._compiled` writes as calls of its own.
+
+    Args:
+        node: The expression, or a part of it.
+    """
+    if isinstance(node, ast.BinOp):
+        is_product = isinstance(node.op, ast.Mult)
+        if is_product or type(node.op) in _SIGNS:
+            parts = _products_written(node.left) + _products_written(node.right)
+            return parts + is_product
+    if (
+        isinstance(node, ast.Compare)
+        and len(node.ops) == 1
+        and type(node.ops[0]) in _SIGNS
+    ):
+        return _products_written(node.left) + _products_written(node.comparators[0])
+    return 0
+
+
+def var_part(expression: "Expression") -> Optional[Tuple[str, Any]]:
+    """The var and the key of an expression that is `var['key']`, or None.
+
+    Args:
+        expression: The expression.
+    """
+    node = expression._tree
+    if (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Name)
+        and isinstance(node.slice, ast.Constant)
+        and node.value.id not in RESERVED_NAMES
+    ):
+        return node.value.id, node.slice.value
+    return None
 
 
 @dataclass
@@ -1114,26 +1225,34 @@ class Expression:
                 as a division by zero. The message names the expression, after its
                 place when it has one.
         """
-        if _WORK.depth == 0:
-            _WORK.made = 0
-        _WORK.depth += 1
-        place = f"{self.where}: " if self.where else ""
+        # Each read of a `threading.local` takes longer than an addition
+        work = _WORK.__dict__
+        depth = work["depth"]
+        if depth == 0:
+            work["made"] = 0
+        work["depth"] = depth + 1
         try:
             return self._read(scope)
         except RecursionError:
-            raise ValueError(f"{place}'{self.text}' is nested too deeply") from None
+            raise ValueError(
+                f"{self._place()}'{self.text}' is nested too deeply"
+            ) from None
         except MemoryError:
             raise ValueError(
-                f"{place}cannot evaluate '{self.text}': it needs more memory than "
-                "there is"
+                f"{self._place()}cannot evaluate '{self.text}': it needs more memory "
+                "than there is"
             ) from None
         except (KeyError, IndexError, ArithmeticError, TypeError, ValueError) as exc:
             reason = exc.args[0] if isinstance(exc, KeyError) else exc
             raise ValueError(
-                f"{place}cannot evaluate '{self.text}': {reason}"
+                f"{self._place()}cannot evaluate '{self.text}': {reason}"
             ) from None
         finally:
-            _WORK.depth -= 1
+            work["depth"] = depth
+
+    def _place(self) -> str:
+        """Where the expression is written, for the start of a message."""
+        return f"{self.where}: " if self.where else ""
 
     def _refuse(self, what: str) -> ValueError:
         return ValueError(f"'{self.text}' uses {what}, which an expression cannot")
@@ -1875,6 +1994,51 @@ class Expression:
         code = compile(ast.fix_missing_locations(whole), "<condition>", "eval")
         return eval(code, known)  # type: ignore[no-any-return]
 
+    def _compiled(
+        self, multiply: Callable[[Any, Any], Any] = _multiply
+    ) -> Callable[[Any], Any]:
+        """`_read` as one function, for an expression that only calculates with or
+        compares values of the registry and numbers, such as
+        `registry['Shop.variables.stock'] - 1`. Any other part of it stays a call. The
+        text of the function is always desflow's own: a path or a number that the user
+        wrote is only the value of a name.
+
+        Args:
+            multiply: What a product calls.
+        """
+        if not isinstance(self._tree, (ast.BinOp, ast.Compare)):
+            return self._read
+        known: Dict[str, Any] = {"multiply": multiply}
+
+        def text(node: ast.AST) -> str:
+            name = f"part_{len(known)}"
+            if isinstance(node, ast.Constant):
+                known[name] = node.value
+                return name
+            if (
+                isinstance(node, ast.Subscript)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "registry"
+                and isinstance(node.slice, ast.Constant)
+            ):
+                known[name] = node.slice.value
+                return f"scope.registry._values[{name}]._value"
+            if isinstance(node, ast.BinOp) and type(node.op) in _SIGNS:
+                return f"({text(node.left)} {_SIGNS[type(node.op)]} {text(node.right)})"
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+                return f"multiply({text(node.left)}, {text(node.right)})"
+            if (
+                isinstance(node, ast.Compare)
+                and len(node.ops) == 1
+                and type(node.ops[0]) in _SIGNS
+            ):
+                sign = _SIGNS[type(node.ops[0])]
+                return f"bool({text(node.left)} {sign} {text(node.comparators[0])})"
+            known[name] = self._reader(node)
+            return f"{name}(scope)"
+
+        return eval(f"lambda scope: {text(self._tree)}", known)  # type: ignore[no-any-return]
+
     def _reader(self, node: ast.AST) -> Callable[[Any], Any]:
         """The function that gives what `_value` gives for a node, with the walk over
         the usual kinds of node done once. Any other node is left to `_value`."""
@@ -1889,6 +2053,8 @@ class Expression:
                 and len(parts) == 1
             ):
                 return self._field_reader(node, base.id, parts[0])
+            if isinstance(base, ast.Name) and base.id == "unit" and len(parts) == 1:
+                return self._unit_reader(node, parts[0])
         if isinstance(node, ast.Compare) and len(node.ops) == 1:
             holds = _COMPARISONS[type(node.ops[0])]
             left, right = self._reader(node.left), self._reader(node.comparators[0])
@@ -1912,8 +2078,55 @@ class Expression:
         if isinstance(node, ast.BinOp):
             compute = _ARITHMETIC[type(node.op)]
             one, other = self._reader(node.left), self._reader(node.right)
+            if isinstance(node.right, ast.Constant):
+                fixed = node.right.value
+                return lambda scope: compute(one(scope), fixed)
             return lambda scope: compute(one(scope), other(scope))
+        if isinstance(node, ast.Name) and node.id not in RESERVED_NAMES:
+            return self._name_reader(node)
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            return self._part_reader(node, node.value)
         return functools.partial(self._value, node)
+
+    def _name_reader(self, node: ast.Name) -> Callable[[Any], Any]:
+        """The function that reads a var. A name with no value is left to `_value`."""
+        name = node.id
+
+        def read(scope: Any) -> Any:
+            names = scope.names
+            if name in names and not scope.loops:
+                return names[name]
+            return self._value(node, scope)
+
+        return read
+
+    def _part_reader(
+        self, node: ast.Subscript, whole: ast.Name
+    ) -> Callable[[Any], Any]:
+        """The function that reads `registry['<path>']`, or one key of a var. A key that
+        is not there, and any other kind of value, is left to `_value`."""
+        is_known = whole.id == "registry" or whole.id not in RESERVED_NAMES
+        if not is_known or not isinstance(node.slice, ast.Constant):
+            return functools.partial(self._value, node)
+        key: Any = node.slice.value
+        if whole.id == "registry":
+
+            def read(scope: Any) -> Any:
+                registry = scope.registry
+                if registry is None:
+                    return self._value(node, scope)
+                return registry.get(key).value
+
+        else:
+            name = whole.id
+
+            def read(scope: Any) -> Any:
+                held = scope.names.get(name)
+                if type(held) is dict and key in held and not scope.loops:
+                    return held[key]
+                return self._value(node, scope)
+
+        return read
 
     def _field_reader(
         self, node: ast.Attribute, source: str, name: str
@@ -1935,6 +2148,18 @@ class Expression:
                 if held is not None and name in held and not scope.loops:
                     return held[name]
                 return self._value(node, scope)
+
+        return read
+
+    def _unit_reader(self, node: ast.Attribute, name: str) -> Callable[[Any], Any]:
+        """The function that reads `unit.<name>`. An instance that no named unit serves is
+        left to `_value`, which refuses it."""
+
+        def read(scope: Any) -> Any:
+            unit = scope.unit
+            if unit is not None and name in unit and not scope.loops:
+                return unit[name]
+            return self._value(node, scope)
 
         return read
 

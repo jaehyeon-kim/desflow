@@ -23,6 +23,11 @@ data/
 !tests/copied_projects/**/data/
 # The replay of the Server pages reads a file beside its model
 !docs/snippets/server/replay/data/
+# The files that a reader downloads from a page
+!docs/assets/data/
 
 # Worktrees created by Claude Code agents
 .claude/worktrees/
+
+# What benchmarks/run.sh measured
+benchmarks/results-trial.md

@@ -19,6 +19,7 @@ from typer.testing import CliRunner
 
 from desflow import examples
 from desflow.cli import app
+from desflow.split.job import run_job
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = ROOT / "docs" / "cli"
@@ -29,6 +30,7 @@ ORDER = (
     "test",
     "explain",
     "run",
+    "profile",
     "warmup",
     "experiment",
     "report",
@@ -82,6 +84,13 @@ def _watch_once(*args, **kwargs):
     return iter([])
 
 
+def _one_part(job, index, url, name, seed, before):
+    """A stand-in for one part of a job, whose others would be on other computers. All
+    parts run here."""
+    assert (index, url, name) == (0, "redis://store:6379", "january")
+    return job, run_job(job, before)[index]
+
+
 def _python(line):
     """Runs a Python script of a page as its command line does."""
     script, _, target = line.removesuffix(" | head -5").partition(" > ")
@@ -113,9 +122,17 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
         ROOT / "docs/snippets/yaml/queues_and_capacity.yaml", "queues_and_capacity.yaml"
     )
     shutil.copy(ROOT / "docs/snippets/tutorials/queues_and_capacity.py", tmp_path)
+    # The section on splits shows the model of the page about them
+    shutil.copy(ROOT / "docs/snippets/yaml/own_packers.yaml", "own_packers.yaml")
+    for name in ("own_packers.py", "own_packers_low_level.py"):
+        shutil.copy(ROOT / "docs/snippets/guides" / name, name)
+    monkeypatch.setattr("desflow.split.store.run_in_store", _one_part)
+    # `desflow profile` measures a month, which this test shortens to two days
+    monkeypatch.setattr("desflow.cli.profile._LEAST_WORK", 0.0)
     # The section on event logs shows or links these files
     for name in ("packing.csv", "pools.yaml", "orders.jsonocel"):
         shutil.copy(ROOT / "docs/snippets/guides" / name, name)
+    shutil.copy(ROOT / "docs/assets/data/shop_log.csv", "shop_log.csv")
     # It links the guides that show these
     shutil.copy(ROOT / "docs/snippets/yaml/packing_line.yaml", "packing_line.yaml")
     for name in ("order_records.jsonl", "order.schema.json"):
@@ -131,6 +148,10 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
             # A shell runs the brackets, so that only the owner can read the file
             command = line.removeprefix("(umask 077; set -C; ")
             words = shlex.split(command if command == line else command[:-1])
+            if words[1] == "profile":
+                if "--store" in words:
+                    continue  # its runs are processes, which need a Redis
+                words = [word.replace("30 days", "2 days") for word in words]
             target = None
             if ">" in words:
                 words, target = words[: words.index(">")], words[words.index(">") + 1]
@@ -202,7 +223,7 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert last["value"] == {"event_type": "order_packed"}
     for file in ("experiment/yaml", "experiment.yaml", "experiment_low_level.yaml"):
         assert "checked 0.5816" in output(f"desflow experiment {file}")
-    fit = output("desflow fit")
+    fit = output("desflow fit fitting/")
     assert re.search(r"triangular \*\s+fitted\s+56\.68", fit)
     assert re.search(r"gamma\s+fitted\s+56\.79", fit)
     options = output(next(line for line in outputs if "--bins 8" in line))
@@ -225,6 +246,12 @@ def test_every_command_on_the_page_runs(tmp_path, monkeypatch, caplog):
     assert len(rows) == 9
     for line in ("seq(Receive, item, Ship)", "seq(Pick, Wrap)"):
         assert line in items
+    # The seconds depend on the computer, and the lines do not
+    assert "%  event loop" in output("desflow profile shop.py")
+    for form in ("own_packers.yaml", "own_packers.py", "own_packers_low_level.py"):
+        split = output(f"desflow profile {form} --split 4")
+        assert "s  a perfect 4th of the work" in split
+        assert "s  the split" in split
     # Check a File Before You Run It
     assert "ok shop.yaml (sim_id Shop)" in output("desflow check shop.yaml\n"[:-1])
     two = output("desflow check shop.yaml experiment")

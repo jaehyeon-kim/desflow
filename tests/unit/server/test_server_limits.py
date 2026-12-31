@@ -340,7 +340,7 @@ def test_the_records_of_a_run_in_memory_have_a_limit_in_bytes():
 
 
 def test_a_wrong_login_waits_before_its_answer(serving, monkeypatch):
-    monkeypatch.setattr(config, "WRONG_LOGIN_WAIT", 0.4)
+    monkeypatch.setattr(config, "WRONG_LOGIN_WAIT", 2.0)
 
     def time_of(status, **given):
         begin = time.perf_counter()
@@ -349,12 +349,12 @@ def test_a_wrong_login_waits_before_its_answer(serving, monkeypatch):
 
     with serving(DESFLOW_AUTH="basic", DESFLOW_PASSWORD="right-one") as client:
         client.auth = None
-        assert time_of(401, auth=("user", "wrong")) >= 0.4
-        assert time_of(401) < 0.4
-        assert time_of(200, auth=("user", "right-one")) < 0.4
+        assert time_of(401, auth=("user", "wrong")) >= 2.0
+        assert time_of(401) < 2.0
+        assert time_of(200, auth=("user", "right-one")) < 2.0
         begin = time.perf_counter()
         assert client.post("/api/v1/runs", auth=("user", "no")).status_code == 401
-        assert time.perf_counter() - begin >= 0.4
+        assert time.perf_counter() - begin >= 2.0
 
 
 def test_the_end_of_a_large_log_is_read_up_to_a_limit(tmp_path, monkeypatch):

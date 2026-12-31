@@ -9,7 +9,7 @@ import pytest
 
 from desflow import SimulationContext
 from desflow.connectors.egress.base import BaseEgress
-from desflow.core.environment import _Batches
+from desflow.core.environment import Batches
 
 
 class _Slow(BaseEgress):
@@ -44,7 +44,7 @@ def _ticks_by(records, until):
 
 
 def test_a_batch_is_in_hand_from_its_take_until_the_sink_asks_again():
-    batches = _Batches()
+    batches = Batches()
     assert batches.drained()
     batches.put([1])
     assert not batches.drained()

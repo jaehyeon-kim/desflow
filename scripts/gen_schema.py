@@ -197,6 +197,7 @@ INPUT_FORMS: Dict[Tuple[str, str], Any] = {
     ("OpenPlace", "_parse_time"): DURATION,
     ("Drain", "_parse_limit"): DURATION,
     ("Run", "_parse_until"): DURATION,
+    ("SplitSpec", "_parse_window"): DURATION,
     ("RunSegment", "_parse_until"): DURATION,
     ("BlueprintTest", "_parse_until"): DURATION,
     ("SegmentEvery", "_parse_every"): DURATION,

@@ -1349,6 +1349,8 @@ def test_cached_timestamp_is_the_isoformat_text():
     starts = [
         datetime(2026, 10, 1, 9, 0, 0, 999_500, tzinfo=timezone.utc),
         datetime(2026, 10, 3, 12, 0, tzinfo=ZoneInfo("Australia/Melbourne")),
+        # An offset of half an hour, which changes by half an hour that day
+        datetime(2026, 10, 3, 12, 0, tzinfo=ZoneInfo("Australia/Lord_Howe")),
         datetime(2026, 1, 1, tzinfo=timezone.utc),
     ]
     times = [float(s) for s in range(86_400)] + [ms / 1000 for ms in range(3_600_000)]

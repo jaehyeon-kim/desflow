@@ -1,0 +1,54 @@
+# Runs That Share Data: four runs of one shop. A review gives a customer a status, each
+# order reads the newest status of its customer and takes one item from the stock, and
+# every run sees the statuses and the stock of all runs. OUT is the folder of the files.
+# Run it with: desflow run runs_in_step.yaml
+# --8<-- [start:split]
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  timezone: UTC
+  logical_start_time: "2026-01-01T00:00:00+00:00"
+
+run:
+  until: "${DAYS:-10} days"
+  split:
+    runs: 4
+    # A run sees the changes of the others after each simulated hour
+    window: 1 hour
+    # The newest review of a customer holds, whichever run made it
+    share: [tasks.review]
+    # The orders of all runs are taken from one stock
+    add: [variables.stock]
+# --8<-- [end:split]
+
+# --8<-- [start:model]
+variables: {stock: 1000000}
+
+arrivals:
+  reviews: {dist: exponential, rate: 0.05, spawn: review}
+  orders: {dist: exponential, rate: 0.95, spawn: place_order}
+
+tasks:
+  review:
+    payload:
+      customer_id: {gen: integer, bounds: [1, 1000]}
+      status: {gen: one_of, choices: [bronze, silver, gold]}
+  place_order:
+    vars:
+      # The newest review of one customer, chosen at random
+      customer: {gen: lookup, task: review, latest_by: customer_id}
+    payload:
+      order_id: {gen: sequence, start: 1}
+      customer_id: {gen: expr, expr: "customer['customer_id']"}
+      status: {gen: expr, expr: "customer['status']"}
+    on:
+      - path: Shop.variables.stock
+        value: {gen: expr, expr: "registry['Shop.variables.stock'] - 1"}
+# --8<-- [end:model]
+
+egress:
+  - type: Parquet
+    batch_size: 10000
+    config:
+      default_path: ${OUT:-step_output}/records.parquet

@@ -1,6 +1,8 @@
 """A flow through plain tasks gives the same records in the compact generator of
 `builder/plain.py` as in `TaskRun`, also when something unusual happens part way."""
 
+import time
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Tuple
 
 import numpy as np
@@ -9,6 +11,7 @@ import pytest
 import desflow.builder.plain as plain
 from desflow import SimulationContext
 from desflow.builder.task import NO_RECORD
+from desflow.core import environment
 from desflow.values import Template, generator
 from tests.conformance.harness import Outcome, run_builder, run_yaml_text
 
@@ -76,6 +79,12 @@ def comparable(outcome: Outcome) -> Tuple[List[Dict[str, Any]], str, Any]:
 @pytest.fixture
 def both(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Outcome]:
     """Runs a model both ways, and gives the outcome when the two agree."""
+    # A run waits half a second at its end for sinks that close a file, which the sink
+    # of these tests does not. With more than a thousand of them, that is most of their
+    # time
+    short = SimpleNamespace(**vars(time))
+    short.sleep = lambda seconds: time.sleep(min(seconds, 0.01))
+    monkeypatch.setattr(environment, "time", short)
 
     def compare(run: Callable[[], Outcome], used: bool = True) -> Outcome:
         flows: List[str] = []
@@ -418,3 +427,108 @@ def test_a_carried_value_is_written_as_json_both_ways(
     assert carried == [written] * 4
     # True equals 1, and is written in another way
     assert {type(value) for value in carried} == {type(written)}
+
+
+# The orders come one after another through an instant task. The first is begun by SimPy,
+# so what these ask from the second one on is asked while no process runs the flow
+INSTANT = """
+simulation: {sim_id: Shop, random_seed: 7, factor: 0}
+arrivals: {orders: {dist: constant, value: 3, spawn: a}}
+run: {until: 20}
+tasks:
+"""
+COUNTS = {
+    "the running instances of the next task": """
+  a:
+    payload: {event: a}
+    next: {when: [{condition: "t > 4 and running(b) < 1", task: b}], default: c}
+  b: {service_time: 5, payload: {event: b}}
+  c: {service_time: 1, payload: {event: c}}
+""",
+    "itself in its payload": """
+  a: {payload: {n: {gen: expr, expr: "running(a) if t > 4 else 0"}}, next: b}
+  b: {service_time: 5, payload: {n: {gen: expr, expr: "running(b)"}}}
+""",
+    "itself in its rule": """
+  a:
+    payload: {event: a}
+    next: {when: [{condition: "t > 4 and running(a) > 0", task: b}], default: c}
+  b: {service_time: 5, payload: {event: b}}
+  c: {service_time: 1, payload: {event: c}}
+""",
+    "itself after another": """
+  a: {payload: {event: a}, next: b}
+  b: {payload: {n: {gen: expr, expr: "running(b) if t > 4 else 0"}}, next: c}
+  c: {service_time: 5, payload: {event: c}}
+""",
+}
+
+
+@pytest.mark.parametrize("what", list(COUNTS))
+def test_an_instant_task_counts(
+    both: Callable[..., Outcome], tmp_path: Any, what: str
+) -> None:
+    assert (
+        both(lambda: run_yaml_text(tmp_path, INSTANT + COUNTS[what], {})).error is None
+    )
+
+
+def test_a_signal_fires_once_when_the_rest_of_the_work_fails(
+    both: Callable[..., Outcome], tmp_path: Any
+) -> None:
+    text = (
+        INSTANT
+        + """
+  a: {signal: go, payload: {event: a}, spawn: {task: c, count: attr.none}, on_fail: c}
+  c: {payload: {event: c, n: {gen: expr, expr: signal.go.count}}}
+signals: {go: {}}
+"""
+    )
+    both(lambda: run_yaml_text(tmp_path, text, {}))
+
+
+def test_a_flow_that_goes_on_names_its_process_after_the_task(
+    both: Callable[..., Outcome],
+) -> None:
+    def run() -> Outcome:
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=3)
+        app.add_variable("seen", 0)
+        app.add_arrival("orders", dist="constant", value=3, spawn="a")
+
+        @app.task(next="b")
+        def a(task_id: int) -> Dict[str, Any]:
+            return {"event": "a"}
+
+        @app.task(on=[{"path": "Shop.variables.seen", "value": 1}])
+        def b(task_id: int) -> Dict[str, Any]:
+            return {"process": app.env.active_process.name}
+
+        return outcome_of(app)
+
+    found = both(run)
+    assert found.error is None
+    assert {r["value"]["process"] for r in found.records if r["task"] == "b"} == {"b"}
+
+
+def test_a_change_of_what_a_child_flow_gave_leaves_its_record(
+    both: Callable[..., Outcome],
+) -> None:
+    def run() -> Outcome:
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=3)
+        app.add_arrival("orders", dist="constant", value=3, spawn="a")
+
+        @app.task(wait={"task": "b"})
+        def a(task_id: int, wait: Any) -> Dict[str, Any]:
+            wait["b"]["value"]["n"] = "changed"
+            return {"event": "a"}
+
+        @app.task(service_time=1)
+        def b(task_id: int) -> Dict[str, Any]:
+            return {"n": 1}
+
+        return outcome_of(app)
+
+    found = both(run)
+    assert found.error is None
+    values = [r["value"] for r in found.records if r["task"] == "b"]
+    assert {"n": 1} in values and {"n": "changed"} not in values

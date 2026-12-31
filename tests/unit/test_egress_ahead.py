@@ -10,7 +10,7 @@ import pytest
 from desflow.connectors.egress import _ahead
 from desflow.connectors.egress._ahead import WriteAhead
 from desflow.connectors.egress.base import BaseEgress
-from desflow.core.environment import _Batches
+from desflow.core.environment import Batches
 
 logger = logging.getLogger("desflow.test")
 
@@ -67,7 +67,7 @@ async def _end(task):
 
 
 def _queue(*batches):
-    waiting = _Batches()
+    waiting = Batches()
     for batch in batches:
         waiting.put(batch)
     return waiting

@@ -55,7 +55,7 @@ Each level includes those before it:
 
 **Closed hours count.** `utilization_avg` is an average over the whole run, nights included. A team that is busy all day, from 9 to 17, shows 33%.
 
-**Choice of the level:** `typical` is enough for most studies. `all` remembers every single wait, so do not use it for a generator that runs for days. [Performance](../../reference/performance.md#cost-of-the-statistics) shows what each level costs.
+**Choice of the level:** `typical` is enough for most studies. `all` remembers every single wait, so do not use it for a generator that runs for days. [Speed Figures](../../reference/performance/speed-figures.md#cost-of-the-statistics) shows what each level costs.
 
 The values are published every 10 simulated seconds, or as often as `interval` says, and once more at the end. [Statistic Definitions](statistic-definitions.md) lists every name and says what it counts.
 

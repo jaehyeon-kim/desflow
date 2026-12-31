@@ -76,7 +76,7 @@ A task also puts the usual steps in a fixed order, which can differ from the ord
 
 [Steps of a Task](../../build-a-model/tasks-and-routes/tasks.md#steps-of-a-task) has the whole list. Where your code needs another order, keep that part as a SimPy process.
 
-**Speed:** a desflow model makes records about as fast as a SimPy program that builds the same records itself. [Performance](../performance.md) has the figures for each form and each sink.
+**Speed:** a desflow model makes records about as fast as a SimPy program that builds the same records itself. [Speed Figures](../performance/speed-figures.md) has the figures for each form and each sink.
 
 ---
 

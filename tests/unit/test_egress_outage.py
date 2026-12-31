@@ -18,7 +18,7 @@ from desflow.connectors.egress.storage import (
     ParquetStorageEgress,
     is_temporary_store_error,
 )
-from desflow.core.environment import _Batches
+from desflow.core.environment import Batches
 
 pa = pytest.importorskip("pyarrow")
 from pyarrow.fs import LocalFileSystem  # noqa: E402
@@ -182,7 +182,7 @@ def test_a_thread_that_writes_gives_up_after_five_minutes(monkeypatch):
 
 
 def test_a_queue_is_full_at_its_number_of_records():
-    waiting = _Batches(2000)
+    waiting = Batches(2000)
     waiting.most_records = 10
     waiting.put([1] * 6)
     with pytest.raises(queue.Full):
@@ -201,8 +201,8 @@ def test_a_queue_is_full_at_its_number_of_records():
 
 
 def test_a_queue_holds_its_batches_of_the_default_size():
-    assert _Batches(2000).most_records == 1_000_000
-    assert _Batches(5000).most_records == 2_500_000
+    assert Batches(2000).most_records == 1_000_000
+    assert Batches(5000).most_records == 2_500_000
 
 
 # A run whose sink loses its service

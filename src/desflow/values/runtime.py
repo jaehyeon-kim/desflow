@@ -25,6 +25,9 @@ from typing import (
     Optional,
     Set,
     Tuple,
+    Type,
+    TypeVar,
+    Union,
 )
 
 import numpy as np
@@ -32,7 +35,8 @@ from simpy.core import StopSimulation
 
 from desflow.config import MIN_DELAY
 from desflow.models.distributions import get_distribution
-from desflow.core.expressions import ANY_NAME, Expression, Scope
+from desflow.core.draws import Integers, Numbers
+from desflow.core.expressions import ANY_NAME, Expression, Scope, reads_little
 from desflow.core.sampler import stream_key
 from desflow.values.models import (
     Aggregate,
@@ -132,13 +136,35 @@ _SCOPELESS_KINDS = (
     Weighted,
 )
 
+# Those, and the generators that read what a task with vars has when it starts
+_LITTLE_KINDS = (*_SCOPELESS_KINDS, Attr, Entity, Expr, Var)
+
 # How many generators and templates a run keeps prepared. A model has far fewer, but a
 # task function that makes a new `Template` at each call would add to them for ever, so
 # past this number the run starts again with none.
 _MOST_PREPARED = 10_000
 
+_Ahead = TypeVar("_Ahead", Integers, Numbers)
+
 # The types of a value that is plain already
-_SCALAR_TYPES = frozenset((str, int, float, bool, type(None)))
+SCALAR_TYPES = frozenset((str, int, float, bool, type(None)))
+
+
+def values_read_little(value: Any) -> bool:
+    """Whether the generators of a value read nothing of a scope but the vars, the
+    attributes and the key of the entity, the registry and the time.
+
+    Args:
+        value: Anything that holds generators.
+    """
+    from desflow.values.check import generators_in
+
+    return all(
+        isinstance(node, _LITTLE_KINDS)
+        and node.omit_when is None
+        and (not isinstance(node, Expr) or reads_little(node.parsed()))
+        for _where, node in generators_in(value, (Gen,))
+    )
 
 
 class _Prepared:
@@ -174,7 +200,7 @@ def _is_exact(value: Any) -> bool:
     """Whether a constant is a JSON value as it is: of exactly a plain type, and finite."""
     if type(value) is float:
         return value - value == 0.0
-    return type(value) in _SCALAR_TYPES
+    return type(value) in SCALAR_TYPES
 
 
 def gives_exact(node: Gen) -> bool:
@@ -220,25 +246,32 @@ def _unsure_fields(payload: Any) -> Optional[Tuple[str, ...]]:
     return tuple(unsure)
 
 
-def _plain(value: Any) -> Any:
+def plain_value(value: Any) -> Any:
     """A generator's result as plain Python data, so every sink writes it as YAML or
-    JSON does: NumPy numbers as int, float or bool, dates and times as ISO text."""
+    JSON does: NumPy numbers as int, float or bool, dates and times as ISO text.
+
+    Args:
+        value: What the generator gave.
+
+    Returns:
+        Any: The plain value.
+    """
     if value is None or isinstance(value, (str, bool, int, float)):
         return value
     if isinstance(value, np.generic):
         return value.item()
     if isinstance(value, np.ndarray):
-        return [_plain(v) for v in value.tolist()]
+        return [plain_value(v) for v in value.tolist()]
     if isinstance(value, (dt.datetime, dt.date, dt.time)):
         return value.isoformat()
     if isinstance(value, decimal.Decimal):
         return float(value)
     if isinstance(value, dict):
-        return {k: _plain(v) for k, v in value.items()}
+        return {k: plain_value(v) for k, v in value.items()}
     if isinstance(value, set):
-        return _sorted_items([_plain(v) for v in value])
+        return _sorted_items([plain_value(v) for v in value])
     if isinstance(value, (list, tuple)):
-        return [_plain(v) for v in value]
+        return [plain_value(v) for v in value]
     return value
 
 
@@ -311,6 +344,8 @@ class ValueRuntime:
         # With no seed the sequences still differ from node to node
         self._entropy = seed if seed is not None else np.random.SeedSequence().entropy
         self._streams: Dict[str, np.random.Generator] = {}
+        # The numbers drawn ahead, of each sequence that `_below` or `_numbers` reads
+        self._ahead: Dict[str, Union[Integers, Numbers]] = {}
         self._counters: Dict[str, int] = {}
         self._free = 0
         from desflow.values.template import numbers_of
@@ -394,6 +429,43 @@ class ValueRuntime:
             suffix: Text added to the place, to make a second stream for the same generator.
         """
         name = self._template_numbers.place(node._path) + suffix
+        if name in self._ahead:
+            self._ahead[name].end()  # the caller draws from the generator itself
+        return self._generator(name)
+
+    def _below(self, node: Gen) -> Callable[[int], int]:
+        """The function that gives `int(rng(node).integers(count))` for a count, faster.
+
+        Args:
+            node: The generator.
+        """
+        return self._drawn_ahead(node, Integers).below
+
+    def _numbers(self, node: Gen) -> Numbers:
+        """The numbers of a distribution, from the sequence of a generator.
+
+        Args:
+            node: The generator.
+        """
+        return self._drawn_ahead(node, Numbers)
+
+    def _drawn_ahead(self, node: Gen, kind: Type[_Ahead]) -> _Ahead:
+        """What draws the sequence of a generator ahead. Only the first kind that reads a
+        sequence draws ahead: with another one, or a reader of the generator itself,
+        each number is drawn alone."""
+        name = self._template_numbers.place(node._path)
+        found = self._ahead.get(name)
+        if type(found) is kind:
+            return found
+        if found is not None:
+            found.end()
+        is_new = name not in self._streams  # which `_generator` puts there
+        made = kind(self._generator(name), ahead=is_new)
+        self._ahead[name] = made
+        return made
+
+    def _generator(self, name: str) -> np.random.Generator:
+        """The generator of a sequence, wherever its draws ahead have left it."""
         generator = self._streams.get(name)
         if generator is None:
             sequence = np.random.SeedSequence(self._entropy, spawn_key=stream_key(name))
@@ -459,6 +531,8 @@ class ValueRuntime:
         Args:
             value: The value.
         """
+        if type(value) is dict and SCALAR_TYPES.issuperset(map(type, value.values())):
+            return value.copy()
         return copy.deepcopy(value) if isinstance(value, (dict, list)) else value
 
     def condition(self, node: Gen, text: str, scope: Scope) -> bool:
@@ -506,7 +580,7 @@ class ValueRuntime:
             ValueGenerationError: If a generator cannot give a value. The message
                 names the file, the line and the generator.
         """
-        if type(node) in _SCALAR_TYPES:
+        if type(node) in SCALAR_TYPES:
             return node
         if isinstance(node, Gen):
             found = self._prepared.get(id(node))
@@ -545,7 +619,7 @@ class ValueRuntime:
         Returns:
             Callable[[Any], Any]: A function of the scope.
         """
-        if type(value) in _SCALAR_TYPES:
+        if type(value) in SCALAR_TYPES:
             return lambda _scope: value
         if isinstance(value, Gen):
             return self._prepare(value).value  # type: ignore[no-any-return]
@@ -574,7 +648,7 @@ class ValueRuntime:
                 if isinstance(item, Gen)
                 and (item.omit_rate is not None or item.omit_when is not None)
                 else None,
-                None if type(item) in _SCALAR_TYPES else self.reader(item),
+                None if type(item) in SCALAR_TYPES else self.reader(item),
                 item,
             )
             for key, item in fields.items()
@@ -607,7 +681,8 @@ class ValueRuntime:
                 short = item.short(self)
             if short is not None:
                 text, values = short
-                names = {name: f"{name}_{at}" for name in values}
+                # A prefix keeps them apart from the names of this function
+                names = {name: f"short_{name}_{at}" for name in values}
                 known.update((names[name], value) for name, value in values.items())
                 text = text.format(**names)
             else:
@@ -649,7 +724,7 @@ class ValueRuntime:
                 made = draw(scope)
             except ArithmeticError as exc:
                 raise node.fail(f"the result cannot be computed: {exc}") from None
-            return made if type(made) in _SCALAR_TYPES else _plain(made)
+            return made if type(made) in SCALAR_TYPES else plain_value(made)
 
         return self._keep(_Prepared(node, value, draw))
 
@@ -722,7 +797,7 @@ class ValueRuntime:
         ):
             # The value is made from vars that the caller draws again on a repeat, and
             # draws nothing itself, so drawing it again here would give the same value
-            value = _plain(self._draw(node, scope))
+            value = plain_value(self._draw(node, scope))
             key = repr(value)
             if key in seen:
                 raise UniqueRepeat(node)
@@ -730,7 +805,7 @@ class ValueRuntime:
             self._try_seen.append((node._path, key))
             return value
         for _ in range(_UNIQUE_TRIES):
-            value = _plain(self._draw(node, scope))
+            value = plain_value(self._draw(node, scope))
             key = repr(value)
             if key not in seen:
                 seen.add(key)
@@ -829,7 +904,7 @@ class ValueRuntime:
         # The draw comes from this generator's own sequence, so it leaves the draws of
         # the service itself unchanged
         family = get_distribution(config.dist)
-        value = max(MIN_DELAY, family.draw(config, self.rng(node)))
+        value = max(MIN_DELAY, self._numbers(node).next(family, config))
         # Without an incident the value keeps its type, such as a whole number
         return value if config.factor == 1 else value * config.factor
 
@@ -1245,8 +1320,9 @@ class ValueRuntime:
             raise node.fail(f"task '{node.task}': {exc.args[0]}") from None
 
     def lookup_of(self, node: Lookup) -> Callable[[Any], Any]:
-        """The function that gives the values of a `lookup`. A plain one, which draws a
-        row at random over all the rows kept, takes the short way.
+        """The function that gives the values of a `lookup`. A plain lookup, which draws a
+        row at random over all the rows kept or over the newest row of each value, takes
+        the short way.
 
         Args:
             node: The generator.
@@ -1254,16 +1330,55 @@ class ValueRuntime:
         Returns:
             Callable[[Any], Any]: A function of the scope.
         """
+        return self._lookup_and_kind(node)[0]
+
+    def _borrower(self, value: Any) -> Callable[[Any], Any]:
+        """`reader` for a var that nothing but generators read. Each of them copies what
+        it takes, so a row of the history needs no copy of its own.
+
+        Args:
+            value: The value of the var.
+
+        Returns:
+            Callable[[Any], Any]: A function of the scope.
+        """
+        if (
+            type(value) is Lookup
+            and _is_latest_lookup(value)
+            and value.path is None
+            and value.null_rate is None
+            and not value.unique
+        ):
+            return self._latest_lookup(value, copies=False)
+        return self.reader(value)
+
+    def _lookup_and_kind(self, node: Lookup) -> Tuple[Callable[[Any], Any], bool]:
+        """The function that gives the values of a `lookup`, and whether they are plain
+        data already.
+
+        Args:
+            node: The generator.
+
+        Returns:
+            Tuple[Callable[[Any], Any], bool]: A function of the scope, and whether what
+                it gives needs no `plain_value`.
+        """
+        if _is_latest_lookup(node):
+            return self._latest_lookup(node), True
+        return self._row_lookup(node), False
+
+    def _row_lookup(self, node: Lookup) -> Callable[[Any], Any]:
+        """`lookup_of` for any other lookup."""
         if not _is_plain_lookup(node):
             return lambda scope: self.lookup(node, scope)
-        integers, kept, copied = self.rng(node).integers, self._kept, self.copy
+        below, kept, copied = self._below(node), self._kept, self.copy
         task, path = node.task, node.path
 
         def draw(scope: Any) -> Any:
             rows = kept.get(task)
             if not rows:
                 return self.lookup(node, scope)  # which raises the error
-            row = rows.at(integers(len(rows)))[1]
+            row = rows.at(below(len(rows)))[1]
             try:
                 return copied(part_of(row, path))
             except KeyError as exc:
@@ -1281,9 +1396,9 @@ class ValueRuntime:
             if not entries or rows is None:
                 return self.lookup(node, scope)  # which raises the error
             start = rows.start
-            row = entries[start + int(integers(len(entries) - start))][1]
+            row = entries[start + below(len(entries) - start)][1]
             value = row.get(path, _MISSING)
-            if type(value) in _SCALAR_TYPES:
+            if type(value) in SCALAR_TYPES:
                 return value
             try:
                 return copied(part_of(row, path))
@@ -1291,6 +1406,37 @@ class ValueRuntime:
                 raise node.fail(f"task '{task}': {exc.args[0]}") from None
 
         return draw_field
+
+    def _latest_lookup(self, node: Lookup, copies: bool = True) -> Callable[[Any], Any]:
+        """`lookup_of` for a row at random among the newest row of each value. Without
+        `copies`, a row of plain values is the one of the history."""
+        below, kept, copied = self._below(node), self._kept, self.copy
+        task, path, by = node.task, node.path, node.latest_by
+        assert by is not None
+        found: List[Any] = []
+        entries: Dict[Any, Tuple[int, Mapping[str, Any]]] = {}
+
+        def draw(scope: Any) -> Any:
+            nonlocal found, entries
+            if not found:
+                rows = kept.get(task)
+                if not rows or not len(rows.latest(by)):
+                    return self.lookup(node, scope)  # which raises the error
+                # The same two objects for the whole run
+                found, entries = rows.latest(by).held
+            row = entries[found[below(len(found))]][1]
+            if (
+                path is None
+                and type(row) is dict
+                and SCALAR_TYPES.issuperset(map(type, row.values()))
+            ):
+                return row.copy() if copies else row
+            try:
+                return plain_value(copied(row if path is None else part_of(row, path)))
+            except KeyError as exc:
+                raise node.fail(f"task '{task}': {exc.args[0]}") from None
+
+        return draw
 
     def _choose(
         self, node: Lookup, pool: "_Pool", used: Optional[Set[int]]
@@ -1568,6 +1714,13 @@ def _is_plain_lookup(node: Lookup) -> bool:
     )
 
 
+def _is_latest_lookup(node: Lookup) -> bool:
+    """Whether a `lookup` draws a row at random over the newest row of each value."""
+    return node.latest_by is not None and not (
+        node.distinct or node.histogram is not None or node.strategy != "random"
+    )
+
+
 class _Rows(_Pool):
     """The last rows of one task, oldest first, each with a sequence number."""
 
@@ -1618,7 +1771,7 @@ class _Rows(_Pool):
         """Adds a row's value to a column. A row without the field, or with a list or a
         mapping in it, ends the column: it stays empty, and `lookup` reads the rows."""
         value = row.get(field, _MISSING)
-        if type(value) in _SCALAR_TYPES:
+        if type(value) in SCALAR_TYPES:
             cells.append(value)
         else:
             cells.clear()
@@ -1678,6 +1831,11 @@ class _Latest(_Pool):
 
     def __len__(self) -> int:
         return len(self._values)
+
+    @property
+    def held(self) -> Tuple[List[Any], Dict[Any, Tuple[int, Mapping[str, Any]]]]:
+        """The values, and the entry of each, which change as rows come and go."""
+        return self._values, self._by_value
 
     def at(self, index: int) -> Tuple[int, Mapping[str, Any]]:
         """The entry at an index; the order is the order the values first appeared in,
@@ -1753,7 +1911,7 @@ class _FakerCall:
 
         def call(*args: Any, **kwargs: Any) -> Any:
             try:
-                return _plain(method(*args, **kwargs))
+                return plain_value(method(*args, **kwargs))
             except (TypeError, ValueError, AttributeError) as exc:
                 raise self._node.fail(f"fake '{name}': {exc}") from None
 

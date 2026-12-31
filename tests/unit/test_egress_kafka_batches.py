@@ -78,6 +78,7 @@ class Producer:
         return self._delivery(topic, keys)
 
     async def send(self, topic, value=None, key=None):
+        await self.partitions_for(topic)
         if value is not None and len(value) > 1_048_576:
             raise MessageSizeTooLargeError()
         self.single.append((topic, key, value))
@@ -297,6 +298,45 @@ def test_a_plain_record_gives_the_message_of_the_general_path(keep):
     lost, sink.lost_records = sink.lost_records, 0
     expected = [found for found in map(sink._message, records) if found is not None]
     assert given == expected and lost == sink.lost_records == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("partitions", [1, 3])
+async def test_records_given_together_fill_the_batches_of_records_given_alone(
+    partitions,
+):
+    """The next record of a topic with one partition goes to the open batch of the last
+    one with nothing looked up. Topics that alternate, full batches, records with no key,
+    with no value or too large, and a topic that Kafka does not have change nothing."""
+    random.seed(partitions)
+    messages = []
+    for number in range(600):
+        topic = random.choice(["orders"] * 6 + ["parcels", "missing"])
+        key = None if random.random() < 0.03 else b"k%d" % random.randrange(40)
+        value = None if random.random() < 0.03 else b"%d" % number
+        if value and random.random() < 0.02:
+            value = value.ljust(1_048_570)
+        messages.append((topic, key, value))
+    seen = []
+    for together in (600, 7, 1):
+        producer = Producer(partitions=partitions, room=9)
+        with patch("desflow.connectors.egress.kafka.AIOKafkaProducer"):
+            sink = KafkaEgress("localhost:9092", topic_policy="manual")
+        sending = _Sending(sink, producer)
+        for start in range(0, 600, together):
+            await sending.add(messages[start : start + together])
+        await sending.flush()
+        assert sending.unconfirmed == 0
+        # A topic is asked for again in each call, so only the order across topics differs
+        seen.append(
+            (
+                sorted(producer.taken, key=lambda taken: taken[:2]),
+                producer.single,
+                sink.lost_records,
+            )
+        )
+    assert seen[0] == seen[1] == seen[2]
+    assert len(seen[0][0]) > 40 and len(seen[0][1]) > 10 and seen[0][2] > 40
 
 
 @pytest.mark.asyncio

@@ -266,8 +266,7 @@ EXAMPLES: Dict[str, Example] = {
             _three("fitting.yaml", "fitting_example.py", "packing_fit.yaml"),
             extras="fit",
             shared=["packing_times.csv"],
-            yaml_command="desflow fit ../packing_times.csv --column packing_seconds "
-            "--lower 0 --out packing_fit.yaml && desflow run fitting.yaml",
+            yaml_command="desflow run fitting.yaml",
         ),
         Example(
             "related-records",

@@ -14,6 +14,7 @@ import os
 import shutil
 import sys
 import tempfile
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
@@ -24,6 +25,9 @@ from desflow.blueprint.loader import entry_modules
 from desflow.builder.context import SimulationContext, parts_of
 from desflow.builder.low_level import LowLevelModel
 from desflow.utils import is_builder_file
+
+# Whether a Python entry is being imported
+_loading: ContextVar[bool] = ContextVar("loading", default=False)
 
 # Each Python entry is imported under a new name, so two loads never share a module
 _entry_numbers = itertools.count()
@@ -109,6 +113,12 @@ def _environment(variables: Mapping[str, str]) -> Iterator[None]:
                 os.environ[name] = value
 
 
+def is_loading() -> bool:
+    """Whether the code that calls this runs because `load_context` imports its file. A
+    split model that runs itself then would start its processes from each of them."""
+    return _loading.get()
+
+
 def forget_module(context: SimulationContext) -> None:
     """Drops the module of a Python file whose run has ended, so many runs of one file
     do not keep many copies of it.
@@ -166,10 +176,12 @@ def _python_context(path: Path) -> SimulationContext:
     sys.modules[name] = module
     folder = str(path.parent)
     sys.path.insert(0, folder)
+    token = _loading.set(True)
     try:
         with entry_modules(path.parent):
             spec.loader.exec_module(module)
     finally:
+        _loading.reset(token)
         sys.path.remove(folder)
 
     context = _defined(module, path)
@@ -213,4 +225,11 @@ def _context_of(found: Union[SimulationContext, LowLevelModel]) -> SimulationCon
     """A context as it is, or a new one with the low-level model."""
     if isinstance(found, SimulationContext):
         return found
-    return SimulationContext(sim_id=found.sim_id).add_low_level(found.function)
+    factor = found.factor
+    if factor is None:
+        factor = 1.0 if found.split is None else 0.0
+    context = SimulationContext(sim_id=found.sim_id, factor=factor)
+    defaults = parts_of(context).defaults
+    defaults.split = found.split
+    defaults.factor_is_given = found.factor is not None
+    return context.add_low_level(found.function)

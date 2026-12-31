@@ -74,6 +74,8 @@ plugins:
   # redirect leads to another.
   - redirects:
       redirect_maps:
+        # 1.13.0: the group Performance holds the figures and the profile
+        reference/performance.md: reference/performance/speed-figures.md
         # 1.12.0: a page's folder is its place in the menu
         installation.md: get-started/installation.md
         user-guide/writing-a-model/index.md: get-started/yaml-or-python.md
@@ -116,9 +118,11 @@ plugins:
         user-guide/tasks-and-processes/decisions.md: build-a-model/custom-logic-in-code/external-decisions.md
         user-guide/resources/custom-resource-types.md: build-a-model/custom-logic-in-code/custom-resource-types.md
         how-to/analysis/fit-a-distribution.md: build-a-model/build-from-your-data/fit-a-distribution.md
-        user-guide/model-parts/arrivals-from-data.md: build-a-model/build-from-your-data/replay-recorded-arrivals.md
+        user-guide/model-parts/arrivals-from-data.md: build-a-model/when-things-happen/replay-recorded-arrivals.md
+        build-a-model/build-from-your-data/replay-recorded-arrivals.md: build-a-model/when-things-happen/replay-recorded-arrivals.md
         user-guide/model-parts/event-logs.md: build-a-model/build-from-your-data/discover-a-model.md
-        how-to/analysis/build-from-a-log.md: build-a-model/build-from-your-data/packing-line.md
+        how-to/analysis/build-from-a-log.md: build-a-model/build-from-your-data/discover-a-model.md
+        build-a-model/build-from-your-data/packing-line.md: build-a-model/build-from-your-data/discover-a-model.md
         user-guide/model-parts/log-sources.md: build-a-model/build-from-your-data/log-sources-and-formats.md
         user-guide/writing-a-model/best-practices.md: build-a-model/best-practices.md
         user-guide/results/index.md: run-a-study/index.md
@@ -544,6 +548,7 @@ nav:
       - When Things Happen:
           - Arrivals and Services: build-a-model/when-things-happen/arrivals-and-services.md
           - Start Entities: build-a-model/when-things-happen/start-entities.md
+          - Replay Recorded Arrivals: build-a-model/when-things-happen/replay-recorded-arrivals.md
           - Scenarios and Incidents: build-a-model/when-things-happen/scenarios-and-incidents.md
           - Opening Hours and Rush Times: build-a-model/when-things-happen/opening-hours-and-rush-times.md
       - Tasks and Routes:
@@ -583,10 +588,8 @@ nav:
       - Build from Your Data:
           - build-a-model/build-from-your-data/index.md
           - Discover a Model: build-a-model/build-from-your-data/discover-a-model.md
-          - "Example: Packing Line": build-a-model/build-from-your-data/packing-line.md
-          - Log Sources and Formats: build-a-model/build-from-your-data/log-sources-and-formats.md
           - Fit a Distribution: build-a-model/build-from-your-data/fit-a-distribution.md
-          - Replay Recorded Arrivals: build-a-model/build-from-your-data/replay-recorded-arrivals.md
+          - Log Sources and Formats: build-a-model/build-from-your-data/log-sources-and-formats.md
       - Best Practices: build-a-model/best-practices.md
   - Run a Study:
       - run-a-study/index.md
@@ -622,6 +625,7 @@ nav:
       - Size and Speed:
           - Stop After a Count: generate-and-send-data/size-and-speed/stop-after-a-count.md
           - Long and Large Runs: generate-and-send-data/size-and-speed/long-and-large-runs.md
+          - Runs That Share Data: generate-and-send-data/size-and-speed/runs-that-share-data.md
           - Tune Performance: generate-and-send-data/size-and-speed/tune-performance.md
       - Write Records Out:
           - Choose a Sink (Egress): generate-and-send-data/write-records-out/choose-a-sink.md
@@ -774,6 +778,7 @@ nav:
           - desflow check: cli/check.md
           - desflow test: cli/test.md
           - desflow explain: cli/explain.md
+          - desflow profile: cli/profile.md
       - Studies:
           - desflow experiment: cli/experiment.md
           - desflow report: cli/report.md
@@ -809,7 +814,9 @@ nav:
           - Resource Classes: reference/api/resources.md
           - Connector Classes: reference/api/connectors.md
           - Server Classes: reference/api/server.md
-      - Performance: reference/performance.md
+      - Performance:
+          - Speed Figures: reference/performance/speed-figures.md
+          - Read a Profile: reference/performance/read-a-profile.md
       - SimPy:
           - Coming from SimPy: reference/simpy/coming-from-simpy.md
           - SimPy Compatibility: reference/simpy/simpy-compatibility.md

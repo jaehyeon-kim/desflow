@@ -17,7 +17,7 @@ Save the files from [Full Files](#full-files) in one folder, with the three file
     desflow fit packing_times.csv --column packing_seconds --lower 0 --out fitted/packing.yaml --plot fit.png
     ```
 
-    `packing_times.csv`, in [Full Files](#full-files), has a column `packing_seconds` with the 40 times. `--out` writes the best candidate's settings, and `--plot` draws the data against it.
+    `packing_times.csv`, in [Full Files](#full-files), has a column `packing_seconds` with the 40 times. `--out` writes the best candidate's settings, and `--plot` draws the data against it. `--column` is deprecated, so desflow prints a warning. With an event log, use `--activity`, as [Fit a Distribution](../../build-a-model/build-from-your-data/fit-a-distribution.md) shows.
 
 === "Builder"
 
@@ -63,7 +63,7 @@ Look at two columns:
 
 [AIC and the KS Test](../../cli/fit.md#aic-and-the-ks-test) explains both scores.
 
-**A fit treats each time as independent of the one before.** Real times can depend on each other, for example several large orders in a row. The model then makes shorter queues than the shop has. Keep the times in the order in which you measured them, because `desflow fit` [warns](../../build-a-model/build-from-your-data/fit-a-distribution.md#quality-of-the-fit) when they rise or fall along the file, or when neighbours are alike.
+**A fit treats each time as independent of the one before.** Real times can depend on each other, for example several large orders in a row. The model then makes shorter queues than the shop has. Keep the times in the order in which you measured them, because `desflow fit` [warns](../../build-a-model/build-from-your-data/fit-a-distribution.md#judge-the-quality-of-the-fit) when they rise or fall along the file, or when neighbours are alike.
 
 ---
 

@@ -4,6 +4,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 
 from desflow.config import MIN_DELAY
+from desflow.core.draws import Gaps, Numbers
 from desflow.models.distributions import DISTRIBUTIONS, get_distribution
 from desflow.models.params import DistributionConfig
 
@@ -82,6 +83,10 @@ class Sampler:
             None if self._seed_sequence is None else self._seed_sequence.entropy  # type: ignore[assignment]
         )
         self._generators: Dict[str, np.random.Generator] = {}
+        # The exponential times drawn ahead, of each sequence that only `sample` reads
+        self._gaps: Dict[str, Gaps] = {}
+        # The same for a sequence whose first draw was of another family
+        self._numbers: Dict[str, Numbers] = {}
 
     def generator(self, name: str) -> Optional[np.random.Generator]:
         """
@@ -99,6 +104,13 @@ class Sampler:
                 time; None when the sampler draws nothing at random. A sampler made
                 from a generator without a seed sequence returns that generator.
         """
+        ahead = self._gaps.pop(name, None) or self._numbers.pop(name, None)
+        if ahead is not None:
+            ahead.end()  # the caller draws from the generator itself
+        return self._generator(name)
+
+    def _generator(self, name: str) -> Optional[np.random.Generator]:
+        """The generator of a sequence, wherever its draws ahead have left it."""
         if self._seed_sequence is None:
             return self.rng
         generator = self._generators.get(name)
@@ -150,9 +162,13 @@ class Sampler:
         if config.dist == "exponential" and config.factor == 1:
             # The usual gap between arrivals, drawn for every entity. The same draw as
             # below, without the calls around it
-            known = self._generators.get(config.stream)  # type: ignore[arg-type]
-            if known is not None:
-                gap = known.exponential(1.0 / config.rate)  # type: ignore[operator]
+            gaps = self._gaps.get(config.stream)  # type: ignore[arg-type]
+            if gaps is not None:
+                for unit in gaps.ahead:
+                    break
+                else:
+                    unit = gaps.more()
+                gap = unit * (1.0 / config.rate)  # type: ignore[operator]
                 return gap if gap > min_delay else min_delay
         # The parameters were checked by DistributionConfig and by the registry on
         # every live update, so the ones each family uses are set and in range.
@@ -164,9 +180,23 @@ class Sampler:
             drawn = family.draw(config, rng)
         else:
             stream = config.stream
-            if stream is not None:
-                rng = self._generators.get(stream) or self.generator(stream)
-            drawn = family.draw(config, rng)  # type: ignore[arg-type]
+            numbers = self._numbers.get(stream)  # type: ignore[arg-type]
+            if stream is not None and numbers is None:
+                gaps = self._gaps.get(stream)
+                if gaps is not None:
+                    gaps.end(for_good=False)
+                elif self._seed_sequence is not None and stream not in self._generators:
+                    # The first draw, so nobody else has the generator
+                    if config.dist == "exponential":
+                        self._gaps[stream] = Gaps(self._generator(stream))  # type: ignore[arg-type]
+                    elif family.block is not None and config.edges is None:
+                        numbers = Numbers(self._generator(stream))  # type: ignore[arg-type]
+                        self._numbers[stream] = numbers
+                rng = self._generator(stream)
+            if numbers is not None:
+                drawn = numbers.next(family, config)
+            else:
+                drawn = family.draw(config, rng)  # type: ignore[arg-type]
         factor = config.factor
         if factor != 1:
             drawn = max(min_delay, drawn) * factor

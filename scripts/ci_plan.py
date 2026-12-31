@@ -7,7 +7,8 @@ when it merges, so `main` holds the code it tested, and a push to `main`
 - the normal suite, on Python 3.11 to 3.15, every version desflow supports, on Ubuntu,
   and on Python 3.12 on Windows. Each system has three jobs, named for what they test:
   the comparison with SimPy, the connectors and the server, and the rest of the package.
-  They take about the same time. The tests marked `every_model` run on the small set of
+  They take about the same time, except the last one on Windows, which is slower and
+  runs as two halves. The tests marked `every_model` run on the small set of
   models only (tests/small_set.py). On four of the systems the comparison with SimPy
   runs every known case against its original program (`--every-original`), because some
   failed on one version only. The Python 3.11 jobs install the lowest Pydantic that
@@ -164,11 +165,13 @@ def unit_jobs() -> List[Dict]:
         else:
             label, every = "SimPy comparison", []
         jobs.append(_job(label, *system, SIMPY, args=every))
-        jobs.append(
-            _job(
-                "Engine, builder, YAML and commands", *system, "tests/unit", args=others
-            )
-        )
+        label, halves = "Engine, builder, YAML and commands", 2
+        if system == WINDOWS:
+            for half in range(1, halves + 1):
+                part, share = f"{label}, half {half}", f"{half}/{halves}"
+                jobs.append(_job(part, *system, "tests/unit", share=share, args=others))
+        else:
+            jobs.append(_job(label, *system, "tests/unit", args=others))
         jobs.append(_job("Connectors and server", *system, " ".join(connectors)))
     for number, system in enumerate(systems, 1):
         jobs.append(

@@ -98,7 +98,11 @@ NOT_VERIFIED: Dict[str, str] = {
 # Models at a utilization of 0.9, whose queue and wait vary so much between seeds that
 # five replications of 5000 seconds differ from the formula for some seeds (3 of 6 seeds
 # checked); ten times as long agrees for 5 of the 6
-LONGER_RUN = {"file:examples/gallery/urgent_tickets_are_served_first.yaml": 50000.0}
+LONGER_RUN = {
+    "file:examples/gallery/urgent_tickets_are_served_first.yaml": 50000.0,
+    # An order every 6 minutes, so 5000 seconds hold about 14
+    "file:docs/snippets/yaml/fit_a_distribution.yaml": 576000.0,
+}
 
 
 @pytest.mark.every_model

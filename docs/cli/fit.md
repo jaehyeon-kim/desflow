@@ -1,6 +1,26 @@
 # desflow fit
 
-Finds the distribution that fits your measured times. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. The `fitting` example holds 40 packing times:
+Writes a model of one step from an event log: how often a case reaches the step, how long it takes, and who does it. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. [shop_log.csv](../assets/data/shop_log.csv) holds 1,661 orders of a shop, one row for each step of an order:
+
+```bash
+desflow fit shop_log.csv --activity pack
+```
+
+It writes the model to `fitted.yaml`, and prints a report: every distribution it tried, the arrivals, the people with their hours, and a comparison of one run with the log. [Fit a Distribution](../build-a-model/build-from-your-data/fit-a-distribution.md) reads this report line by line. These commands set more:
+
+```bash
+# Name each column, the time zone and the file, and do not compare a run with the log
+desflow fit shop_log.csv --activity pack --case case_id --activity-column activity --start start_time --end end_time --enabled enabled_time --resource resource --timezone Europe/Amsterdam --no-run --out pack.yaml
+
+# An order every 10 minutes, and three packers
+desflow fit shop_log.csv --activity pack --every 10min --capacity 3 --out pack.yaml --force
+```
+
+The log can be a CSV, Parquet, JSON Lines, XES or OCEL file, a folder, or a path in cloud storage. A YAML file describes one in PostgreSQL, Iceberg or Kafka. [Log Sources and Formats](../build-a-model/build-from-your-data/log-sources-and-formats.md) shows each. For the whole process, use [`desflow discover`](discover.md).
+
+## Fit a Column of Times
+
+`--column` fits one column of a CSV file, and writes only the settings of the best distribution. **It is deprecated**, and prints a warning: use `--activity` with a log, or `fit_column` in Python for a plain list of times. The `fitting` example holds 40 packing times:
 
 ```bash
 desflow examples get fitting --api yaml
@@ -30,7 +50,7 @@ A lower [AIC](#aic-and-the-ks-test) is a better fit. The `triangular` has the lo
 
 === "YAML"
 
-    `--out packing_fit.yaml` writes the best fit, and the blueprint includes the file:
+    `--out packing_fit.yaml` writes the best fit, and the blueprint includes the file. A model that `--activity` wrote has the fit in its `services` already:
 
     ```yaml title="examples/yaml/fitting.yaml:include"
     services:
@@ -91,7 +111,7 @@ The 40 packing times of the tutorial are fitted, and a shop with two packers run
         cd fitting/yaml
 
         # 3. Run it
-        desflow fit ../packing_times.csv --column packing_seconds --lower 0 --out packing_fit.yaml && desflow run fitting.yaml
+        desflow run fitting.yaml
         ```
 
     === "pip"
@@ -105,10 +125,10 @@ The 40 packing times of the tutorial are fitted, and a shop with two packers run
         cd fitting/yaml
 
         # 3. Run it
-        desflow fit ../packing_times.csv --column packing_seconds --lower 0 --out packing_fit.yaml && desflow run fitting.yaml
+        desflow run fitting.yaml
         ```
 
-    The file the fit writes, which the download already holds:
+    The fit of the 40 times is in the download:
 
     ```yaml title="examples/yaml/packing_fit.yaml"
     # Fitted by desflow fit from packing_times.csv, column packing_seconds: triangular, from
@@ -200,18 +220,28 @@ The 40 packing times of the tutorial are fitted, and a shop with two packers run
 
 | Command option | `fit_column` argument | What it sets | Default |
 |---|---|---|---|
-| `--column` | | the CSV column to fit | required |
-| `--unit` | `unit` | the data's unit: `ms`, `s`, `min` or `h`; the settings are always in seconds | `s` |
+| `--activity` | | the step of the log to fit. Without it, the command lists the steps | |
+| `--every` | | the mean time between two cases while the step is open, in place of what the log shows | from the log |
+| `--capacity` | | how many cases the step serves at once, in place of what the log shows | from the log |
+| `--case`, `--activity-column`, `--start`, `--end`, `--enabled`, `--resource` | | the columns of the log | as in [Log Format](../build-a-model/build-from-your-data/discover-a-model.md#log-format) |
+| `--object` | | in an OCEL file, the kind of object that is a case. Such a log has no start times, so use `desflow discover`, which estimates them | |
+| `--timezone` | | the zone of times that have none, and of the hours of the day | `UTC` |
+| `--no-run` | | do not run the model to compare it with the log | off |
+| `--force` | | write over a model that exists | off |
+| `--column` | | deprecated: the CSV column to fit. It takes none of the options above | |
+| `--unit` | `unit` | the unit of `--lower` and `--upper`, and with `--column` of the data: `ms`, `s`, `min` or `h`; the settings are always in seconds | `s` |
 | `--candidates` | `candidates` | the families to try, such as `gamma,lognormal`; spaces around a name are ignored, and an unknown name is refused, quoted; `poisson` and `geometric` are skipped, as they count whole numbers | every family of times |
 | `--lower`, `--upper` | `lower`, `upper` | the plausible range, in the data's unit: a value outside it is invalid, and a family that can draw outside it is flagged; a NaN bound is refused | none |
-| `--bins` | `bins` | offer the empirical distribution as a histogram with this many bins | the values themselves |
+| `--bins` | `bins` | offer the empirical distribution as a histogram with this many bins | 20 with `--activity`, else the values themselves |
 | `--min-count` | `min_count` | the fewest values a family is fitted to | 20 |
 | `--tolerance` | `tolerance` | how far a fitted mean and standard deviation may be from the data's, as a share of the data's; NaN and a negative number are refused | 0.25 |
 | `--drop-invalid` | `drop_invalid` | leave invalid values out, counted, rather than stopping | off |
-| `--out` | `result.yaml()` | write the best candidate's settings as YAML | |
+| `--out` | `result.yaml()` | the file of the model. With `--column`, write the best candidate's settings as YAML | `fitted.yaml` with `--activity` |
 | `--plot` | `result.plot(path)` | draw the data against the best candidate | |
 
 A value that is no number, or outside `--lower` and `--upper`, stops the fit, unless you add `--drop-invalid`. The first line of the table says how many values were used, missing and invalid.
+
+A log that shows no arrivals or no start times stops the command too. The message names what is missing and the option that gives it.
 
 The command ends with status 0 when it found something, 1 when nothing was usable, and 2 when the input was wrong.
 
@@ -292,15 +322,12 @@ When you fit a distribution to measured times, `desflow fit` gives each candidat
         #
         # The YAML version of fitting_example.py, which --api builder downloads.
         # packing_fit.yaml holds the distribution desflow fit chose for the 40 packing times in
-        # ../packing_times.csv; the Quick Start runs the fit again, which writes the same file.
+        # ../packing_times.csv. fit_column in Python gives the same settings.
         # Two packers, and an order every 1.25 seconds on average (48 a minute, rate 0.8). The
         # run prints every event and the statistics, and ends after one simulation hour.
         #
         # Needs no containers.
-        # Fit and run it with:
-        #   desflow fit ../packing_times.csv --column packing_seconds --lower 0 \
-        #     --out packing_fit.yaml
-        #   desflow run fitting.yaml
+        # Run it with: desflow run fitting.yaml
 
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 

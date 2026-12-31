@@ -45,6 +45,7 @@ from desflow.core.environment import (
     in_zone,
     resolve_zone,
     schedule_urgent,
+    trigger,
 )
 from desflow.core.expressions import (
     ANY_NAME,
@@ -125,6 +126,12 @@ from desflow.core.streams import pace_problem
 from desflow.builder.daily import WEEK, has_daily
 from desflow.builder.incidents import run_incident
 from desflow.builder.scenario import check_step, run_scenario
+from desflow.builder.division import Common, Division, common_of
+from desflow.builder.split_checks import (
+    SplitRefused,
+    model_problem,
+    settings_problem,
+)
 from desflow.values.models import (
     Gen,
     values_adapter,
@@ -138,6 +145,7 @@ from desflow.values.models import Row as RowGenerator
 from desflow.values.template import bind as bind_values, looked_up
 from desflow.models import settings as kinds
 from desflow.models.scenario import Step
+from desflow.models.split import Split
 from desflow.models.params import (
     BreakdownConfig,
     IncidentConfig,
@@ -206,6 +214,8 @@ class RunDefaults:
             `{seed}`.
         sample_limit: The events a preview prints before it ends the run, for
             `desflow run --sample`.
+        preview: Whether the run prints its records in place of writing them to the
+            model's sinks, for `desflow run --sample` and `--stdout`.
         source: What builds the model again, a blueprint path or a function, so
             `analyze(verify=True)` can run a copy.
         observer: The program that hosts the run, such as `desflow serve`, as the
@@ -214,6 +224,15 @@ class RunDefaults:
         evaluation: The blueprint's `evaluation` block, as `pattern`.
         module: The name under which `load_context` imported the Python file the
             model came from.
+        split: How the model is split into runs in step, which `split()`, the blueprint's
+            `run.split` and a `LowLevelModel` set.
+        division: Which of these runs the next run of this context is; None runs the
+            model as one.
+        now: The moment that `now` and relative times of the blueprint count from.
+        factor_is_given: Whether the model says its pace, which a `LowLevelModel` need
+            not do.
+        split_error: Makes the error of a wrong split, from its place in the blueprint
+            and the message, so the message names the line.
     """
 
     until: Any = None
@@ -226,11 +245,17 @@ class RunDefaults:
     before_run: List[Callable[[], Any]] = dataclasses.field(default_factory=list)
     repeat_hint: Optional[str] = None
     sample_limit: Optional[int] = None
+    preview: bool = False
     source: Any = None
     observer: Optional[RunObserver] = None
     pattern: Optional[Dict[str, Any]] = None
     evaluation: Optional[Dict[str, Any]] = None
     module: Optional[str] = None
+    split: Optional[Split] = None
+    division: Optional[Division] = None
+    now: Optional[datetime] = None
+    factor_is_given: bool = True
+    split_error: Optional[Callable[[Tuple[Any, ...], str], Exception]] = None
 
 
 @dataclass(frozen=True)
@@ -296,8 +321,8 @@ class SimulationContext:
       `add_initial_arrival`, `add_arrival_replay`, `add_arrival_stream`, `add_signal`,
       `add_scenario`, `add_incident`,
       `add_step`, `add_readings`, `add_process`, `add_ingress`, `add_egress`,
-      `with_stats`, `with_batching`, `task`, `note_values`, `arrival_loop` and
-      `telemetry_loop`.
+      `with_stats`, `with_batching`, `task`, `note_values`, `arrival_loop`,
+      `telemetry_loop` and `split`.
     - **Checks made before a run:** `family_read_problem`, `compile_parameters`,
       `registry_paths` and `analyze`, which read the declarations;
       `analyze(verify=True)` also builds the model again and runs it. `start()`
@@ -518,6 +543,8 @@ class SimulationContext:
         # The generators' state for the run, made when the run is built; nothing
         # generates a value before that
         self.values: ValueRuntime = None  # type: ignore[assignment]
+        # What the scenario and the incidents of the run work with
+        self._common: Common = None  # type: ignore[assignment]
         # The functions add_process started, which explain shows as opaque nodes
         self._processes: List[Callable] = []
         # The function of a low-level model, and what puts its parameters back
@@ -590,6 +617,7 @@ class SimulationContext:
         context._defaults.segments = _segment_plan(run)
         context._defaults.steps = run.steps
         context._defaults.sync = run.sync
+        context._defaults.split = None if run.split is None else run.split.setting()
         if preview is None:
             context._defaults.before_run = list(run.before)
         elif run.before:
@@ -1450,11 +1478,11 @@ class SimulationContext:
     def _run_scenario(self, context: "SimulationContext"):
         """The scenario process: `run_scenario` with this run's until."""
         return run_scenario(
-            self.env,
+            self._common.env,
             self._scenario_steps,
             until=self._run.until,
             interrupt=self.interrupt,
-            evaluate=self._evaluate_free,
+            evaluate=self._common.evaluate,
             switch=self._run.arrivals.set_arrivals,
             drains=self._run.daily_drain,
         )
@@ -2525,6 +2553,97 @@ class SimulationContext:
         self._low_level = function
         return self
 
+    def split(
+        self,
+        runs: int,
+        window: Union[int, float, str, None] = None,
+        share: Sequence[str] = (),
+        add: Sequence[str] = (),
+        own: Sequence[str] = (),
+    ) -> "SimulationContext":
+        """
+        Splits the model into several runs that go on in step and end as one job.
+
+        `run()` and `desflow run` then start one process for each run. The arrivals are
+        divided over the runs, so the runs together make the entities of one run. At the
+        end of each window every run receives the changes that the others made to the
+        shared parts, in one order, so all runs hold the same values. A job with the
+        same seed, runs and window gives the same records each time.
+
+        A part is named as in a blueprint: `tasks.set_status`, `variables.stock`,
+        `resources.packers`, `arrivals.orders`. A queue cannot be shared, so a resource
+        is named in `own`, where each run has its own. An arrival in `own` starts in
+        every run, and the model divides it itself with `part()`.
+
+        `start()`, `replicate` and `desflow test` run the model as one.
+
+        Args:
+            runs: How many runs. 1 runs the model as one.
+            window: The simulated time after which a run sees the changes of the others,
+                in seconds or as a duration such as `"1 hour"`. It is needed with more
+                than one run.
+            share: The tasks whose rows, and the variables whose values, every run sees.
+                The last change holds.
+            add: The variables that hold numbers and whose changes are added up.
+            own: The parts that each run has for itself. A `*` at the end of a name
+                stands for any ending.
+
+        Returns:
+            SimulationContext: The current instance for method chaining.
+
+        Raises:
+            ValueError: If a setting is not of this form, or a name is in two lists. A
+                name the model does not have, and a part that needs a rule and has none,
+                are refused before the runs start.
+
+        Example:
+            ```python
+            app.split(runs=4, window="1 hour", share=["variables.status"])
+            ```
+        """
+        self._defaults.split = Split(runs, window, list(share), list(add), list(own))
+        return self
+
+    def _check_split(
+        self,
+        split: Split,
+        until: Any,
+        stop: Any = None,
+        segments: Any = None,
+        steps: bool = False,
+        needs_until: bool = True,
+    ) -> None:
+        """Refuses a model that cannot be split as `split` says, before a run starts.
+
+        Args:
+            split: The split.
+            until: The end of the run.
+            stop: The stop condition of the run.
+            segments: The segments of the run.
+            steps: Whether the run publishes a reading after each event.
+            needs_until: False when a later `run(until=...)` can still give the end.
+
+        Raises:
+            SplitRefused: With the first problem. A blueprint raises a
+                `BlueprintError` that names the line.
+            ValueError: If the model itself is wrong, as `start()` refuses it.
+        """
+        self._check_tasks()
+        problem = settings_problem(
+            split,
+            until=1.0 if until is None and not needs_until else until,
+            stop=stop,
+            segments=segments,
+            steps=steps,
+            factor=self.factor,
+            go_live_at=self.go_live_at,
+        ) or model_problem(split, parts_of(self), self.sim_id, scratch_registry(self))
+        if problem is not None:
+            error = self._defaults.split_error
+            if error is not None:
+                raise error(problem.where, problem.message)
+            raise SplitRefused(problem.message)
+
     # ==========================================
     # RUNTIME HELPERS (For Raw Generators)
     # ==========================================
@@ -3305,7 +3424,27 @@ class SimulationContext:
             SignalFailed: If the signal that `stop` names fails. Any exception of a
                 failed stop event is raised the same way. The run closes first, and
                 the sinks receive the records.
+            SplitRefused: If the model has a split and cannot be run in several
+                processes. It is a `ValueError`.
+            SplitFailed: If one of the runs of a split fails. The others are stopped,
+                and close their sinks. It is a `RuntimeError`.
         """
+        split = self._defaults.split
+        if split is not None and split.runs > 1:
+            # Imported here: the job loads the model again, which imports this module
+            from desflow.split.job import run_script
+
+            run_script(
+                self,
+                until=until,
+                stop=stop,
+                drain=drain,
+                on_unhandled_failure=on_unhandled_failure,
+                segments=segments,
+                steps=steps,
+                sync=sync,
+            )
+            return None
         self.start(
             until,
             stop,
@@ -3425,6 +3564,21 @@ class SimulationContext:
                 return None  # a `row` with on_end: stop ended the run
         segment = schedule_urgent(env, simpy.Event(env), until - env.now)
         return self._advance_to(segment)
+
+    def _end_window(self, until: Union[int, float]) -> None:
+        """Runs a run of a split to the end of a window, which goes before every event
+        of its time, an urgent one too. An event due at `until` then runs in the next
+        window, after the changes of the other runs.
+
+        Args:
+            until: The end of the window, a reading of the clock.
+        """
+        env = self.env
+        event = env.internal_event()
+        trigger(event, True, None)
+        first: Any = -math.inf  # a signal can have any whole number as its priority
+        env.schedule(event, priority=first, delay=until - env.now)  # type: ignore[arg-type]
+        self.advance(event)
 
     def _run_plan(self) -> None:
         """Runs the blueprint's `run.segments` or `run.steps` before `finish()` runs the
@@ -3890,14 +4044,18 @@ class SimulationContext:
             self._env._observe(self._defaults.observer, self.warmup)
         # The callbacks of this run, in place before the overrides are applied
         self._env.registry.on_change.extend(self.on_change)
+        division = self._defaults.division
+        if division is not None:
+            division.number_instances(self._run)
+            division.name_readings(self._env, self.sim_id)
         # One random sequence per distribution, all from the run's seed
-        seed = self._run_seed(settings.seed)
+        seed = self._run_seed(settings.seed) if division is None else division.run_seed
         self.sampler = Sampler(seed=seed)
         # Fresh counters, vars_once and unique history for every run; each generator
         # draws from a sequence of its own, made from the seed, never the sampler's
         self._scope = LiveScope(self._env, self._run, self._families.by_name)
         parts = self._parts = parts_of(self)
-        self.values = ValueRuntime(
+        self.values = (ValueRuntime if division is None else division.values)(
             seed,
             self._env,
             self.sampler,
@@ -3906,6 +4064,7 @@ class SimulationContext:
             stop=self._stop_run,
         )
         self._run.values = self.values
+        self._common = common_of(division, self._env, self.sampler, self.values)
         self._new_arrival_and_holder_runs(self._env, self.sampler, self._scope, parts)
         self._keep_value_history(self.sampler)
         self._set_up_statistics(self._env, settings)
@@ -3987,6 +4146,7 @@ class SimulationContext:
         parts: Parts,
     ) -> None:
         """Makes the run's part of the arrivals and of the holders."""
+        division = self._defaults.division
         self._run.arrival_run = self._arrivals.new_run(
             env,
             self.values,
@@ -3994,6 +4154,9 @@ class SimulationContext:
             self.sim_id,
             self._tasks.starter(self, parts),
             functools.partial(self._tasks.writer, self, parts),
+            None
+            if division is None
+            else division.arrival_run(parts, self.sim_id, self._common),
         )
         self._run.holder_run = self._holders.new_run(
             env, self.values, sampler, self.sim_id, scope.scope
@@ -4002,9 +4165,11 @@ class SimulationContext:
     def _keep_value_history(self, sampler: Sampler) -> None:
         """Keeps the rows, the previous values and the route generators the run's
         tasks read."""
+        division = self._defaults.division
         for task_name in sorted(
             self._tasks.row_targets
             | {n for n, spec in self._tasks.specs.items() if spec.history is not None}
+            | (frozenset() if division is None else division.shared_tasks)
         ):
             self.values.keep_rows(
                 task_name,
@@ -4065,8 +4230,7 @@ class SimulationContext:
 
     def _read_replay_rows(self, env: DynamicRealtimeEnvironment) -> None:
         """Reads the rows of each replayed arrival into the run's arrivals."""
-        sampler, arrivals = self.sampler, self._run.arrivals
-        assert sampler is not None  # the start made it
+        arrivals = self._run.arrivals
         for name, spec in self._arrivals.replays.items():
             fraction, on_end = self._arrivals.replay_ends[name]
             try:
@@ -4075,7 +4239,8 @@ class SimulationContext:
                     start=env.start_datetime,
                     initial_time=float(self.initial_time),
                 )
-                arrivals.replay_rows[name] = replay_rows(
+                sampler = arrivals.replay_sampler(name)
+                kept = replay_rows(
                     rows,
                     fraction=fraction,
                     generator=(
@@ -4085,6 +4250,7 @@ class SimulationContext:
                     ),
                     loop=on_end == "loop",
                 )
+                arrivals.replay_rows[name] = arrivals.own_rows(name, kept)
             except ValueError as error:
                 raise ValueError(f"{self._replay_place(name)}: {error}") from None
             if rows:
@@ -4120,7 +4286,13 @@ class SimulationContext:
         """Calls the function of a low-level model, and keeps its parameters as they
         are now, because a run changes the function's own objects."""
         assert self.sampler is not None  # a run is under way
-        returned = call_model(function, env, self.sampler)
+        returned = call_model(
+            function,
+            env,
+            self.sampler,
+            sinks=settings.egress and not self._defaults.preview,
+            ingress=settings.ingress,
+        )
         self._restore = keep_configs(env.registry)
         if settings.drain:
             for process in arrival_processes(returned):
@@ -4187,16 +4359,15 @@ class SimulationContext:
         """Starts the arrival loops, with each arrival's `initial` entities, and the
         other startup loops, in the order they were added. The incidents and the
         entities of the start state come before them."""
-        assert self.sampler is not None  # a run is under way
         for name, incident in self._incidents.items():
             env.start_internal(
                 run_incident(
-                    env,
+                    self._common.env,
                     self.sim_id,
                     name,
                     incident,
-                    self.sampler,
-                    evaluate=self._evaluate_free,
+                    self._common.sampler,
+                    evaluate=self._common.evaluate,
                 )
             )
         if self._start_state:
@@ -5410,8 +5581,8 @@ _ON_ACTIONS = (
 def _parse_on_action(entry: Mapping[str, Any]) -> Dict[str, Any]:
     """Checks one `on:` action and returns it normalized: `{fire: {signal, value,
     from, urgent, after, priority, fail, defused}}`, `{spawn: {task, after}}`,
-    `{interrupt: {...}}` or `{path, value}`, with `when`, the parsed expression, when
-    the entry has one."""
+    `{interrupt: {...}}` or `{path, value}`, the last with `key` when the entry has
+    one, and each with `when`, the parsed expression, when the entry has one."""
     found = _parse_action(entry)
     when = entry.get("when")
     if when is not None:
@@ -5432,13 +5603,15 @@ def _parse_action(entry: Mapping[str, Any]) -> Dict[str, Any]:
             "an on: action takes exactly one of fire, spawn, interrupt, resume, "
             "activate, deactivate or path"
         )
-    unknown = set(entry) - {*_ON_ACTIONS, "value", "when"}
+    unknown = set(entry) - {*_ON_ACTIONS, "key", "value", "when"}
     if unknown:
         raise ValueError(
-            f"an on: action takes {', '.join(_ON_ACTIONS)}, value and when, not "
+            f"an on: action takes {', '.join(_ON_ACTIONS)}, key, value and when, not "
             f"{', '.join(sorted(map(str, unknown)))}"
         )
-    kind = present[0]
+    kind, key = present[0], entry.get("key")
+    if key is not None and kind != "path":
+        raise ValueError("an on: action's key belongs to a path")
     if kind == "fire":
         fire = dict(entry["fire"])
         try:
@@ -5513,7 +5686,20 @@ def _parse_action(entry: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError("a path needs a value")
     if not isinstance(entry["path"], str):
         raise ValueError(f"an on: action's path is text, not {entry['path']!r}")
-    return {"path": entry["path"], "value": entry["value"]}
+    found = {"path": entry["path"], "value": entry["value"]}
+    if key is not None:
+        if not (isinstance(key, str) or _is_generator(key)):
+            raise ValueError(
+                f"an on: action's key is text or a generator that gives text, not "
+                f"{key!r}"
+            )
+        found["key"] = key
+    return found
+
+
+def _is_generator(value: Any) -> bool:
+    """Whether a value is itself a generator, and does not only hold one."""
+    return isinstance(value, Gen) or (isinstance(value, Mapping) and "gen" in value)
 
 
 def _parse_listen(spec: Mapping[str, Any]) -> Listen:

@@ -39,7 +39,6 @@ models:
 - file:docs/snippets/full/arrivals-from-data/recorded_then_live.yaml
 - file:docs/snippets/full/backfill-live/own_batches.yaml
 - file:docs/snippets/full/blueprints/environment.yaml
-- file:docs/snippets/full/decisions/route_orders.yaml
 - file:docs/snippets/full/egress/batching.yaml
 - file:docs/snippets/full/iceberg-tables/one_table.yaml
 - file:docs/snippets/full/priority-and-preemption/ranked_line.yaml
@@ -58,8 +57,11 @@ models:
 - file:docs/snippets/yaml/generated_values.yaml
 - file:docs/snippets/yaml/monday_packers.yaml
 - file:docs/snippets/yaml/named_generators.yaml
+- file:docs/snippets/yaml/own_packers.yaml
 - file:docs/snippets/yaml/reneging_follow_up.yaml
 - file:docs/snippets/yaml/review_orders_log.yaml
+- file:docs/snippets/yaml/review_policy.yaml
+- file:docs/snippets/yaml/runs_in_step.yaml
 - file:docs/snippets/yaml/serve_together_started.yaml
 - file:docs/snippets/yaml/slow_orders.yaml
 - file:docs/snippets/yaml/start_state_nested.yaml
@@ -107,7 +109,6 @@ known_cases:
 - DS-M7
 - DS-Y2
 - DS-Y6
-- DX-1
 - DX-20
 - DX-21
 - DX-23
@@ -118,6 +119,7 @@ known_cases:
 - GD-E1
 - GD-E3
 - GD-E4
+- GD-M1
 - GD-P4
 - GD-RS6
 - GD-S4
@@ -129,6 +131,7 @@ known_cases:
 - P41
 - P53
 - P55
+- P59
 - P76
 - ST-E05
 - ST-P08

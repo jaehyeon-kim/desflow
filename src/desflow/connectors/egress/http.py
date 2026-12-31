@@ -1,13 +1,13 @@
 import asyncio
 import logging
 import queue
+import threading
 import time
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from functools import partial
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Tuple, Union
 
 import httpx
 import orjson
@@ -31,6 +31,10 @@ LONGEST_RETRY_AFTER = 30.0
 ENDING_SECONDS = 25.0
 # The longest wait between two of those requests
 LONGEST_ENDING_DELAY = 5.0
+
+
+# What came of a request: the answer, or why there is none that can be read
+_Outcome = Union[httpx.Response, httpx.TransportError, httpx.DecodingError]
 
 
 class _GiveUp(Exception):
@@ -78,6 +82,59 @@ class _Pause:
         """Forgets the failures, after a request the server took."""
         self.delay = FIRST_DELAY
         self.failing_since = None
+
+
+class _Stream:
+    """The batches that a thread sends one after the other while the server takes them.
+
+    While a model runs, each step between the event loop and a thread waits for the
+    interpreter lock. A sink that takes these steps for each request falls behind a fast
+    model, so the thread also takes the next batch and encodes it.
+    """
+
+    def __init__(self, unsent: int) -> None:
+        self._lock = threading.Lock()
+        self._stopped = False
+        self._unsent = unsent
+
+    def take(self, egress_queue: queue.Queue) -> Optional[list]:
+        """The next batch, or None when none waits or the sink was stopped."""
+        with self._lock:
+            self._unsent = 0
+            if self._stopped or egress_queue.empty():
+                return None
+            batch: list = egress_queue.get_nowait()
+            self._unsent = len(batch)
+            return batch
+
+    def note(self, count: int) -> None:
+        """Notes the records that the server has not taken yet."""
+        with self._lock:
+            self._unsent = count
+
+    def refuse(self) -> bool:
+        """Takes a record out that cannot be sent. False when the sink was stopped, which
+        has counted it as lost already."""
+        with self._lock:
+            if not self._stopped:
+                self._unsent -= 1
+            return not self._stopped
+
+    def stop(self) -> int:
+        """Lets the thread take no more, and returns the records it has not sent."""
+        with self._lock:
+            self._stopped = True
+            return self._unsent
+
+
+def _ask(
+    client: httpx.Client, method: str, address: httpx.URL, body: bytes
+) -> _Outcome:
+    """Sends one request."""
+    try:
+        return client.request(method, address, content=body)
+    except (httpx.TransportError, httpx.DecodingError) as error:
+        return error
 
 
 def _retry_after(response: httpx.Response) -> Optional[float]:
@@ -229,11 +286,18 @@ class HttpEgress(BaseEgress):
                     continue
                 with self._writing():
                     try:
-                        await self._send_batch(client, address, batch)
+                        if self.batch:
+                            await self._send_waiting(
+                                client, address, batch, egress_queue
+                            )
+                        else:
+                            await self._send_all(client, address, self._bodies(batch))
                     except _GiveUp:
                         self._drop_backlog(egress_queue, "HttpEgress", True)
 
-    def _bodies(self, batch: list) -> List[Tuple[bytes, int]]:
+    def _bodies(
+        self, batch: list, stream: Optional[_Stream] = None
+    ) -> List[Tuple[bytes, int]]:
         """The body of each request of a batch, with the number of its records."""
         batch = drop_reserved_keys(batch, self)
         if self.batch and self.envelope and batch:
@@ -259,16 +323,56 @@ class HttpEgress(BaseEgress):
                     record.get("key"),
                     error,
                 )
-                self.lost_records += 1
+                if stream is None or stream.refuse():
+                    self.lost_records += 1
         if not self.batch:
             return [(record, 1) for record in records]
         return [(b"[" + b",".join(records) + b"]", len(records))] if records else []
 
-    async def _send_batch(
-        self, client: httpx.Client, address: httpx.URL, batch: list
+    async def _send_waiting(
+        self,
+        client: httpx.Client,
+        address: httpx.URL,
+        batch: list,
+        egress_queue: queue.Queue,
     ) -> None:
-        """Sends the requests of one batch, and logs once what the server refused."""
-        requests = self._bodies(batch)
+        """Sends a batch and those that wait after it, each as one request, until none
+        waits or the server does not take one. That one is then sent again or logged."""
+        stream = _Stream(len(batch))
+
+        def send() -> Optional[Tuple[Tuple[bytes, int], _Outcome]]:
+            waiting: Optional[list] = batch
+            while waiting is not None:
+                for body, count in self._bodies(waiting, stream):
+                    stream.note(count)
+                    outcome = _ask(client, self.method, address, body)
+                    if not (isinstance(outcome, httpx.Response) and outcome.is_success):
+                        return (body, count), outcome
+                    stream.note(0)
+                    self._pause.end()
+                    self._note_answer()
+                waiting = stream.take(egress_queue)
+            return None
+
+        try:
+            with without_httpx_log():
+                failed = await run_in_daemon_thread(send)
+        except asyncio.CancelledError:
+            self.lost_records += stream.stop()
+            raise
+        if failed is not None:
+            request, outcome = failed
+            await self._send_all(client, address, [request], outcome)
+
+    async def _send_all(
+        self,
+        client: httpx.Client,
+        address: httpx.URL,
+        requests: List[Tuple[bytes, int]],
+        outcome: Optional[_Outcome] = None,
+    ) -> None:
+        """Sends the requests of one batch, and logs once what the server refused.
+        `outcome` is what came of the only request, when it was sent already."""
         bodies = iter(requests)
         refused: Counter = Counter()
         # Teardown sees that a slow server still takes requests, because each one
@@ -280,7 +384,7 @@ class HttpEgress(BaseEgress):
         async def sender() -> None:
             nonlocal left, unsent
             for body, count in bodies:
-                reason = await self._send(client, address, body)
+                reason = await self._send(client, address, body, outcome)
                 left -= 1
                 self.active_tasks -= 1
                 unsent -= count
@@ -308,9 +412,14 @@ class HttpEgress(BaseEgress):
                 )
 
     async def _send(
-        self, client: httpx.Client, address: httpx.URL, body: bytes
+        self,
+        client: httpx.Client,
+        address: httpx.URL,
+        body: bytes,
+        outcome: Optional[_Outcome] = None,
     ) -> Optional[str]:
-        """Sends one request until the server takes or refuses it.
+        """Sends one request until the server takes or refuses it. With an `outcome` it
+        was sent already.
 
         Returns:
             Optional[str]: Why the server refused it, or None when it took it.
@@ -319,26 +428,29 @@ class HttpEgress(BaseEgress):
             _GiveUp: The run has ended and the server still does not take it.
         """
         while True:
-            await self._wait()
+            if outcome is None:
+                await self._wait()
             waits = self._pause.count
-            asked, unreachable = None, False
-            try:
+            if outcome is None:
                 with without_httpx_log():
-                    response = await run_in_daemon_thread(
-                        partial(client.request, self.method, address, content=body)
+                    outcome = await run_in_daemon_thread(
+                        _ask, client, self.method, address, body
                     )
-            except httpx.TransportError as error:
+            response, outcome = outcome, None
+            asked, unreachable = None, False
+            if isinstance(response, httpx.TransportError):
                 unreachable = isinstance(
-                    error, (httpx.ConnectError, httpx.ConnectTimeout)
+                    response, (httpx.ConnectError, httpx.ConnectTimeout)
                 )
-                reason = f"could not be reached ({type(error).__name__})"
-                if isinstance(error, httpx.TimeoutException) and not unreachable:
+                reason = f"could not be reached ({type(response).__name__})"
+                if isinstance(response, httpx.TimeoutException) and not unreachable:
                     reason = f"did not answer within {self.timeout:g} s"
-            except httpx.DecodingError:
+            elif isinstance(response, httpx.DecodingError):
                 self._pause.end()
                 self._note_answer()
                 return "gave an answer that cannot be read"
             else:
+                assert response is not None
                 status = response.status_code
                 if status != 429 and status < 500:
                     self._pause.end()

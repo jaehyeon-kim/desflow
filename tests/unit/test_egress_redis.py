@@ -289,7 +289,7 @@ async def test_a_setting_redis_py_refuses_ends_the_sink(caplog):
 
 
 class _Server:
-    """A stand-in for a redis-py client that keeps what each transaction adds. `answers`
+    """A stand-in for a redis-py client that keeps what each pipeline adds. `answers`
     holds, for each `execute`, None to add the records, an error to raise, or a list with
     the answer of each script."""
 
@@ -297,9 +297,11 @@ class _Server:
         self.answers = list(answers)
         self.added = []
         self.commands = []
+        self.transactions = []
         self.aclose = AsyncMock()
 
-    def pipeline(self):
+    def pipeline(self, transaction=True):
+        self.transactions.append(transaction)
         sent = []
         pipe = MagicMock()
         pipe.xadd = lambda stream, fields: sent.append(
@@ -355,8 +357,9 @@ def _keys(*batches):
 
 @pytest.mark.asyncio
 async def test_large_batches_that_wait_are_written_together_in_order(run_until):
-    """Each large batch is one script, and those that wait go in one transaction. A
-    small batch at the front goes alone, with a command for each record."""
+    """Each large batch is one script, and those that wait are sent together, with no
+    transaction, so the server serves others in between. A small batch at the front goes
+    alone, as a transaction with a command for each record."""
     batches = [_large("a", 3), _large("b"), _large("c", 250), _large("d", 2)]
     server = _Server()
     egress, egress_queue = _sink(server, *batches)
@@ -366,18 +369,19 @@ async def test_large_batches_that_wait_are_written_together_in_order(run_until):
     )
 
     assert server.commands == [["xadd"] * 3, ["eval"] * 3]
+    assert server.transactions == [True, False]
     assert server.added == [("events", key) for key in _keys(*batches)]
     assert egress.active_tasks == 0 and egress.lost_records == 0
 
 
 @pytest.mark.asyncio
-async def test_batches_written_together_stop_at_5000_records(run_until):
-    batches = [_large(f"{n}-", 2000) for n in range(4)]
+async def test_batches_written_together_stop_at_20000_records(run_until):
+    batches = [_large(f"{n}-", 8000) for n in range(4)]
     server = _Server()
     egress, egress_queue = _sink(server, *batches)
 
     await run_until(
-        egress.run(egress_queue), lambda: len(server.added) == 8000, timeout=5
+        egress.run(egress_queue), lambda: len(server.added) == 32000, timeout=5
     )
 
     assert server.commands == [["eval"] * 3, ["eval"]]
@@ -412,7 +416,7 @@ async def test_a_script_keeps_the_order_of_each_stream(run_until):
 async def test_a_server_that_refuses_scripts_gets_a_command_for_each_record(
     run_until, raised
 ):
-    """A server can refuse the script as it is queued, which fails the transaction, or
+    """A server can refuse the script as it is queued, which fails the pipeline, or
     as it runs. Every record still arrives once and in order, and no script is sent
     again."""
     refusal = redis_exceptions.NoPermissionError("no permissions to run 'eval'")
@@ -511,7 +515,7 @@ async def test_a_sink_that_is_stopped_counts_the_batches_it_had_not_begun():
         await asyncio.Event().wait()
 
     pipe = MagicMock(execute=never)
-    server.pipeline = lambda: pipe
+    server.pipeline = lambda transaction: pipe
     egress, egress_queue = _sink(server, _large("a"), _large("b", 150), _large("c"))
     task = asyncio.create_task(egress.run(egress_queue))
     await asyncio.wait_for(begun.wait(), 5)
@@ -521,3 +525,89 @@ async def test_a_sink_that_is_stopped_counts_the_batches_it_had_not_begun():
 
     assert egress.lost_records == 250
     assert egress.active_tasks == 0
+
+
+def _slow(server):
+    """The first write of the server waits for the event that this returns."""
+    made, go_on = server.pipeline, asyncio.Event()
+
+    def pipeline(transaction=True):
+        pipe = made(transaction)
+        execute = pipe.execute
+
+        async def waits(*args, **kwargs):
+            await go_on.wait()
+            return await execute(*args, **kwargs)
+
+        pipe.execute = waits
+        return pipe
+
+    server.pipeline = pipeline
+    return go_on
+
+
+async def _until(condition):
+    async def look():
+        while not condition():
+            await asyncio.sleep(0.001)
+
+    await asyncio.wait_for(look(), 5)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lost", [False, True], ids=["answered", "connection lost"])
+async def test_the_next_batches_are_taken_during_a_write(lost):
+    """The sink encodes the next batches while the server works, and writes each record
+    once and in order, also when that write fails and is sent again."""
+    batches = [_large(f"{n}-", 8000) for n in range(5)]
+    server = _Server(*([redis_exceptions.ConnectionError("gone")] if lost else []))
+    go_on = _slow(server)
+    egress, egress_queue = _sink(server, *batches)
+    task = asyncio.create_task(egress.run(egress_queue))
+    await _until(egress_queue.empty)
+    assert egress.active_tasks == 5 and not server.added
+
+    go_on.set()
+    await _until(lambda: len(server.added) == 40000 and not egress.active_tasks)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    assert [key for _, key in server.added] == _keys(*batches)
+    assert egress.lost_records == 0
+
+
+@pytest.mark.asyncio
+async def test_a_failing_server_does_not_get_ever_more_batches_from_the_queue():
+    """The batches of a write that fails are kept, so what the sink holds has a limit."""
+    batches = [_large(f"{n}-", 8000) for n in range(20)]
+    egress, egress_queue = _sink(_Server(), *batches)
+    tries = []
+
+    async def fails(raise_on_error=True):
+        tries.append(egress_queue.qsize())
+        await asyncio.sleep(0.02)
+        raise redis_exceptions.ConnectionError("gone")
+
+    egress.client.pipeline = lambda transaction: MagicMock(execute=fails)
+    with patch.object(egress, "_wait_to_retry", AsyncMock()):
+        task = asyncio.create_task(egress.run(egress_queue))
+        await _until(lambda: len(tries) == 8)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    assert tries[-1] == tries[-4] >= 11
+
+
+@pytest.mark.asyncio
+async def test_a_sink_stopped_during_a_write_counts_the_batches_taken_meanwhile():
+    batches = [_large(f"{n}-", 8000) for n in range(5)]
+    server = _Server()
+    _slow(server)
+    egress, egress_queue = _sink(server, *batches)
+    task = asyncio.create_task(egress.run(egress_queue))
+    await _until(egress_queue.empty)
+    await asyncio.sleep(0.05)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    assert egress.lost_records == 32000 and egress.active_tasks == 0

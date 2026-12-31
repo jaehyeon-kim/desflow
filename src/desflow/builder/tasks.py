@@ -14,12 +14,15 @@ import dis
 import inspect
 import logging
 import operator
+import types
 from typing import (
     TYPE_CHECKING,
     Any,
     Callable,
     Dict,
+    Generator,
     Iterator,
+    List,
     Mapping,
     Optional,
     Set,
@@ -28,12 +31,13 @@ from typing import (
 
 import simpy
 
-from desflow.core.expressions import Expression, Scope
+from desflow.core.expressions import Expression, Scope, reads_little
 from desflow.core.families import Reference
 from desflow.builder.scenario import apply_step
-from desflow.builder.task import TaskRun, TaskSpec
+from desflow.builder.task import TaskRun, TaskSpec, defuse
 from desflow.models.flow import Entity, Upstream
 from desflow.values.models import Gen, has_generator
+from desflow.values.runtime import values_read_little
 from desflow.values.template import Template
 
 if TYPE_CHECKING:
@@ -76,11 +80,125 @@ def _only_returns(function: Callable[..., Any]) -> bool:
     return steps in (["LOAD_GLOBAL", "RETURN_VALUE"], ["LOAD_DEREF", "RETURN_VALUE"])
 
 
-def _defuse(event: Any) -> None:
-    """Marks a failed child flow as handled, so a failure nobody waits for ends that
-    flow and not the run, as the builder and YAML treat every task failure."""
-    if not event.ok:
-        event.defused = True
+# What a function does that reads no more than its arguments and its constants, and calls
+# nothing. The names of a call and of a read of another place are not here
+_READS_NOTHING_ELSE = frozenset(
+    """RESUME NOP CACHE COPY_FREE_VARS POP_TOP COPY SWAP PUSH_NULL EXTENDED_ARG
+    LOAD_CONST LOAD_SMALL_INT LOAD_COMMON_CONSTANT LOAD_FAST LOAD_FAST_LOAD_FAST
+    LOAD_FAST_BORROW LOAD_FAST_BORROW_LOAD_FAST_BORROW LOAD_FAST_CHECK LOAD_DEREF
+    LOAD_CLOSURE STORE_FAST STORE_FAST_LOAD_FAST STORE_FAST_STORE_FAST LOAD_ATTR
+    BUILD_MAP BUILD_CONST_KEY_MAP BUILD_LIST BUILD_TUPLE BUILD_STRING LIST_EXTEND
+    DICT_UPDATE DICT_MERGE FORMAT_VALUE FORMAT_SIMPLE CONVERT_VALUE BINARY_OP
+    BINARY_SUBSCR COMPARE_OP IS_OP CONTAINS_OP UNARY_NOT UNARY_NEGATIVE TO_BOOL
+    JUMP_FORWARD JUMP_BACKWARD POP_JUMP_IF_TRUE POP_JUMP_IF_FALSE POP_JUMP_IF_NONE
+    POP_JUMP_IF_NOT_NONE POP_JUMP_FORWARD_IF_TRUE POP_JUMP_FORWARD_IF_FALSE
+    POP_JUMP_FORWARD_IF_NONE POP_JUMP_FORWARD_IF_NOT_NONE JUMP_IF_TRUE_OR_POP
+    JUMP_IF_FALSE_OR_POP RETURN_VALUE RETURN_CONST NOT_TAKEN""".split()
+)
+_HOLDERS = frozenset((dict, list, tuple))
+_PLAIN_KINDS = _HOLDERS | {str, int, float, bool, type(None)}
+# These can run code of an object
+_LOOKS = frozenset(
+    """LOAD_ATTR BINARY_OP COMPARE_OP CONTAINS_OP FORMAT_VALUE FORMAT_SIMPLE
+    CONVERT_VALUE UNARY_NOT UNARY_NEGATIVE TO_BOOL""".split()
+)
+# What a function does that gives a mapping of constants
+_MAKES_A_CONSTANT = frozenset(
+    """RESUME NOP CACHE EXTENDED_ARG LOAD_CONST LOAD_SMALL_INT BUILD_MAP
+    BUILD_CONST_KEY_MAP RETURN_VALUE RETURN_CONST""".split()
+)
+
+
+def constant_of(function: Callable[..., Any]) -> Optional[Dict[str, Any]]:
+    """The mapping that a function gives at every call, such as that of
+    `lambda task_id: {"event": "sent"}`, or None for any other function.
+
+    Args:
+        function: The function.
+    """
+    code = getattr(function, "__code__", None)
+    if type(function) is not types.FunctionType or code is None:
+        return None
+    if any(step.opname not in _MAKES_A_CONSTANT for step in dis.get_instructions(code)):
+        return None
+    # It reads none of its arguments
+    names = code.co_varnames[code.co_argcount :][: code.co_kwonlyargcount]
+    try:
+        made = function(*[None] * code.co_argcount, **dict.fromkeys(names))
+    except Exception:
+        return None  # such as a key that is a mapping: each call of the run raises it
+    scalars = (str, int, float, bool, type(None))
+    if type(made) is dict and all(type(value) in scalars for value in made.values()):
+        return made
+    return None
+
+
+def reads_arguments_alone(function: Callable[..., Any]) -> bool:
+    """Whether a function calls nothing and reads its arguments, its constants and plain
+    values of the function around it alone, such as `lambda task_id: {"event": "sent"}`.
+    Such a function cannot tell which process runs it.
+
+    Args:
+        function: The function.
+    """
+    code = getattr(function, "__code__", None)
+    if type(function) is not types.FunctionType or code is None:
+        return False
+    try:
+        held = [cell.cell_contents for cell in function.__closure__ or ()]
+    except ValueError:  # a name with no value yet
+        return False
+    steps = {step.opname for step in dis.get_instructions(code)}
+    if any(type(value) in _HOLDERS for value in held) and not steps.isdisjoint(_LOOKS):
+        return False  # what it holds can be an object that reads something else
+    return (
+        all(type(value) in _PLAIN_KINDS for value in held)
+        and steps <= _READS_NOTHING_ELSE
+    )
+
+
+# An `on:` change of the registry: its condition or None, its path, and the functions
+# that give its value and its key, None for a change of the whole value
+_Change = Tuple[
+    Optional[Expression], str, Callable[[Any], Any], Optional[Callable[[Any], Any]]
+]
+
+
+def _changes_of(
+    spec: TaskSpec, context: "SimulationContext"
+) -> Optional[List[_Change]]:
+    """The `on:` actions of a task when each only changes a value of the registry, and
+    reads little (`values_read_little`). None when one does more.
+
+    Args:
+        spec: The task.
+        context: The context, whose run is under way.
+    """
+    values, found = context.values, []
+    for action in spec.on:
+        path, when, key = (action.get(name) for name in ("path", "when", "key"))
+        if (
+            type(path) is not str
+            or set(action) - {"path", "value", "key", "when"}
+            or path not in context.env.registry.paths()
+            or not values_read_little([action["value"], key])
+            or not (when is None or (type(when) is Expression and reads_little(when)))
+        ):
+            return None
+        value = action["value"]
+        read = values.reader(value) if has_generator(action) else _constant(value)
+        found.append((when, path, read, None if key is None else values.reader(key)))
+    return found
+
+
+def _constant(value: Any) -> Callable[[Any], Any]:
+    return lambda _scope: value
+
+
+def _raising(error: Exception) -> Generator[Any, Any, None]:
+    """The generator of a process that ends the run with an error."""
+    raise error
+    yield
 
 
 class Tasks:
@@ -254,9 +372,11 @@ class Tasks:
 
         def begin(task: str, entity: Entity, upstream: Any) -> Any:
             # At the first arrival, when the resources of the run are made
-            start = PlainFlows(self, context, parts).start
+            parts.run.plain_flows = PlainFlows(self, context, parts)
+            start = parts.run.plain_flows.start
             if parts.run.arrival_run is not None:
                 parts.run.arrival_run.start_task = start
+                parts.run.arrival_run.at_once = parts.run.plain_flows.at_once
             return start(task, entity, upstream)
 
         return begin
@@ -265,8 +385,9 @@ class Tasks:
         self, context: "SimulationContext", parts: "Parts", task: str
     ) -> "Optional[Writer]":
         """The functions that do all the work of an instance of `task` in one call, for
-        a task that only writes its payload (`TaskSpec.only_writes`). Such an instance
-        needs no process, and a process costs more than the record.
+        a task that only writes its payload, with its vars and its `on:` changes of the
+        registry (`TaskSpec.writes_at_once`). Such an instance needs no process, and a
+        process costs more than the record.
 
         They give the records and the counts that `start` gives. A start that a missing
         row holds back, and one whose payload cannot be drawn, goes through `start`.
@@ -285,7 +406,8 @@ class Tasks:
                 needs a process for each instance.
         """
         env, ends, run = context.env, parts.ends, parts.run
-        payload = self.template_of(task)
+        spec = self.specs[task]
+        payload = self.payload_template(task) if spec.writes_at_once else None
         if (
             payload is None
             or type(payload.payload) is not dict
@@ -295,7 +417,7 @@ class Tasks:
             or run.steps
             or run.on_unhandled_failure != "stop"
             or not env.steps_are_unseen
-            or task in ends.ended
+            or task in ends.copied
             or task in ends.tracked
             or task in ends.whole_flow
             or ends.flow_waiters.get(task)
@@ -303,9 +425,27 @@ class Tasks:
             return None
         values, stats = context.values, env.stats
         ready = values.template(payload)
-        if not ready.scopeless or ready.has_unique:
+        if ready.has_unique:
+            return None
+        changes = _changes_of(spec, context)
+        if changes is None:
             return None
         draw = ready.value
+        scope: Any = None
+        names: Dict[str, Any] = {}
+        if not ready.scopeless or spec.vars or changes:
+            if not values_read_little([payload.payload, spec.vars]):
+                return None
+            # One scope for every instance, because none of them is kept
+            scope = Scope(registry=env.registry, names=names)
+        drawn = [(name, values._borrower(value)) for name, value in spec.vars.items()]
+        # The changes that need no condition and no key, when all are such
+        plain = [
+            (path, value)
+            for when, path, value, key in changes
+            if when is None and key is None
+        ]
+        plain = plain if len(plain) == len(changes) else []
         looked_up = {*(self.gates.get(task) or ()), *(payload.looks_up or ())}
         keeps, publish, record_of = values.keeps(task), env.publish_event, values.record
         # Whether every task looked up has a row. A task that has one never has none
@@ -322,13 +462,49 @@ class Tasks:
                 return True
 
         watchers, refused = env.change_watchers, values.refused
-        numbers = run.instances_of(task)
+        numbers, update = run.instances_of(task), env.registry.update
 
         def fail(entity: Entity, number: int, error: Exception) -> None:
             # The task's failure, as in a process
             failed = self.new_run(context, parts, task, entity, None, task_id=number)
             failed.drawn_error = error
+            if scope is not None and len(scope.names) == len(drawn):
+                # Its actions read the vars, which are all drawn
+                failed.take_vars(dict(scope.names))
             self.start_run(context, parts, failed)
+
+        def make(key: Any, attributes: Dict[str, Any]) -> Any:
+            # The payload, once the scope holds what this instance reads
+            if scope is None:
+                return draw(None)
+            names.clear()
+            scope.attributes, scope.entity, scope.now = attributes, key, env.now
+            for name, read in drawn:
+                names[name] = read(scope)
+            return draw(scope)
+
+        def change() -> bool:
+            # The `on:` changes. False when one cannot be worked out, which ends the
+            # run with the error, as it does from the task's own process
+            try:
+                for when, path, value, key in changes:
+                    if when is not None and not when.evaluate(scope):
+                        continue
+                    if key is None:
+                        update(path, value(scope))
+                    else:
+                        update(path, value(scope), key=key(scope))
+            except Exception as error:
+                stop(error)
+                return False
+            return True
+
+        def stop(error: Exception) -> None:
+            stopped = _raising(error)
+            stopped.__name__ = task  # type: ignore[attr-defined]
+            env.process(stopped)
+
+        nothing: Dict[str, Any] = {}
 
         def write_key(arrival: str, key: str) -> bool:
             nonlocal has_rows
@@ -342,13 +518,31 @@ class Tasks:
                     return False
             number = next(numbers)
             try:
-                record = draw(None)
+                if scope is None:
+                    record = draw(None)
+                else:
+                    # As `make` does, without the call
+                    names.clear()
+                    scope.attributes, scope.entity = nothing, key
+                    scope.now = env._now  # type: ignore[attr-defined]
+                    for name, read in drawn:
+                        names[name] = read(scope)
+                    record = draw(scope)
             except Exception as error:
                 fail(Entity(key=key, arrival=arrival, attributes={}), number, error)
                 return True
+            # The payload was made just now, so only a kept row is a second user of it
             publish(key, record, task, number, None, False, not keeps)
             if keeps:
                 record_of(task, record, Entity(key=key, arrival=arrival, attributes={}))
+            if plain:
+                try:
+                    for path, value in plain:
+                        update(path, value(scope))
+                except Exception as error:
+                    stop(error)
+            elif changes:
+                change()
             return True
 
         def write(entity: Entity) -> None:
@@ -361,7 +555,7 @@ class Tasks:
                 return
             number = next(numbers)
             try:
-                record = draw(None)
+                record = make(entity.key, entity.attributes)
             except Exception as error:
                 fail(entity, number, error)
                 return
@@ -371,6 +565,8 @@ class Tasks:
             values.record(task, record, entity)
             stats.task_finished(task, number)
             env.notify_change()
+            if changes and not change():
+                return
             stats.flow_finished(entity.arrival)
             entity.ending = True
             if entity.ends_pending == 0:
@@ -393,7 +589,7 @@ class Tasks:
         if run.child and parts.run.on_unhandled_failure == "continue":
             # Under `continue`, a child flow that fails with no task waiting for it
             # ends that flow, not the run; under `stop` the failure stops the run.
-            process.callbacks.append(_defuse)
+            process.callbacks.append(defuse)
         return process
 
     def spawn_children(
@@ -488,26 +684,37 @@ class Tasks:
         # A copy is one level deep: a nested mapping stays shared with the parent
         copied = dict(parent.attributes) if copy_attributes and parent else {}
 
-        def make() -> Any:
+        def new_entity() -> Entity:
             entity = parts.run.arrivals.new_entity(
                 task, ({**copied, "parent": parent_key}, None)
             )
             entity.spawned_by = parent
             entity.entered = True
             parts.run.entity_entered(entity)
-            run = self.new_run(
-                context, parts, task, entity, upstream, kwargs={}, arg_values=arg_values
+            return entity
+
+        def new_run() -> TaskRun:
+            return self.new_run(
+                context,
+                parts,
+                task,
+                new_entity(),
+                upstream,
+                kwargs={},
+                arg_values=arg_values,
             )
-            return run, task_generator(run)
 
         if after is None:
-            run, gen = make()
-            process = context.env.process(gen)
+            plain = parts.run.plain_flows
+            if plain is not None and arg_values is None:
+                return plain.start(task, new_entity(), upstream, spawned=True)
+            run = new_run()
+            process = context.env.process(task_generator(run))
             run.reach(process)
             return process
 
         def wrapper() -> Any:
-            return (yield from make()[1])
+            return (yield from task_generator(new_run()))
 
         delayed = wrapper()
         delayed.__name__ = task  # type: ignore[attr-defined]
@@ -621,7 +828,9 @@ class Tasks:
                 cause=spec.get("cause"),
             )
         else:
-            apply_step(context.env, action["path"], action["value"])
+            apply_step(
+                context.env, action["path"], action["value"], key=action.get("key")
+            )
 
     def copy_outcome(
         self, parts: "Parts", fire: Dict[str, Any], entity: Optional[Entity]

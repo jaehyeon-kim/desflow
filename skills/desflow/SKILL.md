@@ -2,9 +2,9 @@
 name: desflow
 description: Write, check, test and run desflow discrete-event simulation models in YAML, the builder API or the low-level API, and port SimPy programs to them. Use when a task mentions desflow, a blueprint, a test of a simulation model, a model from an event log or sample records, or a SimPy model that streams records.
 license: MIT
-compatibility: desflow 1.12.0 or later, Python 3.11 or later, the `desflow` command installed
+compatibility: desflow 1.13.0 or later, Python 3.11 or later, the `desflow` command installed
 metadata:
-  desflow-version: "1.12.0"
+  desflow-version: "1.13.0"
 ---
 
 # desflow
@@ -155,13 +155,13 @@ One run is one sample. To report a result, run a study.
 4. Report the mean of each statistic with its confidence interval. The default level is 95%, and `--level` changes it. For a program or a file, add `--summary <file.json>`: it writes the seeds, each statistic's `mean`, `half_width`, `low` and `high` under `summary`, and each replication's value under `results`.
 5. To compare designs, write an experiment file and run `desflow experiment <file>`. It runs every design with the same seeds, compares them, checks bounds, and writes its files and `report.md`. It exits 1 when a check fails.
 
-To give a service measured times, `desflow fit <file.csv> --column <name> --lower 0 --out <fit.yaml>` fits every family and writes the best as YAML for `!include`. It needs the `fit` extra.
+For one step of a log, `desflow fit <log> --activity <step>` writes a blueprint with its fitted times, arrivals and pool. For a list of times, call `fit_column`. Both need the `fit` extra.
 
-Read [Number of Runs and Warm-Up](https://jaehyeon.me/desflow/latest/run-a-study/repeat-the-run/number-of-runs-and-warm-up/) before choosing the warm-up and the number of replications.
+Read [Number of Runs and Warm-Up](https://jaehyeon.me/desflow/latest/run-a-study/repeat-the-run/number-of-runs-and-warm-up/) before choosing them.
 
 ## Run on the server
 
-`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people, programs or AI agents start runs, or runs start at set times. For one run or a study, use `desflow run`. Read [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md) before you upload a model, call the API, let an agent use the server or test one.
+`desflow serve`, from the `server` extra, runs uploaded simulations from pages at `http://127.0.0.1:8090`, a REST API under `/api/v1` and cron schedules. Use it when several people, programs or AI agents start runs, or runs start at set times. Read [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md) before you upload a model, call the API, let an agent use the server or test one.
 
 ## References
 
@@ -174,6 +174,7 @@ Read [Number of Runs and Warm-Up](https://jaehyeon.me/desflow/latest/run-a-study
 - [references/event-logs.md](${CLAUDE_SKILL_DIR}/references/event-logs.md): how to build a blueprint from a log, records or a schema, and compare a log with a run.
 - [references/server.md](${CLAUDE_SKILL_DIR}/references/server.md): how to upload, start and change a run on the server, its image and workers, and tests of an AI agent.
 - [references/live-data.md](${CLAUDE_SKILL_DIR}/references/live-data.md): entities from messages or rows, decisions from a program, changes of one entry, late, repeated or missing records, and the HTTP and OpenTelemetry sinks. Read it before you connect another system.
+- [references/large-runs.md](${CLAUDE_SKILL_DIR}/references/large-runs.md): one job on several cores. Read it before a split.
 - [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md): how to test a model, with examples and a template.
 - [references/simpy.md](${CLAUDE_SKILL_DIR}/references/simpy.md): where desflow differs from SimPy, and the form to write in a port.
 - [scripts/check_model.py](${CLAUDE_SKILL_DIR}/scripts/check_model.py): checks the files of a model.

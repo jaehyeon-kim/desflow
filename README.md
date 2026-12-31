@@ -123,6 +123,32 @@ egress:
 
 The [sinks](https://jaehyeon.me/desflow/latest/generate-and-send-data/write-records-out/choose-a-sink/) are Kafka, Redis, PostgreSQL, Iceberg tables, any HTTP address, an OpenTelemetry receiver, and Parquet or JSONL files on local disk or in cloud storage. A Python program can keep the records in memory with `InMemoryEgress`. Records are JSON, or Avro, JSON Schema and Protobuf through a schema registry.
 
+## Use Several Cores for a Large Job
+
+One run uses one processor core. `split` divides a job into runs that use one core each and go on together. They see each other's changes, so all orders below take from one stock, and each order reads the newest status of its customer, whichever run changed it:
+
+```yaml title="docs/snippets/yaml/runs_in_step.yaml:split"
+simulation:
+  sim_id: Shop
+  factor: 0
+  random_seed: 42
+  timezone: UTC
+  logical_start_time: "2026-01-01T00:00:00+00:00"
+
+run:
+  until: "${DAYS:-10} days"
+  split:
+    runs: 4
+    # A run sees the changes of the others after each simulated hour
+    window: 1 hour
+    # The newest review of a customer holds, whichever run made it
+    share: [tasks.review]
+    # The orders of all runs are taken from one stock
+    add: [variables.stock]
+```
+
+`desflow run runs_in_step.yaml` starts the four runs, and `--split 8` makes them eight. The runs of one job can also be on several computers, with Redis between them. [Runs That Share Data](https://jaehyeon.me/desflow/latest/generate-and-send-data/size-and-speed/runs-that-share-data/) explains the method and its limits, and [Speed Figures](https://jaehyeon.me/desflow/latest/reference/performance/speed-figures/#runs-that-share-data) has the speeds. [`desflow profile`](https://jaehyeon.me/desflow/latest/reference/performance/read-a-profile/) shows where the time of a run goes.
+
 ## Test a Pipeline, a Detector or an AI Agent
 
 A test needs the right answer, and with real data nobody wrote it down. desflow plants the fault itself, so it knows. This scenario triples the rate of orders at second 30, and records why:
@@ -194,7 +220,7 @@ desflow discover packing_log --tune --out found.yaml --report found.md
   <img src="https://raw.githubusercontent.com/jaehyeon-kim/desflow/main/docs/assets/diagrams/packing-line-model.png" alt="The model found in the log of a packing line: orders are picked and sorted, and either packed and checked or sent as they are, by one picker and three packers" width="640" />
 </div>
 
-From the log alone, desflow found the order of the steps, how often orders arrive, how long each step takes, and that one picker and three packers do the work. `found.yaml` is an ordinary blueprint, so you can now ask what happens with one packer fewer. [Example: Packing Line](https://jaehyeon.me/desflow/latest/build-a-model/build-from-your-data/packing-line/) makes the log and goes through this example.
+From the log alone, desflow found the order of the steps, how often orders arrive, how long each step takes, and that one picker and three packers do the work. `found.yaml` is an ordinary blueprint, so you can now ask what happens with one packer fewer. `desflow fit` does the same for a single step. [Discover a Model](https://jaehyeon.me/desflow/latest/build-a-model/build-from-your-data/discover-a-model/) goes from a log that you can download to such an answer, and compares a model with a real log.
 
 ## Run Simulations on a Server
 

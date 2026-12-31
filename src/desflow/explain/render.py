@@ -78,6 +78,8 @@ def render_terminal(explanation: Explanation, width: Optional[int] = None) -> st
         console.print("Not estimated:", soft_wrap=True)
         for line in notes:
             console.print(f"  {line}", soft_wrap=True)
+    if explanation.graph.split is not None:
+        console.print(f"Split: {explanation.graph.split}", soft_wrap=True)
     if explanation.graph.delivery_faults:
         faults = "; ".join(explanation.graph.delivery_faults)
         console.print(

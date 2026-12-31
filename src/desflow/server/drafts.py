@@ -28,7 +28,7 @@ _SECTION_KEYS: Dict[str, Optional[str]] = {
     "variables": None,
     "pattern": None,
     "evaluation": None,
-    "run": "until stop drain on_unhandled_failure segments steps sync",
+    "run": "until stop drain on_unhandled_failure segments steps sync split",
 }
 # The same for the entries of the sections that hold one entry for each name, or a list
 _ENTRY_KEYS: Dict[str, Optional[str]] = {

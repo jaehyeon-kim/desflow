@@ -15,10 +15,17 @@ logger = logging.getLogger(__name__)
 # From this many records a batch is written by a script. A smaller one costs little
 # as a pipeline
 _SCRIPT_FROM = 100
-# The batches that wait are written together until they hold this many records. The
-# sink waits up to 5 ms for the interpreter lock after each answer of the server while
-# a model runs, and Redis serves no other client while it adds them
-_MOST_TOGETHER = 5000
+# The batches that wait are sent together until they hold this many records. While a
+# model runs, the sink waits for the interpreter lock several times for each answer of
+# the server, so few large writes let it keep up with a fast model. Each batch is a
+# script of its own, with no transaction around them, so Redis serves others in between
+_MOST_TOGETHER = 20_000
+# At the end no model runs, and smaller writes show a slow server's progress sooner: a
+# sink without any is stopped
+_MOST_AT_THE_END = 5_000
+# After this many seconds the server has the records, and the sink encodes the next ones.
+# Without this, the sink stands still while the server works, and a fast model waits for it
+_SENT_AFTER = 0.002
 # Adds the records of each stream, which are the lines of its argument. It answers with
 # the first error of an XADD, or nothing. As in a transaction, the other records are
 # still added after an error
@@ -58,9 +65,9 @@ class RedisEgress(BaseEgress):
     This connector utilizes `redis.asyncio` for asynchronous I/O and publishes batched
     simulation results (events and telemetry) to Redis Streams (`XADD`) for real-time consumers.
     A batch of fewer than 100 records is one transaction (`MULTI`) of `XADD` commands. A
-    larger one is added by a Lua script (`EVAL`), and such batches that wait are written
-    in one transaction, up to 5,000 records. A server that refuses the script gets every
-    batch as `XADD` commands.
+    larger one is added by a Lua script (`EVAL`), and such batches that wait are sent
+    together, up to 20,000 records. A server that refuses the script gets every batch as
+    `XADD` commands.
 
     By default, it uses a unified stream, but supports dynamic stream multiplexing
     by reading the `__stream__` key from the data payloads.
@@ -221,7 +228,7 @@ class RedisEgress(BaseEgress):
                 not held
                 or not self._scripts
                 or len(held[0][1]) < _SCRIPT_FROM
-                or records >= _MOST_TOGETHER
+                or records >= (_MOST_AT_THE_END if self._ending else _MOST_TOGETHER)
                 or egress_queue.empty()
             ):
                 return
@@ -232,8 +239,14 @@ class RedisEgress(BaseEgress):
             held.popleft()
             self.active_tasks -= 1
 
-    async def _run_scripts(self, held: Deque[_Encoded]) -> List[Any]:
-        """Adds the records of the batches with a script for each, in one transaction.
+    async def _run_scripts(
+        self,
+        held: Deque[_Encoded],
+        egress_queue: queue.Queue,
+        ahead: Deque[_Encoded],
+    ) -> List[Any]:
+        """Adds the records of the batches with a script for each, sent together, and
+        while the server adds them, takes the next batches to `ahead`.
 
         redis-py builds, packs and reads the answer of a command in Python, which for a
         command per record costs more than the model takes to make the record. So one
@@ -244,7 +257,7 @@ class RedisEgress(BaseEgress):
                 error with which the server refused the script.
         """
         assert self.client is not None
-        pipe = self.client.pipeline()
+        pipe = self.client.pipeline(transaction=False)
         for streams, payloads in held:
             lines: Dict[str, List[bytes]] = {}
             if streams.count(streams[0]) == len(streams):
@@ -255,10 +268,29 @@ class RedisEgress(BaseEgress):
             # JSON holds a line break only as an escape, so each line is one record
             texts = [b"\n".join(found).decode() for found in lines.values()]
             pipe.eval(_SCRIPT, len(lines), *lines, *texts)
-        return await pipe.execute(raise_on_error=False)
+        sent = asyncio.ensure_future(pipe.execute(raise_on_error=False))
+        try:
+            await asyncio.wait({sent}, timeout=_SENT_AFTER)
+            # While Redis cannot be reached, the batches are kept, so there is a limit
+            waiting = sum(len(payloads) for _, payloads in held)
+            if (
+                not sent.done()
+                and waiting < 2 * _MOST_TOGETHER
+                and not egress_queue.empty()
+            ):
+                await self._take(egress_queue, ahead)
+            return await sent
+        finally:
+            if not sent.done():
+                sent.cancel()
+                await asyncio.wait({sent})
 
     async def _publish(
-        self, held: Deque[_Encoded], failures: List[Tuple[Any, int]]
+        self,
+        held: Deque[_Encoded],
+        failures: List[Tuple[Any, int]],
+        egress_queue: queue.Queue,
+        ahead: Deque[_Encoded],
     ) -> None:
         """Writes the batches, or only the first when it is small or the server refuses
         scripts, and takes those written off `held`.
@@ -267,6 +299,8 @@ class RedisEgress(BaseEgress):
             held: The batches.
             failures: Receives the error of each batch with a record that Redis did not
                 add, and the number of its records.
+            egress_queue: The queue of the sink.
+            ahead: Receives the batches taken from the queue during the write.
 
         Raises:
             Exception: The error of the first batch. The others are not written.
@@ -276,7 +310,7 @@ class RedisEgress(BaseEgress):
         if self._scripts and len(held[0][1]) >= _SCRIPT_FROM:
             answers: List[Any]
             try:
-                answers = await self._run_scripts(held)
+                answers = await self._run_scripts(held, egress_queue, ahead)
             except redis.ResponseError as error:
                 answers = [error] * len(held)
             again = []
@@ -332,6 +366,8 @@ class RedisEgress(BaseEgress):
         """Publishes the batches of the queue until the task is cancelled."""
         # The batches taken from the queue and not written yet
         held: Deque[_Encoded] = deque()
+        # Those of them that were taken during the write of the others
+        ahead: Deque[_Encoded] = deque()
         writing = False
         # The batches with a record that Redis did not add, until they are counted
         failures: List[Tuple[Any, int]] = []
@@ -346,7 +382,11 @@ class RedisEgress(BaseEgress):
                         continue
                 writing = True
                 try:
-                    await self._publish(held, failures)
+                    try:
+                        await self._publish(held, failures, egress_queue, ahead)
+                    finally:
+                        held.extend(ahead)
+                        ahead.clear()
                 except TypeError:
                     # redis-py refused a keyword setting, such as a misspelt
                     # `socket_timeout`, when it made the connection: no wait fixes it

@@ -1,7 +1,7 @@
 """The packing line, written by hand, with the orders that really came.
 
-It replays orders.csv, which log_columns.py takes out of the log, with three packers and
-with two. Run it with: python packing_replay.py
+It replays orders.csv, which holds the time of each order, with three packers and with
+two. Run it with: python packing_replay.py
 """
 
 from desflow import Next, SimulationContext

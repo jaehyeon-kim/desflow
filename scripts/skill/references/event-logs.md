@@ -17,6 +17,16 @@ The model comes from `desflow discover`, also when the log is small, the process
 9. When the records need the column names of the log, add those names to the `payload` of each task, beside `activity` and `resource`, which `desflow compare` reads.
 10. For a question about a change, run the discovered model with and without the change, at several seeds, and compare the two.
 
+### One step of a log
+
+When the question is about one step, or the log has only one, run `desflow fit <log> --activity <step> --out step.yaml`. It writes a blueprint that runs: the arrivals at the step, the distribution of its times, and its pool with the hours. It reads the same files, storage and YAML descriptions as `desflow discover`, with the same column options, except that `--activity` names the step and `--activity-column` its column.
+
+- Without `--activity`, it lists the steps of the log.
+- It needs start times. When they are missing, it stops: name the column with `--start`, or use `desflow discover`, which estimates them. An OCEL log has none, so use `desflow discover`.
+- `--every 10min` gives the time between two cases and `--capacity 2` the units, when the log does not show them.
+- Read the table of families and `Log Against a Run`, and give the user both. When no family fits, it writes a histogram of the times, which never draws a time outside the data.
+- `desflow fit <file.csv> --column <name>` is deprecated. For a plain list of times, use `fit_column(times, unit="s", lower=0)` and put `result.settings()` into the service.
+
 ### Logs in other systems
 
 Write one of these files and give it in place of the log. `columns` names the columns that have no default name. Write a password as `${NAME}`, and ask the user to set the variable.

@@ -14,7 +14,7 @@ Each part has a name in YAML, in the builder and in the low-level API:
 
 | Block | What it models | YAML | Builder | Low-level | Page |
 |---|---|---|---|---|---|
-| Arrival | how often an entity enters, and what it starts with | `arrivals` | `add_arrival`, `@app.arrival_loop` | a process that waits for a drawn gap | [Arrivals and Services](when-things-happen/arrivals-and-services.md), [Replay Recorded Arrivals](build-from-your-data/replay-recorded-arrivals.md) |
+| Arrival | how often an entity enters, and what it starts with | `arrivals` | `add_arrival`, `@app.arrival_loop` | a process that waits for a drawn gap | [Arrivals and Services](when-things-happen/arrivals-and-services.md), [Replay Recorded Arrivals](when-things-happen/replay-recorded-arrivals.md) |
 | Service | how long a piece of work takes | `services` | `add_service` | a `DistributionConfig` drawn with a `Sampler` | [Arrivals and Services](when-things-happen/arrivals-and-services.md) |
 | Task | what one entity does, with its events | `tasks` | `@app.task` | a SimPy process | [Tasks](tasks-and-routes/tasks.md) |
 | Resource | packers, benches, lanes: whole units held by a task | `resources` | `add_resource` | `DynamicResource` | [Units and Queues](resources-and-queues/units-and-queues.md) |
@@ -94,12 +94,12 @@ A task names the service and the resource that it uses, and an arrival names the
 
 ### Build from Your Data
 
-[Build from Your Data](build-from-your-data/index.md) compares the three ways.
+[Build from Your Data](build-from-your-data/index.md) says which to use when.
 
 | You have | You get | Read |
 |---|---|---|
 | a log of every step of a real process | a whole model | [Discover a Model](build-from-your-data/discover-a-model.md) |
-| measured times of one step, or the times between arrivals | one distribution for a model that you write | [Fit a Distribution](build-from-your-data/fit-a-distribution.md) |
-| the arrivals of a real day | the same arrivals in a model that you write | [Replay Recorded Arrivals](build-from-your-data/replay-recorded-arrivals.md) |
+| a log, and a question about one step | a model of that step: its arrivals, its time and its people | [Fit a Distribution](build-from-your-data/fit-a-distribution.md) |
+| the arrivals of a real day | the same arrivals in a model that you write | [Replay Recorded Arrivals](when-things-happen/replay-recorded-arrivals.md) |
 
 [Best Practices](best-practices.md) has advice for models that others will read.

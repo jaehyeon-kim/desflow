@@ -121,7 +121,7 @@ Each secret is a row in the server's database, encrypted with a key that is not 
 export DESFLOW_SECRET_KEYS="$(cat ~/desflow-secret-key.txt)"
 ```
 
-Only you can read the file, because of `umask 077`, and `set -C` never writes over a key that you have. Keep a copy of it with the backups of the database. With Docker only, `docker run --rm ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow serve --new-secret-key` prints a key too.
+Only you can read the file, because of `umask 077`, and `set -C` never writes over a key that you have. Keep a copy of it with the backups of the database. With Docker only, `docker run --rm ghcr.io/jaehyeon-kim/desflow:1.13.0 desflow serve --new-secret-key` prints a key too.
 
 Without a key, the server works and the Secrets page says that none can be added.
 

@@ -1,0 +1,50 @@
+# Runs That Share Data: four runs, each a warehouse with two packers of its own. All of
+# them see when an order of a customer was last packed. OUT is the folder of the files.
+# Run it with: desflow run own_packers.yaml
+simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+# --8<-- [start:split]
+run:
+  until: 1 day
+  split:
+    runs: 4
+    window: 10 min
+    # Each run has two packers and a queue of its own
+    own: [resources.packers]
+    # The last time of each customer, whichever run packed the order
+    share: [variables.last_packed]
+
+variables:
+  last_packed: {ann: 0, bob: 0, cat: 0}
+
+resources:
+  packers: {current_cap: 2, max_cap: 2}
+# --8<-- [end:split]
+
+arrivals:
+  orders: {dist: exponential, rate: 0.1, spawn: pack}
+
+# --8<-- [start:pack]
+tasks:
+  pack:
+    vars:
+      customer: {gen: one_of, choices: [ann, bob, cat]}
+    resource: packers
+    service_time: 1 min
+    payload:
+      customer: {gen: expr, expr: customer}
+      seconds_since_last:
+        gen: expr
+        expr: "t - registry['Shop.variables.last_packed'][customer]"
+    on:
+      # Changes the time of this customer and leaves the others as they are
+      - path: Shop.variables.last_packed
+        key: {gen: expr, expr: customer}
+        value: {gen: expr, expr: t}
+# --8<-- [end:pack]
+
+egress:
+  - type: Jsonl
+    batch_size: 10000
+    config:
+      default_path: ${OUT:-warehouses}/packed.jsonl

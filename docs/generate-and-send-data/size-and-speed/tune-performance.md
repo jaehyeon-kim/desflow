@@ -1,6 +1,6 @@
 # Tune Performance
 
-This page shows how to make a run faster. [Performance](../../reference/performance.md) has the measured speed and the limits of one run. For data that is too much for one run, see [Long and Large Runs](long-and-large-runs.md).
+This page shows how to make a run faster. [Speed Figures](../../reference/performance/speed-figures.md) has the measured speed. For data that is too much for one run, see [Long and Large Runs](long-and-large-runs.md).
 
 ---
 
@@ -11,6 +11,7 @@ This page shows how to make a run faster. [Performance](../../reference/performa
 3. **Do not print.** The console writes a line for each record. A file costs less.
 4. **Write large batches to files.** Each [batch](../write-records-out/choose-a-sink.md) becomes a file, so set `batch_size` to 10,000 or so. For Kafka, a small one is fine.
 5. **For a large model, call `gc.freeze()` before the run.** Python then no longer checks the objects of the model for garbage.
+6. **Use more than one core.** One run uses one. [Split a large job](long-and-large-runs.md#split-a-large-job) into separate runs, or into [runs that share data](runs-that-share-data.md). Give those the longest [window](runs-that-share-data.md#choose-the-window) that the model allows, because they wait for each other at the end of each one.
 
 Try it with this shop. It gets ten orders a second and has 25 packers:
 
@@ -128,6 +129,33 @@ Try it with this shop. It gets ten orders a second and has 25 packers:
 
 ---
 
+## Random Numbers
+
+desflow draws the numbers of a [distribution](../../build-a-model/when-things-happen/arrivals-and-services.md#choose-a-distribution) in blocks of up to 256, because one number at a time takes longer. The numbers are the same either way, so a seed always gives the same run.
+
+| Distribution | Drawn |
+| --- | --- |
+| `exponential`, `normal`, `lognormal`, `uniform`, `triangular`, `gamma`, `weibull`, `poisson`, `geometric` | in blocks |
+| `empirical` with `values`, with or without `weights` | in blocks |
+| `empirical` with `edges` and `counts` | one at a time, because each number takes two random draws: one for the bin and one for the place in it |
+| `truncated_normal` | one at a time, because it draws again until a number is above `low` |
+
+Two more cases are drawn one at a time:
+
+- **A `std` of 0.** Use `constant`, which draws nothing.
+- **Parameters that change at almost every draw.** A block holds for one set of parameters. After a change, desflow draws some numbers alone before it makes blocks again. An occasional change costs almost nothing.
+
+---
+
+## Low-level Models
+
+YAML and Builder do both of these by themselves. A low-level model chooses them in its code:
+
+- **Draw through the sampler.** `sampler.sample(env.registry.get_config(path))` draws in blocks. The distribution must be registered, with `register_sim_parameter`. A `DistributionConfig` that is not registered, `sampler.rng` and `sampler.generator(name)` give one number at a time.
+- **Change a number with `registry.update`.** For a variable that holds a number it takes less time than `registry.change`, which also makes a report of the change and returns it. Use `change` when the model reads the report, or must stop at a refused value: `change` raises `ParamRejected`, and `update` writes a line to the log and goes on.
+
+---
+
 ## Measure Your Model
 
 Save the files of your form from [Full Files](#full-files) in one folder. The function below adds a sink that only counts, runs the model, and says how many records it made in a second:
@@ -193,8 +221,21 @@ Save the files of your form from [Full Files](#full-files) in one folder. The fu
 One simulated hour gives **110,070** records in every form. The speed depends on your machine:
 
 ```text
-{'records': 110070, 'per_second': 98264}
+{'records': 110070, 'per_second': 104275}
 ```
+
+`desflow profile` shows which step of a run is the slowest, for a model in any form and with any sinks. [Read a Profile](../../reference/performance/read-a-profile.md) explains its output.
+
+---
+
+## Limits of One Run
+
+Four things limit how fast one run goes, how large it gets and whether it reaches its end:
+
+- **One processor core.** A run works on one event after the other, so a computer with more cores does not make it faster.
+- **Memory.** When the model makes records faster than the sink writes them, they wait in memory, up to a million for each sink unless you change it. Then the model waits for the sink. For a model that keeps little itself, plan 1 GB for a long run. See [Backpressure and Failures](../write-records-out/choose-a-sink.md#backpressure-and-failures).
+- **Real time.** With `factor: 1`, a second of the model takes a second on the clock. A run that cannot keep up stops with an error, unless `strict: false` lets it go on late. See [Strict Pacing](../../run-live/speed-and-pacing.md#strict-pacing).
+- **An unavailable service.** A sink keeps its records and tries again while its service does not answer, for up to five minutes when it has answered before. A longer absence can end the run with an error. See [Delivery Guarantees](../write-records-out/choose-a-sink.md#delivery-guarantees).
 
 ---
 

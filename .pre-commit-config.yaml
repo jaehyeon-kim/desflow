@@ -54,7 +54,8 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies:
-          [types-orjson, "redis>=5.0.1", types-PyYAML, types-croniter]
+          # types-PyYAML as in uv.lock: a newer one finds errors in unchanged files
+          [types-orjson, "redis>=5.0.1", types-PyYAML==6.0.12.20261206, types-croniter]
         args: [--ignore-missing-imports]
         # The examples are scripts run by path, not an importable package, so they
         # carry no __init__.py. mypy then sees examples/builder/parquet_example.py

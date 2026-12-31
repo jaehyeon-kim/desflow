@@ -37,6 +37,8 @@ Fit each of the three columns, as in [Fitting the Inputs](../inputs/fit-the-inpu
     desflow fit complete_model_observed.csv --column packing_seconds --lower 0 --out fitted/complete_packing.yaml
     ```
 
+    `--column` is deprecated, so desflow prints a warning. The files are the same.
+
 === "Builder"
 
     ```python title="docs/snippets/tutorials/complete_model.py:fit"
@@ -143,7 +145,7 @@ The fits go in as the arrivals and the services:
       packing: !include fitted/complete_packing.yaml
     ```
 
-    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. [Fit a Distribution](../../build-a-model/build-from-your-data/fit-a-distribution.md#put-the-fits-into-the-model) shows it in a smaller model.
+    The fitted file of the gaps holds only a distribution, and an arrival also needs its `spawn`. `!include {file: ..., spawn: pick_order}` reads the file and adds the other keys to it. With an event log, `desflow fit --activity` [writes the arrivals and the service together](../../build-a-model/build-from-your-data/fit-a-distribution.md).
 
 === "Builder"
 

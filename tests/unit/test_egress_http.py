@@ -369,3 +369,81 @@ def test_a_sink_that_is_stopped_does_not_wait_for_the_server(server, batch):
     assert sink.active_tasks == 0
     named = [t for t in threading.enumerate() if t.name == "desflow-connector"]
     assert all(thread.daemon for thread in named)
+
+
+def _run_with_batches(sink, count, ready):
+    """The sink with `count` batches of two records that wait, until `ready`."""
+    egress_queue = queue.Queue()
+    for n in range(count):
+        records = [{"stream_type": "event", "value": {"n": 2 * n + k}} for k in (0, 1)]
+        egress_queue.put(records)
+
+    async def main():
+        task = asyncio.create_task(sink.run(egress_queue))
+        end = time.monotonic() + 10
+        while not ready(egress_queue):
+            assert not task.done() and time.monotonic() < end
+            await asyncio.sleep(0.005)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(main())
+    return egress_queue
+
+
+def test_batches_that_wait_are_sent_in_order_by_one_thread(server, monkeypatch):
+    calls = []
+    original = http_module.run_in_daemon_thread
+
+    async def counted(function, *args):
+        calls.append(function)
+        return await original(function, *args)
+
+    monkeypatch.setattr(http_module, "run_in_daemon_thread", counted)
+    sink = HttpEgress(server.url)
+    _run_with_batches(
+        sink, 30, lambda q: len(server.requests) == 30 and not sink.active_tasks
+    )
+
+    assert [len(body) for *_, body in server.requests] == [2] * 30
+    assert server.records() == list(range(60))
+    assert server.most == 1 and sink.lost_records == 0
+    assert len(calls) == 1
+
+
+def test_a_failure_among_batches_that_wait_keeps_the_order(server, caplog):
+    """The third request is sent again, the records of the fifth are refused, and the
+    batches after them still arrive."""
+    server.answers = [(200,), (200,), (503,), (200,), (200,), (404,)]
+    sink = HttpEgress(server.url)
+    _run_with_batches(
+        sink, 8, lambda q: len(server.requests) == 9 and not sink.active_tasks
+    )
+
+    firsts = [body[0]["value"]["n"] for *_, body in server.requests]
+    assert firsts == [0, 2, 4, 4, 6, 8, 10, 12, 14]
+    assert sink.lost_records == 2
+    assert caplog.text.count("answered 503. Retrying") == 1
+    assert "HttpEgress lost 2 records" in caplog.text
+
+
+def test_a_stopped_sink_takes_no_more_of_the_batches_that_wait(server):
+    server.answers = [(200,), (200,), (200, 0.5)]
+    sink = HttpEgress(server.url)
+    left = _run_with_batches(sink, 6, lambda q: len(server.requests) == 3)
+    time.sleep(0.8)
+
+    assert len(server.requests) == 3
+    assert left.qsize() == 3 and sink.lost_records == 2
+    assert sink.active_tasks == 0
+
+
+def test_a_record_that_cannot_be_sent_is_counted_once_when_the_sink_stops():
+    stream = http_module._Stream(3)
+    sink = HttpEgress("http://127.0.0.1:9")
+    batch = [{"key": "a", "value": object()}, {"key": "b", "value": 1}]
+
+    assert sink._bodies(batch, stream)[0][1] == 1
+    assert sink.lost_records == 1 and stream.stop() == 2
+    sink._bodies(batch, stream)  # it still encodes when the sink stops
+    assert sink.lost_records == 1

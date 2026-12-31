@@ -30,7 +30,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from desflow.builder.context import SimulationContext, scratch_registry
+from desflow.builder.context import SimulationContext, parts_of, scratch_registry
 
 # It runs every model of the regression capture with --every-model, and those of the
 # small set without it (tests/small_set.py)
@@ -73,6 +73,12 @@ SHORTER: Dict[str, Tuple[str, str]] = {
     ),
 }
 
+# The models that ask a program behind a service, which the tests do not have. Each of
+# their requests would wait its whole `wait_limit` in real seconds, so they wait briefly
+UNANSWERED: Dict[str, str] = {
+    "file:docs/snippets/full/decisions/route_orders.yaml": "planner",
+}
+
 Case = Tuple[str, Callable[[], Any], Any, Dict[str, Any]]
 
 # The engine-wide sweeps of the tests leave out the Generators examples: each runs in
@@ -113,9 +119,10 @@ def _cases() -> List[Case]:
         if name.startswith(NOT_SWEPT):
             continue
         until = SHORTER[f"file:{name}"][0] if f"file:{name}" in SHORTER else None
-        cases.append(
-            (f"file:{name}", functools.partial(twins._from_yaml, path), until, {})
-        )
+        make = functools.partial(_as_one_run, path)
+        if f"file:{name}" in UNANSWERED:
+            make = functools.partial(_brief_wait, make, UNANSWERED[f"file:{name}"])
+        cases.append((f"file:{name}", make, until, {}))
     folder = ROOT / "tests" / "regression" / "scenarios"
     scenarios = regression._scenario_cases(folder)
     for name, yaml_file, _extra, until, _processes in scenarios.SCENARIO_CASES:
@@ -132,6 +139,21 @@ def _cases() -> List[Case]:
         builder = folder / "builder" / f"{name}_example.py"
         cases.append((f"scenario:{name}:builder", _builder(builder), until, run))
     return cases
+
+
+def _as_one_run(path: Path) -> Any:
+    """The model of a file. A split one runs as one run here, because the records of the
+    processes of a split do not reach a sink of the test."""
+    app = twins._from_yaml(path)
+    parts_of(app).defaults.split = None
+    return app
+
+
+def _brief_wait(make: Callable[[], Any], source: str) -> Any:
+    """A model whose source of decisions waits 0.05 real seconds for an answer."""
+    app = make()
+    app._sinks.decisions[source].wait_limit = 0.05
+    return app
 
 
 def _builder(path: Path) -> Callable[[], Any]:
@@ -339,7 +361,7 @@ def test_a_second_run_gives_what_a_fresh_context_gives(name, make, until, run):
 
 def test_every_run_not_compared_is_a_run_of_the_capture():
     names = {case[0] for case in CASES}
-    assert sorted((set(NOT_COMPARED) | set(SHORTER)) - names) == []
+    assert sorted((set(NOT_COMPARED) | set(SHORTER) | set(UNANSWERED)) - names) == []
 
 
 def test_a_list_attribute_a_task_changes_starts_empty_for_every_entity_and_run():

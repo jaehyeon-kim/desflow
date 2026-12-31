@@ -15,6 +15,7 @@ from desflow.core.observer import RunObserver
 from desflow.core.registry import ParamChange, ParamRejected
 from desflow.core.sinks import lost_text
 from desflow.loading import load_context
+from desflow.models.split import split_text
 from desflow.server.child import protocol
 from desflow.server.child.evaluated import Evaluated
 from desflow.server.child.link import Link
@@ -79,6 +80,11 @@ class HostedRun:
         if spec["factor"] is not None:
             context.factor = spec["factor"]
         parts = parts_of(context)
+        split = split_text(parts.defaults.split)
+        if split is not None:
+            print(
+                f"The model is split ({split}). The server runs it as one.", flush=True
+            )
         parts.defaults.repeat_hint = "Start it again with this seed to repeat it."
         parts.defaults.observer = RunObserver(
             on_record=self._on_record,

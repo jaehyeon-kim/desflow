@@ -225,6 +225,52 @@ Stopped after 32 replications: each half-width asked for is within 10% of its me
 
 [Number of Runs and Warm-up](../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md) explains how to read these results.
 
+## Split a Run
+
+`--split` runs one model as several processes that go on together, so a long run uses more than one core. `--window` is the simulated time after which a run sees the changes of the others. The model says what the runs share. [Runs That Share Data](../generate-and-send-data/size-and-speed/runs-that-share-data.md) explains it, and shows this model of warehouses with packers of their own:
+
+=== "YAML"
+
+    ```bash
+    desflow run own_packers.yaml --split 8 --window 10min
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow run own_packers.py --until "1 day" --split 8 --window 10min
+    ```
+
+=== "Low-level"
+
+    ```bash
+    desflow run own_packers_low_level.py --until "1 day" --split 8 --window 10min
+    ```
+
+Both options replace what the file says, and `--split 1` runs the model as one. `--sample`, `--stdout` and `--replications` always run it as one.
+
+With `--part`, each computer does one run of the split, and the changes go through the Redis server at `--store`. This is the first of two, and the second computer runs the same command with `--part 2`. `--job` is a name that the parts have in common:
+
+=== "YAML"
+
+    ```bash
+    desflow run own_packers.yaml --split 2 --part 1 --job january --store redis://store:6379
+    ```
+
+=== "Builder"
+
+    ```bash
+    desflow run own_packers.py --until "1 day" --split 2 --part 1 --job january --store redis://store:6379
+    ```
+
+=== "Low-level"
+
+    ```bash
+    desflow run own_packers_low_level.py --until "1 day" --split 2 --part 1 --job january --store redis://store:6379
+    ```
+
+[Use Several Computers](../generate-and-send-data/size-and-speed/runs-that-share-data.md#use-several-computers) says what the parts need, and how to keep the address in the environment.
+
 ## Write the Result to a File
 
 `--summary` writes the statistics to a JSON file for another program. [Write the Result to a File](../run-a-study/repeat-the-run/number-of-runs-and-warm-up.md#write-the-result-to-a-file) lists its keys:
@@ -354,6 +400,55 @@ With the drain, the last record is the seventh order, packed at 20.502 seconds.
               tasks.pack.wait_mean: {value: 2.299, within: 0.001}
         ```
 
+        ```yaml title="docs/snippets/yaml/own_packers.yaml"
+        # Runs That Share Data: four runs, each a warehouse with two packers of its own. All of
+        # them see when an order of a customer was last packed. OUT is the folder of the files.
+        # Run it with: desflow run own_packers.yaml
+        simulation: {sim_id: Shop, factor: 0, random_seed: 42}
+
+        run:
+          until: 1 day
+          split:
+            runs: 4
+            window: 10 min
+            # Each run has two packers and a queue of its own
+            own: [resources.packers]
+            # The last time of each customer, whichever run packed the order
+            share: [variables.last_packed]
+
+        variables:
+          last_packed: {ann: 0, bob: 0, cat: 0}
+
+        resources:
+          packers: {current_cap: 2, max_cap: 2}
+
+        arrivals:
+          orders: {dist: exponential, rate: 0.1, spawn: pack}
+
+        tasks:
+          pack:
+            vars:
+              customer: {gen: one_of, choices: [ann, bob, cat]}
+            resource: packers
+            service_time: 1 min
+            payload:
+              customer: {gen: expr, expr: customer}
+              seconds_since_last:
+                gen: expr
+                expr: "t - registry['Shop.variables.last_packed'][customer]"
+            on:
+              # Changes the time of this customer and leaves the others as they are
+              - path: Shop.variables.last_packed
+                key: {gen: expr, expr: customer}
+                value: {gen: expr, expr: t}
+
+        egress:
+          - type: Jsonl
+            batch_size: 10000
+            config:
+              default_path: ${OUT:-warehouses}/packed.jsonl
+        ```
+
     === "Builder"
 
         ```python title="docs/snippets/cli/shop.py"
@@ -385,6 +480,68 @@ With the drain, the last record is the seventh order, packed at 20.502 seconds.
         if __name__ == "__main__":
             app.add_egress(ConsoleEgress(format="json"))
             app.run(until="10 min")
+        ```
+
+        ```python title="docs/snippets/guides/own_packers.py"
+        """Runs That Share Data, builder API: four runs, each a warehouse with two packers of its own.
+
+        All of them see when an order of a customer was last packed. OUT is the folder of the files.
+        Run it with `python own_packers.py`.
+        """
+
+        import os
+
+        from desflow import JsonlStorageEgress, On, SimulationContext
+        from desflow.values import Template, generator
+
+        OUT = os.getenv("OUT", "warehouses")
+
+        app = SimulationContext(sim_id="Shop", factor=0, random_seed=42)
+        app.split(
+            runs=4,
+            window="10 min",
+            # Each run has two packers and a queue of its own
+            own=["resources.packers"],
+            # The last time of each customer, whichever run packed the order
+            share=["variables.last_packed"],
+        )
+        app.add_variable("last_packed", {"ann": 0, "bob": 0, "cat": 0})
+        app.add_resource("packers", current_cap=2, max_cap=2)
+        app.add_arrival("orders", "exponential", rate=0.1, spawn="pack")
+
+        SINCE = "t - registry['Shop.variables.last_packed'][customer]"
+        PACKED = Template(
+            {
+                "customer": {"gen": "expr", "expr": "customer"},
+                "seconds_since_last": {"gen": "expr", "expr": SINCE},
+            },
+            name="tasks.pack",
+        )
+
+
+        @app.task(
+            name="pack",
+            vars={"customer": {"gen": "one_of", "choices": ["ann", "bob", "cat"]}},
+            resource_id="packers",
+            service_time="1 min",
+            on=[
+                # Changes the time of this customer and leaves the others as they are
+                On(
+                    path="Shop.variables.last_packed",
+                    key=generator({"gen": "expr", "expr": "customer"}),
+                    value=generator({"gen": "expr", "expr": "t"}),
+                )
+            ],
+        )
+        def pack(task_id):
+            return PACKED
+
+
+        app.add_egress(JsonlStorageEgress(default_path=f"{OUT}/packed.jsonl"), batch_size=10000)
+
+
+        if __name__ == "__main__":
+            app.run(until="1 day")
         ```
 
     === "Low-level"
@@ -459,4 +616,78 @@ With the drain, the last record is the seventh order, packed at 20.502 seconds.
         if __name__ == "__main__":
             app.add_egress(ConsoleEgress(format="json"))
             app.run(until="10 min")
+        ```
+
+        ```python title="docs/snippets/guides/own_packers_low_level.py"
+        """Runs That Share Data, low-level API: four runs, each a warehouse with two packers of its own.
+
+        All of them see when an order of a customer was last packed. OUT is the folder of the files.
+        Run it with `desflow run own_packers_low_level.py --until "1 day"`.
+        """
+
+        import os
+
+        from desflow import (
+            CapacityConfig,
+            DynamicResource,
+            JsonlStorageEgress,
+            LowLevelModel,
+            SimParameter,
+            Split,
+            part,
+        )
+
+        OUT = os.getenv("OUT", "warehouses")
+        CUSTOMERS = ["ann", "bob", "cat"]
+        LAST_PACKED = "Shop.variables.last_packed"
+
+
+        def warehouse(env, sampler):
+            """The warehouse of one run, with its own packers."""
+            registry, rng = env.registry, sampler.rng
+            registry.register_sim_parameter(
+                SimParameter(
+                    sim_id="Shop",
+                    variables={"last_packed": dict.fromkeys(CUSTOMERS, 0)},
+                    resources={"packers": CapacityConfig(current_cap=2, max_cap=2)},
+                )
+            )
+            env.setup_egress(
+                [JsonlStorageEgress(default_path=f"{OUT}/packed.jsonl")], batch_size=10000
+            )
+            packers = DynamicResource(env, "Shop", "packers")
+
+            def pack(number):
+                customer = CUSTOMERS[rng.integers(3)]
+                with packers.request() as request:
+                    yield request
+                    yield env.timeout(60)
+                since = env.now - registry.get(LAST_PACKED).value[customer]
+                order = {"customer": customer, "seconds_since_last": since}
+                env.publish_event(f"orders-{number + 1}", order, "pack", number)
+                # Changes the time of this customer and leaves the others as they are
+                registry.change(LAST_PACKED, env.now, key=customer)
+
+            def orders():
+                number, runs = part()
+                while True:
+                    yield env.timeout(rng.exponential(10 * runs))
+                    env.process(pack(number))
+                    number += runs
+
+            return [env.process(orders())]
+
+
+        model = LowLevelModel(
+            warehouse,
+            sim_id="Shop",
+            split=Split(
+                runs=4,
+                window="10 min",
+                # Each run has two packers and a queue of its own
+                own=["resources.packers"],
+                # The last time of each customer, whichever run packed the order
+                share=["variables.last_packed"],
+            ),
+        )
         ```

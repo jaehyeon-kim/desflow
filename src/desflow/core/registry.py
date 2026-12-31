@@ -29,6 +29,9 @@ _AS_GIVEN_KINDS = (*_DISTRIBUTION_KINDS, "containers", "faults")
 _SEQUENCE_TYPES = (list, tuple, set, frozenset, dict)
 _CAPACITY_KINDS = ("resources", "containers", "stores")
 _CAPACITY_ATTRS = ("current_cap", "max_cap")
+_NUMBER_TYPES = (int, float)
+# A number between this and its negative is finite, and a float can hold it
+_LARGEST_SHORT = 1e300
 
 
 def _is_number(value: Any) -> bool:
@@ -210,7 +213,7 @@ def _capacity_value(path: str, registered: _PathKind, value: Any) -> Any:
     holder = registered.config.rsplit(".", 1)[-1]
     word = _HOLDER_WORDS[registered.kind]
     try:
-        if isinstance(number, str):
+        if number is None or isinstance(number, str):
             raise ValueError(
                 f"{word} '{holder}' needs a {'whole ' if whole else ''}number of 0 "
                 f"or more for {registered.attr}, got {value!r}"
@@ -357,6 +360,34 @@ class ParamChange:
     def changed(self) -> bool:
         """Whether the stored value differs from the value before the change."""
         return self.old != self.new
+
+
+def _change_of(
+    path: str,
+    old: Any,
+    new: Any,
+    requested: Any,
+    at: float,
+    source: Optional[str],
+    actor: Optional[str],
+    reason: Optional[str],
+    key: Optional[str] = None,
+) -> ParamChange:
+    """A `ParamChange`, made in one step. A frozen dataclass sets each field by a call of
+    its own, which costs more than the change."""
+    change = object.__new__(ParamChange)
+    change.__dict__.update(
+        path=path,
+        old=old,
+        new=new,
+        requested=requested,
+        at=at,
+        source=source,
+        actor=actor,
+        reason=reason,
+        key=key,
+    )
+    return change
 
 
 class ParamRejected(ValueError):
@@ -532,6 +563,9 @@ class SimulationRegistry:
         self._kinds: Dict[str, _PathKind] = {}
         # Called with a `ParamChange` for every accepted change, in the order added
         self.on_change: List[Callable[[ParamChange], None]] = []
+        # In a run of a split, what was added to a variable in the window, by its path.
+        # The one callback is then that of the split, and it has seen the first change
+        self._window_sums: Dict[str, Any] = {}
 
     def get(self, path: str) -> DynamicValue:
         """
@@ -711,10 +745,51 @@ class SimulationRegistry:
             key (Optional[str]): The one key of a mapping variable to set, or to remove
                 when `new_value` is None.
         """
+        if key is None:
+            if not self.on_change:
+                if self._set_number(path, new_value):
+                    return
+            elif source is None and path in self._window_sums:
+                if self._add_to_window(path, new_value):
+                    return
         try:
             self._apply(path, new_value, source, actor, reason, key)
         except ParamRejected as exc:
             logger.log(exc._level, exc._log)
+
+    def _set_number(self, path: str, value: Any) -> bool:
+        """Stores a number over the number of a variable, which needs none of the checks
+        of `_checked_value` and `_store`. False, with nothing done, for anything else."""
+        held = self._values.get(path)
+        if (
+            held is None
+            or type(value) not in _NUMBER_TYPES
+            or type(held.value) not in _NUMBER_TYPES
+            or not -_LARGEST_SHORT < value < _LARGEST_SHORT
+        ):
+            return False
+        registered = self._kinds[path]
+        config = self._configs.get(registered.config)
+        if registered.kind != "variables" or type(config) is not dict:
+            return False
+        held.update(value)
+        config[registered.attr] = value
+        notify = getattr(self.env, "notify_change", None)
+        if notify is not None:
+            notify()
+        return True
+
+    def _add_to_window(self, path: str, value: Any) -> bool:
+        """`_set_number` in a run of a split, for a variable that changed before in the
+        window. The callback of the split would add the same to the sum. False, with
+        nothing done, when it has to be called, or another callback."""
+        if len(self.on_change) != 1:
+            return False
+        old = self._values[path].value
+        if not self._set_number(path, value):
+            return False
+        self._window_sums[path].add(self.env.now, value - old)
+        return True
 
     def _apply(
         self,
@@ -731,6 +806,15 @@ class SimulationRegistry:
             ParamRejected: For the three refusals, carrying the level and the text
                 that `update` logs.
         """
+        if key is None and path in self._values:
+            old = self._values[path].value
+            if self._set_number(path, new_value):
+                change = _change_of(
+                    path, old, new_value, new_value, self.env.now, source, actor, reason
+                )
+                if self.on_change:
+                    self._call_on_change(change)
+                return change
         whole = new_value if key is None else self._with_key(path, key, new_value)
         validated_value = self.check_value(path, whole)
         return self._store(path, new_value, validated_value, source, actor, reason, key)
@@ -963,16 +1047,16 @@ class SimulationRegistry:
         if notify is not None:
             notify()
 
-        change = ParamChange(
-            path=path,
-            old=current_val,
-            new=validated_value,
-            requested=new_value,
-            at=self.env.now,
-            source=source,
-            actor=actor,
-            reason=reason,
-            key=key,
+        change = _change_of(
+            path,
+            current_val,
+            validated_value,
+            new_value,
+            self.env.now,
+            source,
+            actor,
+            reason,
+            key,
         )
         changes.append(change)
         for accepted in changes:
@@ -993,6 +1077,24 @@ class SimulationRegistry:
                 logger.exception(
                     f"on_change callback {callback!r} failed for '{change.path}'"
                 )
+
+    def _take_over(self, path: str, value: Any) -> None:
+        """Stores the value that all runs of a split hold after a window. A variable takes
+        it as it is, with its type, because each run has checked its own changes."""
+        if self._kinds[path].kind != "variables":
+            self.change(path, value, source="split")
+            return
+        held, registered = self._values[path], self._kinds[path]
+        change = _change_of(
+            path, held.value, value, value, self.env.now, "split", None, None
+        )
+        held.update(value)
+        held.track(value)  # `update` keeps 100 for 100.0
+        self._configs[registered.config][registered.attr] = value
+        notify = getattr(self.env, "notify_change", None)
+        if notify is not None:
+            notify()
+        self._call_on_change(change)
 
     def set_exactly(
         self,

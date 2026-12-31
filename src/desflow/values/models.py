@@ -28,6 +28,7 @@ import re
 import string
 import uuid
 from datetime import datetime, timedelta, timezone as dt_timezone
+from types import SimpleNamespace
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -65,7 +66,14 @@ from desflow.models.distributions import (
     TIME_PARAMETERS,
     get_distribution,
 )
-from desflow.core.expressions import ANY_NAME, RESERVED_NAMES, Expression, Scope
+from desflow.core.expressions import (
+    ANY_NAME,
+    RESERVED_NAMES,
+    Expression,
+    Scope,
+    direct_reader,
+    var_part,
+)
 from desflow.core.rules import check_name_folds
 from desflow.core.environment import resolve_zone
 from desflow.models.params import DistributionConfig, finite_number
@@ -458,11 +466,10 @@ class Integer(Gen):
             and type(last) is int
             and _INT64_LOW <= first <= last <= _INT64_HIGH
         ):
-            integers = run.rng(self).integers
-            return "int({integers}({first}, {end}))", {
-                "integers": integers,
+            return "{first} + {below}({count})", {
+                "below": run._below(self),
                 "first": first,
-                "end": last + 1,
+                "count": last + 1 - first,
             }
         return None
 
@@ -474,7 +481,7 @@ class Integer(Gen):
         """
         if found := self._short_draw(run):
             return found
-        integers = run.rng(self).integers
+        below = run._below(self)
         first, last = self.bounds
         low_of, high_of = run.reader(first), run.reader(last)
 
@@ -490,7 +497,7 @@ class Integer(Gen):
                     f"the bounds must be from {_INT64_LOW} to {_INT64_HIGH}, got "
                     f"{low} and {high}"
                 )
-            return int(integers(low, high + 1))
+            return low + below(high + 1 - low)
 
         return evaluated, False
 
@@ -512,12 +519,12 @@ class Normal(Gen):
         Args:
             run: The value runtime, which holds the generator's random stream.
         """
-        normal, decimals = run.rng(self).normal, self.decimals
+        decimals = self.decimals
         if _small_numbers(self.mean, self.std) and self.std >= 0:
-            fixed_mean, fixed_std = self.mean, self.std
-            return (
-                lambda _scope: rounded(float(normal(fixed_mean, fixed_std)), decimals)
-            ), True
+            fixed = SimpleNamespace(mean=self.mean, std=self.std)
+            family, following = get_distribution("normal"), run._numbers(self).next
+            return lambda _scope: rounded(following(family, fixed), decimals), True
+        normal = run.rng(self).normal
         mean_of, std_of = run.reader(self.mean), run.reader(self.std)
 
         def evaluated(scope: Any) -> Any:
@@ -679,7 +686,7 @@ class Sample(Gen):
         if self.service is not None:
             value = run.draw_service(self, self.service)
         elif self._constant is not None:
-            value = get_distribution(self.dist).draw(self._constant, run.rng(self))
+            value = run._numbers(self).next(get_distribution(self.dist), self._constant)
         else:
             evaluated = {
                 name: run.evaluate(value, scope)
@@ -695,7 +702,7 @@ class Sample(Gen):
                 raise self.fail(str(exc)) from None
             if not any(has_generator(v) for v in self.parameters().values()):
                 self._constant = config
-            value = get_distribution(self.dist).draw(config, run.rng(self))
+            value = run._numbers(self).next(get_distribution(self.dist), config)
         return self.clipped(rounded(value, self.decimals), run, scope)
 
 
@@ -755,9 +762,9 @@ class OneOf(Gen):
         """
         if not all(type(choice) in _SCALARS for choice in self.choices):
             return None
-        return "{choices}[{integers}({count})]", {
+        return "{choices}[{below}({count})]", {
             "choices": self.choices,
-            "integers": run.rng(self).integers,
+            "below": run._below(self),
             "count": len(self.choices),
         }
 
@@ -769,13 +776,9 @@ class OneOf(Gen):
         """
         if found := self._short_draw(run):
             return found
-        integers, choices, count = (
-            run.rng(self).integers,
-            self.choices,
-            len(self.choices),
-        )
+        below, choices, count = run._below(self), self.choices, len(self.choices)
         evaluate = run.evaluate
-        return lambda scope: evaluate(choices[integers(count)], scope), False
+        return lambda scope: evaluate(choices[below(count)], scope), False
 
 
 class WeightedChoice(BaseModel):
@@ -1666,6 +1669,29 @@ class Expr(Gen):
             self._parsed = Expression(self.expr, names=ANY_NAME)
         return self._parsed
 
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`. Only a read of one key of a var, such as `customer['id']`,
+        has one, and it leaves a value that is not plain, or is missing, to `prepare`.
+
+        Args:
+            run: The value runtime, which holds the generator's function.
+        """
+        found = var_part(self.parsed())
+        if found is None or self.names or self.decimals is not None:
+            return None
+        return (
+            "(value if type(held := scope.names.get({name})) is dict"
+            " and type(value := held.get({key}, {missing})) in {scalars}"
+            " else {read}(scope))",
+            {
+                "name": found[0],
+                "key": found[1],
+                "missing": _MISSING,
+                "scalars": _SCALARS,
+                "read": run.reader(self),
+            },
+        )
+
     def prepare(self, run: "ValueRuntime") -> Prepared:
         """See `Gen.prepare`.
 
@@ -1674,6 +1700,17 @@ class Expr(Gen):
         """
         expression, decimals = self.parsed(), self.decimals
         readers = {name: run.reader(value) for name, value in self.names.items()}
+        read = None if readers or decimals is not None else direct_reader(expression)
+        if read is not None:
+            from desflow.values.runtime import SCALAR_TYPES, plain_value
+
+            def short(scope: Any) -> Any:
+                try:
+                    value = read(scope)
+                except Exception:
+                    # The same value, or the error with the expression in it
+                    value = draw(scope)
+                return value if type(value) in SCALAR_TYPES else plain_value(value)
 
         def draw(scope: Any) -> Any:
             if readers:
@@ -1685,7 +1722,7 @@ class Expr(Gen):
                 raise self.fail(str(exc)) from None
             return value if decimals is None else rounded(value, decimals)
 
-        return draw, False
+        return (draw, False) if read is None else (short, True)
 
 
 # --- reading the model ---------------------------------------------------------
@@ -1698,6 +1735,26 @@ class Var(Gen):
     gen: Literal["var"]
     name: str
     path: Optional[str] = None
+
+    def short(self, run: "ValueRuntime") -> Optional[Short]:
+        """See `Gen.short`. It reads the vars of the scope, and leaves a value that has to
+        be copied, or is missing, to `prepare`.
+
+        Args:
+            run: The value runtime, which copies a mapping or a list.
+        """
+        if self.path is not None:
+            return None
+        return (
+            "(value if type(value := scope.names.get({name}, {missing}))"
+            " in {scalars} else {read}(scope))",
+            {
+                "name": self.name,
+                "missing": _MISSING,
+                "scalars": _SCALARS,
+                "read": run.reader(self),
+            },
+        )
 
     def prepare(self, run: "ValueRuntime") -> Prepared:
         """See `Gen.prepare`.
@@ -2023,7 +2080,7 @@ class Lookup(Gen):
         Args:
             run: The value runtime, which holds the generator's random stream.
         """
-        return run.lookup_of(self), False
+        return run._lookup_and_kind(self)
 
     def short(self, run: "ValueRuntime") -> Optional[Short]:
         """See `Gen.short`.
@@ -2036,12 +2093,12 @@ class Lookup(Gen):
             return None
         rows, cells = found
         return (
-            "({cells}[{rows}.start + int({integers}(len({cells}) - {rows}.start))]"
+            "({cells}[{rows}.start + {below}(len({cells}) - {rows}.start)]"
             " if {cells} else {read}(None))",
             {
                 "cells": cells,
                 "rows": rows,
-                "integers": run.rng(self).integers,
+                "below": run._below(self),
                 "read": run.reader(self),
             },
         )

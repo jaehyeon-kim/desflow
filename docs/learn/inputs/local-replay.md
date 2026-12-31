@@ -103,7 +103,7 @@ Real files have faults, and this one has a row without a time. `on_invalid: skip
 Skipped row 501, which has no valid ordered_at: ''
 ```
 
-[Replay Recorded Arrivals](../../build-a-model/build-from-your-data/replay-recorded-arrivals.md) replays ten days of a packing line, and has the rules for the time column and the other sources, such as a Parquet file or a query.
+[Replay Recorded Arrivals](../../build-a-model/when-things-happen/replay-recorded-arrivals.md) replays ten days of a packing line, and has the rules for the time column and the other sources, such as a Parquet file or a query.
 
 ---
 

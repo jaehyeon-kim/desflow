@@ -947,23 +947,25 @@ def test_each_record_of_the_trace_is_published_before_the_events_callbacks(
 ):
     """The trace record of the event that releases a task is published before the task
     publishes its own record at that instant."""
-    published = []
+    earlier = {}
     append = DynamicRealtimeEnvironment._append_record
-    publish = DynamicRealtimeEnvironment.publish_event
 
     def noted(self, record, *args, **kwargs):
-        published.append((record["stream_type"], record["sim_ts"]))
+        at = record["sim_ts"]
+        if record["stream_type"] == "trace" and at not in earlier:
+            # What the sinks have been given at that instant so far
+            earlier[at] = [
+                one
+                for sink in self._egress_sinks
+                for one in sink.buffer
+                if one["stream_type"] == "event" and one["sim_ts"] == at
+            ]
         return append(self, record, *args, **kwargs)
 
-    def noted_event(self, *args, **kwargs):
-        published.append(("event", self.now))
-        return publish(self, *args, **kwargs)
-
-    # An event record can go to the sinks' buffers without `_append_record`
     monkeypatch.setattr(DynamicRealtimeEnvironment, "_append_record", noted)
-    monkeypatch.setattr(DynamicRealtimeEnvironment, "publish_event", noted_event)
-    trace_records(load(tmp_path, monitored("{trace: true}")))
-    assert published.index(("trace", 1.5)) < published.index(("event", 1.5))
+    _, rest = trace_records(load(tmp_path, monitored("{trace: true}")))
+    assert 1.5 in {r["sim_ts"] for r in rest if r["stream_type"] == "event"}
+    assert earlier[1.5] == []
 
 
 def test_trace_and_on_change_are_the_same_in_yaml_and_the_builder(tmp_path):

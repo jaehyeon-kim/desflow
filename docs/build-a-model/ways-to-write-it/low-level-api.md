@@ -212,6 +212,8 @@ app = shop()
 
 `desflow run shop_low_level.py` now works, and so do `check`, `test`, `warmup`, `experiment` and `serve`. The context sets the seed and the speed, `add_egress` and `add_ingress` connect it, and `app.run()` starts it from Python. The whole file is in [Full Files](#full-files).
 
+A file can also hold a [`LowLevelModel`](../../reference/api/studies.md#desflow.LowLevelModel), as `shop = LowLevelModel(model, sim_id="Shop")`, in place of the context. It is shorter, and has no sinks of its own, so the function `model` sets them up with `env.setup_egress`. They receive the records of `desflow run` and of the server. `--sample`, `--stdout`, `check`, replications and experiments leave them out. With `split` it [runs on several cores](../../generate-and-send-data/size-and-speed/runs-that-share-data.md).
+
 **One command does not work: `desflow explain`.** It calculates from what a model declares: which task an arrival starts, which resource the task uses, and what comes next. A YAML or a Builder model writes these down. In a low-level model they are lines of your own code, which take effect only when the model runs. Measure how busy a resource is with [`desflow run --replications`](../../cli/run.md#repeat-a-run).
 
 ---

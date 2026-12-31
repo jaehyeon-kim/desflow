@@ -183,6 +183,35 @@ class LiveScope:
             **given,
         )
 
+    def of_instance(self, handed: Optional[Upstream], **fields: Any) -> Scope:
+        """The scope of a task instance: what `scope` gives, in less time, because an
+        instance makes several.
+
+        Args:
+            handed: What the previous task handed on, or None.
+            **fields: The fields of the `Scope` that belong to the instance.
+        """
+        run, env = self.run, self.env
+        fields["payload"] = (
+            None
+            if handed is not None and handed.payload is None
+            else payload_of(handed)
+        )
+        fields["registry"] = env.registry
+        fields["now"] = env.now
+        fields["levels"] = run.holders.levels()
+        fields["signals"] = run.signals.made
+        fields["resources"] = run.holders.resources
+        fields["families"] = self.families
+        fields["family_keys"] = {} if run.family_run is None else run.family_run.keys
+        fields["peek"] = env.peek
+        fields["instances"] = run.instance_scopes
+        fields["loops"] = {}
+        # A field with a plain default is read from the class until it is set
+        scope = object.__new__(Scope)
+        scope.__dict__ = fields
+        return scope
+
 
 class Router:
     """

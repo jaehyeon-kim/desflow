@@ -51,10 +51,20 @@ def _files(job):
 
 
 def test_the_normal_suite_runs_whole_on_every_supported_python_and_on_windows():
-    subjects = [_jobs(k) for k in ("SimPy comparison", "Engine", "Connectors")]
+    # The two halves of Windows are the same job but for the share of the tests
+    halves = [job for job in _jobs("Engine") if job["os"] == "windows-latest"]
+    assert [job["shard"] for job in halves] == ["1/2", "2/2"]
+    assert len({job["name"] for job in halves}) == 2
+    first, second = ({**job, "name": "", "shard": ""} for job in halves)
+    assert first == second
+    subjects = [
+        [job for job in _jobs(kind) if job != halves[1]]
+        for kind in ("SimPy comparison", "Engine", "Connectors")
+    ]
     for jobs in subjects:
         assert _systems(jobs) == sorted(SYSTEMS)
-        assert {(job["marks"], job["shard"]) for job in jobs} == {("not paced", "1/1")}
+        assert {job["marks"] for job in jobs} == {"not paced"}
+        assert {job["shard"] for job in jobs if job != halves[0]} == {"1/1"}
         assert not any("--every-model" in job["pytest_args"] for job in jobs)
     folders = ("unit", "conformance", "benchtop", "known_cases")
     tests = SCRIPT.parents[1] / "tests"

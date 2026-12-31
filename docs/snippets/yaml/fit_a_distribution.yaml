@@ -1,58 +1,36 @@
-# The packing line, written by hand, with the packing time and the arrivals that
-# desflow fit found.
+# A shop written by hand, with the packing time that desflow fit found in shop_log.csv.
 #
-# The fits read pack_times.csv and gaps.csv, and write the two files of fitted/.
-# Run it with: desflow run fit_a_distribution.yaml --stdout
+# Fit, then run it:
+#   desflow fit shop_log.csv --activity pack
+#   desflow run fit_a_distribution.yaml --stdout
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
 resources:
-  pickers: {current_cap: 1}
-  packers: {current_cap: 3}
+  pickers: {current_cap: 2}
+  packers: {current_cap: 2}
 
-# --8<-- [start:include]
+# --8<-- [start:service]
 services:
-  pick: {dist: exponential, mean: 2 min}
-  sort: {dist: gamma, shape: 4, scale: 80}
-  # The fitted packing time
-  pack: !include fitted/pack.yaml
-  check: {dist: exponential, mean: 200}
-  send: {dist: exponential, mean: 100}
+  pick: {dist: gamma, shape: 4, scale: 120}
+  # Copied from fitted.yaml, which desflow fit wrote
+  pack: {dist: lognormal, mean: 530.493, std: 238.852}
+# --8<-- [end:service]
 
 arrivals:
-  # The fitted gaps between orders, with the task that each order starts
-  orders: !include {file: fitted/orders.yaml, spawn: pick}
-# --8<-- [end:include]
+  orders: {dist: exponential, mean: 6 min, spawn: pick}
 
 tasks:
   pick:
     service: pick
     resource: pickers
-    payload: {activity: Pick}
-    next: sort
-  sort:
-    service: sort
-    resource: packers
-    payload: {activity: Sort}
-    # Three orders in ten need no box
-    next:
-      weights: {pack: 7, send: 3}
+    payload: {activity: pick}
+    next: pack
   pack:
     service: pack
     resource: packers
-    payload: {activity: Pack}
-    next: check
-  check:
-    service: check
-    resource: packers
-    payload: {activity: Check}
-    # One packed order in eight is packed again
-    next:
-      weights: {send: 7, pack: 1}
-  send:
-    service: send
-    resource: pickers
-    payload: {activity: Send}
+    payload: {activity: pack}
 
 stats: {level: typical, interval: 1 hour}
 
-run: {until: 10 days}
+# The 20 working days of the log, each 8 hours long
+run: {until: 160 hours}

@@ -1,26 +1,18 @@
 # Replay Recorded Arrivals
 
-You have a model of a packing line and a list of the orders that came in the last ten days. **How long would these orders have waited with two packers in place of three?**
+`replay` starts the entities of an arrival from recorded rows, each at its recorded time, in place of a distribution. This page replays the 1,462 orders that reached a packing line in ten days, and compares their waits with two and with three packers:
 
-1. You have one row for each order, with the time when it came: `orders-1` after 30.2 seconds, `orders-2` after 30.5 and so on.
-2. You name this file in your model, in place of a distribution.
-3. In a run, the same orders come at the same times. You change the number of packers and compare the waits.
+1. **Input:** a file with one row for each order and the time of its arrival, such as `orders-1` after 30.2 seconds and `orders-2` after 30.5.
+2. **Model:** the arrival names this file in place of a distribution.
+3. **Run:** the same orders arrive at the same times in every run, so only the number of packers differs.
 
-Only the arrivals come from the data. The steps, the packers and the packing times are those of your model. [Fit a Distribution](fit-a-distribution.md) finds the packing time, and also arrivals that are only like the recorded ones, for a question about days that you have not seen. [Build from Your Data](index.md) compares the ways.
+Only the arrivals come from the data. The steps, the packers and the packing times come from the model. For days that are not in the data, use random arrivals: [Fit a Distribution](../build-from-your-data/fit-a-distribution.md) measures how often orders come.
 
 ---
 
 ## Get the Recorded Orders
 
-The pages of this section use the log of one shop. If you have no `packing_log` folder yet, make it as in [Get a Log](packing-line.md#get-a-log): save `packing_line.yaml` from [Full Files](#full-files) and run it once.
-
-This script then takes the orders out of the log. Your own orders may be in such a file already:
-
-```bash
-python log_columns.py
-```
-
-It writes `orders.csv`, with a row for each of the 1,462 orders:
+Download [orders.csv](../../assets/data/orders.csv) into an empty folder. It has a row for each of the 1,462 orders, with the seconds since the start of the recording:
 
 ```text
 time,order_id,size
@@ -83,6 +75,8 @@ Name the file, the column with the time, and the fields that each order keeps. L
 
 ## Compare Two and Three Packers
 
+Save the model of your tab from [Full Files](#full-files) beside `orders.csv`, and run it:
+
 === "YAML"
 
     `packing_replay.yaml` reads the number of packers from `PACKERS`:
@@ -119,9 +113,9 @@ Name the file, the column with the time, and the fields that each order keeps. L
     2 packers: an order waits 139.8 minutes to be sorted
     ```
 
-**First check the model.** With three packers, as in the real line, an order waits 4.0 minutes to be sorted. In the log it waited 3.4 minutes, so the model is close to what happened.
+**First check the model.** With three packers, as in the recording, an order waits 4.0 minutes to be sorted. In the log it waited 3.4 minutes, so the model is close to what happened.
 
-**Then read the answer.** With two packers, the same orders would have waited 2.3 hours on average. [Example: Packing Line](packing-line.md#change-the-capacity) asks the same question about random days, with the model that `desflow discover` wrote, and finds 1.9 hours.
+**Then read the answer.** With two packers, the same orders would have waited 2.3 hours on average, so two are not enough.
 
 **The recording sets when orders come, not how long they take.** The packing times are still random. This can explain a difference between the result and the recorded days.
 
@@ -341,7 +335,7 @@ This arrival begins with a tenth of the recorded orders and then follows the liv
         ```yaml title="docs/snippets/yaml/packing_replay.yaml"
         # The packing line, written by hand, with the orders that really came.
         #
-        # log_columns.py takes orders.csv out of the log. PACKERS sets the number of packers.
+        # orders.csv holds the time of each order. PACKERS sets the number of packers.
         # Run it with: desflow run packing_replay.yaml --stdout
         simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 
@@ -406,8 +400,8 @@ This arrival begins with a tenth of the recorded orders and then follows the liv
         ```python title="docs/snippets/guides/packing_replay.py"
         """The packing line, written by hand, with the orders that really came.
 
-        It replays orders.csv, which log_columns.py takes out of the log, with three packers and
-        with two. Run it with: python packing_replay.py
+        It replays orders.csv, which holds the time of each order, with three packers and with
+        two. Run it with: python packing_replay.py
         """
 
         from desflow import Next, SimulationContext
@@ -482,8 +476,8 @@ This arrival begins with a tenth of the recorded orders and then follows the liv
         ```python title="docs/snippets/guides/packing_replay_low_level.py"
         """The packing line, written by hand, with the orders that really came: the low-level API.
 
-        It replays orders.csv, which log_columns.py takes out of the log, with three packers and
-        with two. Run it with: python packing_replay_low_level.py
+        It replays orders.csv, which holds the time of each order, with three packers and with
+        two. Run it with: python packing_replay_low_level.py
         """
 
         import itertools
@@ -581,149 +575,6 @@ This arrival begins with a tenth of the recorded orders and then follows the liv
                 wait = app.env.stats.readings()["Shop.stats.tasks.sort.wait_mean"]
                 print(f"{packers} packers: an order waits {wait / 60:.1f} minutes to be sorted")
         ```
-
-??? example "Get a Log: packing_line.yaml and log_columns.py"
-
-    ```yaml title="docs/snippets/yaml/packing_line.yaml"
-    # A packing line that writes the event log of the Packing Line example page.
-    #
-    # A picker fetches each order from the shelves and sends it off at the end. Packers
-    # sort, pack and check it. Three orders in ten need no box, and one packed order in
-    # eight fails its check and is packed again. What the box costs depends on the size. The
-    # events go to packing_log/ as JSON Lines. Run it with: desflow run packing_line.yaml
-    simulation:
-      sim_id: Shop
-      factor: 0
-      random_seed: 4
-      logical_start_time: 2026-03-02T00:00:00
-
-    resources:
-      pickers: {current_cap: 1}
-      packers: {current_cap: 3}
-
-    services:
-      pick: {dist: exponential, mean: 2 min}
-      sort: {dist: gamma, shape: 4, scale: 80}
-      pack: {dist: lognormal, mean: 900, std: 500}
-      check: {dist: exponential, mean: 200}
-      send: {dist: exponential, mean: 100}
-
-    arrivals:
-      orders:
-        dist: exponential
-        mean: 10 min
-        spawn: pick
-        attributes:
-          size:
-            gen: weighted
-            options: {small: 5, medium: 3, large: 2}
-
-    tasks:
-      pick:
-        service: pick
-        resource: pickers
-        attributes: [size]
-        payload:
-          activity: Pick
-          resource: pickers
-          order_number: {gen: sequence, start: 1, format: "O-{:05d}"}
-          customer: {gen: fake, method: name}
-        next: sort
-      sort:
-        service: sort
-        resource: packers
-        vars:
-          wrapping:
-            gen: weighted
-            options: {box: 7, none: 3}
-        payload:
-          activity: Sort
-          resource: packers
-          wrapping: {gen: var, name: wrapping}
-        # The answer is kept, so that the next step can follow it
-        set:
-          wrapping: {gen: var, name: wrapping}
-        next:
-          when:
-            - {condition: attr.wrapping == 'box', task: pack}
-          default: send
-      pack:
-        service: pack
-        resource: packers
-        attributes: [size]
-        payload:
-          activity: Pack
-          resource: packers
-          box_cost:
-            gen: switch
-            on: {gen: attr, name: size}
-            cases:
-              small: {gen: sample, dist: gamma, shape: 4, scale: 0.15, decimals: 2}
-              medium: {gen: sample, dist: gamma, shape: 4, scale: 0.25, decimals: 2}
-              large: {gen: sample, dist: gamma, shape: 4, scale: 0.5, decimals: 2}
-        next: check
-      check:
-        service: check
-        resource: packers
-        payload: {activity: Check, resource: packers}
-        next:
-          weights: {send: 7, pack: 1}
-      send:
-        service: send
-        resource: pickers
-        payload: {activity: Send, resource: pickers}
-
-    egress:
-      # One file for each batch of events, in a folder of its own
-      - type: Jsonl
-        config: {default_path: packing_log/events.jsonl}
-
-    run: {until: 10 days, drain: true}
-    ```
-
-    ```python title="docs/snippets/guides/log_columns.py"
-    """Takes the inputs of a model out of the log of the packing line.
-
-    pack_times.csv holds how long each packing took, gaps.csv the time between one order and
-    the next, and orders.csv when each order came and its size.
-    Run it beside packing_log with: python log_columns.py
-    """
-
-    import csv
-    import json
-    from pathlib import Path
-
-    records = [
-        json.loads(line)
-        for file in Path("packing_log").glob("*.jsonl")
-        for line in file.read_text("utf-8").splitlines()
-    ]
-    records.sort(key=lambda record: record["sim_ts"])
-
-    started, sizes = {}, {}
-    pack_times, orders = [], []
-    for record in records:
-        key, task, now = record["key"], record["task"], record["sim_ts"]
-        if task == "pick" and record.get("status") == "queued":
-            orders.append((round(now, 1), key))  # the order came
-        if task == "pack" and record.get("status") == "started":
-            started[key] = now
-        if task == "pack" and "activity" in record:
-            pack_times.append(round(now - started[key], 1))  # it is packed
-        if "size" in record:
-            sizes[key] = record["size"]
-
-    with open("pack_times.csv", "w", newline="", encoding="utf-8") as file:
-        csv.writer(file).writerows([["pack_seconds"], *([time] for time in pack_times)])
-    with open("gaps.csv", "w", newline="", encoding="utf-8") as file:
-        times = [time for time, _ in orders]
-        gaps = ([round(b - a, 1)] for a, b in zip(times, times[1:]))
-        csv.writer(file).writerows([["gap_seconds"], *gaps])
-    with open("orders.csv", "w", newline="", encoding="utf-8") as file:
-        rows = ((time, key, sizes[key]) for time, key in orders)
-        csv.writer(file).writerows([["time", "order_id", "size"], *rows])
-    print(f"{len(pack_times)} packing times and {len(orders)} orders")
-    ```
 
 ??? example "Read the Rows from Storage"
 

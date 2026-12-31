@@ -1,5 +1,5 @@
-"""The Performance page, low-level API: a shop that packs each order and ships those above
-20. Each order makes up to six records.
+"""Speed Figures, low-level API: a shop that packs each order and ships those above 20.
+Each order makes up to six records.
 """
 
 import itertools

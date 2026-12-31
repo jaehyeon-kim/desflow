@@ -34,7 +34,17 @@ from desflow.mcp_server import build_server  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 READ_TOOLS = {"check", "explain", "test", "fit", "dist", "schema", "list_examples"}
 WRITE_TOOLS = {"run", "experiment", "report", "get_example"}
-_FIT = ["file", "column", "unit", "candidates", "lower", "upper", "bins", "min_count"]
+_FIT = [
+    "file",
+    "activity",
+    "column",
+    "unit",
+    "candidates",
+    "lower",
+    "upper",
+    "bins",
+    "min_count",
+]
 _FIT += ["tolerance", "drop_invalid"]
 _DIST = ["family", "rate", "mean", "std", "low", "value", "high", "mode", "shape"]
 _DIST += ["scale", "p"]
@@ -59,7 +69,7 @@ CHANGE_PARAMETERS = TOOL_PARAMETERS | {
 }
 # The parameters a call must give; a later 1.x release makes no other one required
 REQUIRED = {"check": ["files"], "explain": ["source"], "test": ["files"]}
-REQUIRED |= {"fit": ["column", "file"], "run": ["file"], "experiment": ["file"]}
+REQUIRED |= {"fit": ["file"], "run": ["file"], "experiment": ["file"]}
 REQUIRED |= {"report": ["folder"], "get_example": ["name"]}
 # The 40 packing times of the tutorials, in seconds
 PACKING = [
@@ -287,6 +297,34 @@ def test_fit_with_out_and_plot_writes_what_the_command_writes(folder):
     assert "tool.yaml" in _text(result)
     assert Path("tool.yaml").read_text() == Path("cli.yaml").read_text()
     assert Path("tool.png").stat().st_size > 0
+
+
+def test_fit_gives_the_blueprint_of_an_activity_and_writes_it_only_to_out(folder):
+    pytest.importorskip("scipy")
+    rows = "".join(
+        f"{n},pack,2026-03-02T09:{n:02}:00Z,2026-03-02T09:{n:02}:{10 + n % 9}Z\n"
+        for n in range(60)
+    )
+    log = f"case_id,activity,start_time,end_time\n{rows}"
+    (folder / "log.csv").write_text(log, encoding="utf-8")
+    printed = _command("fit", "log.csv", "--activity", "pack", "--out", "cli.yaml")
+    assert printed.exit_code == 0, printed.output
+    expected = Path("cli.yaml").read_text(encoding="utf-8")
+    before = set(folder.iterdir())
+    options = {"file": "log.csv", "activity": "pack"}
+    for allow_changes in (False, True):
+        text = _text(_call("fit", options, allow_changes))
+        assert text.startswith("# Fit Report: pack") and text.endswith(expected)
+        assert "Wrote" not in text
+    assert set(folder.iterdir()) == before
+    assert "Wrote tool.yaml" in _text(
+        _call("fit", options | {"out": "tool.yaml"}, True)
+    )
+    assert Path("tool.yaml").read_text(encoding="utf-8") == expected
+    refused = _call("fit", options | {"column": "x"})
+    assert refused.is_error and "takes no --activity" in refused.content[0].text
+    refused = _call("fit", {"file": "log.csv"})
+    assert refused.is_error and "log.csv has pack (60)" in refused.content[0].text
 
 
 def test_experiment_and_report_write_what_the_commands_write(folder):

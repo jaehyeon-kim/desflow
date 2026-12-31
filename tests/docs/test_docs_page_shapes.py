@@ -411,11 +411,6 @@ _MODEL_COMMAND = re.compile(
 )
 # Outside tabs on purpose: the same line runs every form
 ONE_FORM_COMMANDS = {
-    # Makes the sample log that the reader would bring
-    (
-        "build-a-model/build-from-your-data/packing-line.md",
-        "desflow run packing_line.yaml",
-    ),
     # Each makes the log that the next command reads
     ("cli/compare.md", "desflow run packing.yaml --stdout > packing.jsonl"),
     ("cli/discover.md", "desflow run packing_line.yaml"),

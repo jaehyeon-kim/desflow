@@ -1,6 +1,6 @@
 # desflow discover
 
-Writes a model from the event log of a real process. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. [Example: Packing Line](../build-a-model/build-from-your-data/packing-line.md) works through a large log. This small one holds four orders, saved as `packing.csv`:
+Writes a model from the event log of a real process. It needs the `fit` extra: `uv tool install "desflow[fit]"`, or `pip install "desflow[fit]"`. [Discover a Model](../build-a-model/build-from-your-data/discover-a-model.md) works through a large log. This small one holds four orders, saved as `packing.csv`:
 
 ```csv title="docs/snippets/guides/packing.csv"
 order,step,ready,begin,finish,who
@@ -87,7 +87,7 @@ Every other column becomes a [generator](../generators/index.md). The first kind
 
 ## Tune the Settings
 
-`--tune` tries several settings and keeps the best, scored on cases it has not seen. It needs at least 200 cases, so this uses the log of [Example: Packing Line](../build-a-model/build-from-your-data/packing-line.md). The first command writes it, from the model in [Full Files](#full-files):
+`--tune` tries several settings and keeps the best, scored on cases it has not seen. It needs at least 200 cases, so this uses the log of a packing line. The first command writes it, from the model in [Full Files](#full-files). Run it once, because a folder with two runs is refused:
 
 ```bash
 desflow run packing_line.yaml
@@ -156,7 +156,7 @@ A log can also be in cloud storage, PostgreSQL, Iceberg or Kafka, as [Databases,
 ??? example "Tune the Settings"
 
     ```yaml title="docs/snippets/yaml/packing_line.yaml"
-    # A packing line that writes the event log of the Packing Line example page.
+    # A packing line that writes the event log of the page on desflow discover.
     #
     # A picker fetches each order from the shelves and sends it off at the end. Packers
     # sort, pack and check it. Three orders in ten need no box, and one packed order in

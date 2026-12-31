@@ -1,47 +1,46 @@
 # Build from Your Data
 
-Records of the real process can give you a whole model, or one part of a model that you write. What you recorded decides:
+A system that records each step of an order keeps an **event log**: which step, for which order, when, and who did it. Two commands read such a log, and each writes a model that runs:
 
-- **You recorded every step of each order: use the log.** desflow finds the steps, their order, the times and the workers in it, and writes the whole model. This is process mining. See [Discover a Model](discover-a-model.md).
-- **You recorded only one thing, or you have a model already: use it as an input.** You write the model, because you know the steps. The data fills in one part of it:
-    - how long a step takes, or how often orders come: [Fit a Distribution](fit-a-distribution.md);
-    - when the orders of certain days came: [Replay Recorded Arrivals](replay-recorded-arrivals.md).
+- **`desflow discover` writes a model of the whole process.** It finds the steps, their order, the times and the people. This is process mining. See [Discover a Model](discover-a-model.md).
+- **`desflow fit` writes a model of one step.** You name the step. The command measures how long it takes, how often an order reaches it, and who does it. See [Fit a Distribution](fit-a-distribution.md).
+
+Both read the same files, databases and topics, and both compare a run of the model with your log.
 
 ---
 
-## One Shop, Three Ways
+## Comparison of the Commands
 
-The pages of this section use the same shop, a packing line. A picker fetches each order from the shelves. Three packers sort it, pack it and check it, and the picker sends it off. Its log holds ten days:
+The pages of this section use one log, [shop_log.csv](../../assets/data/shop_log.csv). It holds 1,661 orders of an online shop in four weeks. An order is picked, packed and sent, and one in ten is checked before it is packed:
 
 ```text
-order,step,started,ended,worker
-orders-7,Pick,00:14:10,00:16:30,pickers
-orders-7,Sort,00:22:25,00:27:03,packers
-orders-7,Pack,00:51:55,01:03:42,packers
-orders-7,Check,01:31:21,01:32:31,packers
+case_id,activity,resource,enabled_time,start_time,end_time
+order-1,pick,ann,2026-09-07T09:02:21,2026-09-07T09:02:21,2026-09-07T09:08:50
+order-2,pick,bob,2026-09-07T09:08:40,2026-09-07T09:08:40,2026-09-07T09:13:42
+order-1,pack,dan,2026-09-07T09:08:50,2026-09-07T09:08:50,2026-09-07T09:13:28
 ```
 
-| | Discover a model | Fit a distribution | Replay recorded arrivals |
-|---|---|---|---|
-| **The data** | the whole log | one column of it: how long each packing took | two columns of it: which order came, and when |
-| **The question** | How does this line work, and what if it had two packers? | My model has a step for packing. Which time do I give it? | What would have happened in these ten days with two packers? |
-| **You get** | the whole model, and a report | `lognormal`, 901 seconds on average | your model, with the 1,462 orders of the log at their real times |
-| **You write** | nothing, but you check the report | the rest of the model | the rest of the model |
-| **Orders in a run** | random, like those in the log | random, like those in the log | those of the log, the same in every run |
+| | `desflow discover` | `desflow fit` |
+|---|---|---|
+| **Command** | `desflow discover shop_log.csv` | `desflow fit shop_log.csv --activity pack` |
+| **Use** | the whole process, such as the effect of 20% more orders | one step, such as the time of packing and the number of packers |
+| **Output** | a model with all four steps, and a report | a model with one step, and a table of every distribution that was tried |
+| **Required in the log** | every step of each order | the rows of one step, with their start and their end |
+| **Not in the model** | reasons that the log does not hold | the steps before and after, and what else the packers do |
 
 ---
 
 ## When to Use Which
 
-| Your case | Use |
+| Case | Use |
 |---|---|
-| A system records each step, such as an order system or a ticket desk, and you want a model of the process | [Discover a Model](discover-a-model.md) |
-| You do not know exactly how the process runs | [Discover a Model](discover-a-model.md) |
-| You have a model, and a log can supply all its numbers | [Measure a Model You Wrote](discover-a-model.md#measure-a-model-you-wrote) |
-| Nobody records the steps, but somebody has timed one of them | [Fit a Distribution](fit-a-distribution.md) |
-| You have only a list of the times at which orders came, and ask about days like these | [Fit a Distribution](fit-a-distribution.md) |
-| You have the same list, and ask about exactly these days | [Replay Recorded Arrivals](replay-recorded-arrivals.md) |
-| You want to check your model against days that you have measured | [Replay Recorded Arrivals](replay-recorded-arrivals.md) |
+| The steps of the process or their order are not known | [Discover a Model](discover-a-model.md) |
+| The effect of a change in one step on the other steps | [Discover a Model](discover-a-model.md) |
+| One step, or a log with only one step | [Fit a Distribution](fit-a-distribution.md) |
+| An existing model in which the time of one step is an estimate | [Use the Fit in Another Model](fit-a-distribution.md#use-the-fit-in-another-model) |
+| An existing model whose numbers a log can supply | [Measure an Existing Model](discover-a-model.md#measure-an-existing-model) |
+| A list of measured times without a log | `fit_column` in Python, as in [Fitting the Inputs](../../learn/inputs/fit-the-inputs.md) |
+| The recorded orders of certain days, each at its recorded time | [Replay Recorded Arrivals](../when-things-happen/replay-recorded-arrivals.md) |
 
 **Without data of the process,** start with a distribution from [Arrivals and Services](../when-things-happen/arrivals-and-services.md). A few sample records or a schema say what the data looks like, and not how the process runs: [Records from Sample or Schema](../../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md) makes records like them.
 
@@ -51,8 +50,19 @@ orders-7,Check,01:31:21,01:32:31,packers
 
 | | Files | Cloud storage | Databases and topics |
 |---|---|---|---|
-| `desflow discover` | CSV, Parquet, JSON Lines, XES, OCEL | S3, Google Cloud, Azure | PostgreSQL, Iceberg, Kafka |
-| `desflow fit` | CSV. In Python, any list of numbers | | |
-| `replay` | CSV, Parquet | S3 and other object stores | PostgreSQL |
+| `desflow discover` and `desflow fit` | CSV, Parquet, JSON Lines, XES, OCEL | S3, Google Cloud, Azure | PostgreSQL, Iceberg, Kafka |
+| `replay` in a model | CSV, Parquet | S3 and other object stores | PostgreSQL |
 
-[Log Sources and Formats](log-sources-and-formats.md) shows the settings for a log, and [Read the Rows from Storage or a Database](replay-recorded-arrivals.md#read-the-rows-from-storage-or-a-database) those for a replay.
+[Log Sources and Formats](log-sources-and-formats.md) shows the settings for a log, and [Read the Rows from Storage or a Database](../when-things-happen/replay-recorded-arrivals.md#read-the-rows-from-storage-or-a-database) those for a replay.
+
+---
+
+## Incomplete Logs
+
+A model needs arrivals, times and, for a queue, people. When the log cannot supply one of them, the command writes no model. It says what is missing and which option gives it:
+
+| The log has | `desflow discover` | `desflow fit` |
+|---|---|---|
+| no start times | estimates each start, and says so in the report | stops: name the column with `--start` |
+| only one order | stops: it shows no arrivals. Name the column that tells orders apart with `--case` | stops: give the time between two orders with `--every` |
+| no names of people | takes the most that ran at once as the number of people | the same. `--capacity` sets the number |

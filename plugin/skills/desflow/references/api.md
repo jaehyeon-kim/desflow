@@ -94,6 +94,7 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `SimulationRegistry` | none | A central registry that maps dot-notation paths to dynamic simulation parameters. |
 | `SinkFaults` | none | The delivery faults of one sink, with what a run needs to apply them. |
 | `Spawn` | none | New entities to start. |
+| `Split` | none | Splits one run of a model into several runs that go on in step. |
 | `StartEntity` | none | An entity that is in the model when the run starts. |
 | `StartPlace` | none | Where a flow is when the run starts. |
 | `Step` | none | What happens at one time of a scenario. |
@@ -108,6 +109,7 @@ Every name `from desflow import ...` gives, with the extra it needs and the firs
 | `Wait` | none | What a task waits for, or opens to wait for later. It has one kind of event. |
 | `fit_column` | none | Fits a column of measured times to desflow's distribution families. |
 | `load_context` | none | Builds the simulation that `entry` in `folder` defines. |
+| `part` | none | Which run of a split this one is, for a model that divides work itself. |
 | `read_trace` | none | Reads and checks the rows of a trace, in their order. |
 | `replay_rows` | none | Gives the rows of a trace in turn, with a share of them left out, or all of them repeated without an end. |
 | `replicate` | none | Runs a model `n` times with spawned seeds and summarises its statistics. |

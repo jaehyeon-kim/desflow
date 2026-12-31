@@ -288,6 +288,8 @@ class IngressMixIn:
     # The streams of the run, and the arrivals whose messages a connector of it sends
     _streams: Dict[str, MessageStream]
     _streamed: Set[str]
+    # Whether `setup_ingress` starts anything
+    _has_ingress: bool
 
     def stream(self, arrival: str) -> NextMessage:
         """
@@ -419,6 +421,8 @@ class IngressMixIn:
             ValueError: If a connector has an `arrival` and the run is at factor 0 with
                 no `go_live_at`, because its clock does not wait for messages.
         """
+        if not self._has_ingress:
+            return
         self._streamed = {
             name for name in map(stream_of, providers) if name is not None
         }
@@ -591,7 +595,7 @@ class IngressMixIn:
 _MOST_WAITING_RECORDS = 1_000_000
 
 
-class _Batches(queue.Queue):
+class Batches(queue.Queue):
     """A sink's queue of batches that knows whether the sink holds a batch it has not
     written yet.
 
@@ -614,11 +618,26 @@ class _Batches(queue.Queue):
         self.taken = 0
 
     def get(self, block: bool = True, timeout: Optional[float] = None) -> Any:
-        # The sink asks again, so the batch it took before is written.
+        """The next batch. The sink asks again, so the one it took before is written.
+
+        Args:
+            block: Whether to wait for a batch.
+            timeout: How many seconds to wait at most, or None for no limit.
+        """
         self.in_hand = False
         return super().get(block, timeout)
 
     def put(self, item: Any, block: bool = True, timeout: Optional[float] = None):
+        """Adds a batch when there is room for it and its records.
+
+        Args:
+            item: The batch.
+            block: Whether to wait for room.
+            timeout: How many seconds to wait at most, or None for no limit.
+
+        Raises:
+            queue.Full: If there is no room, or none in that time.
+        """
         until = None if timeout is None else time.monotonic() + timeout
         with self.not_full:
             # Only the run puts batches, so none comes between this and the put below
@@ -696,7 +715,7 @@ class _SinkRun:
             return
         self.error = task.exception()
         self.failed = True
-        if isinstance(self.batches, _Batches) and self.batches.in_hand:
+        if isinstance(self.batches, Batches) and self.batches.in_hand:
             self.dropped = self.batches.taken
 
     def stopped(self) -> RuntimeError:
@@ -712,7 +731,7 @@ class _SinkRun:
         return (
             not self.ended
             and not hasattr(self.sink.provider, "active_tasks")
-            and isinstance(self.batches, _Batches)
+            and isinstance(self.batches, Batches)
             and self.batches.in_hand
         )
 
@@ -728,25 +747,30 @@ class _SinkRun:
 
 # The milliseconds of a timestamp, as text
 _MILLIS = [f".{number:03d}" for number in range(1000)]
+# The minutes and seconds of an hour, and the seconds of a minute, as text
+_HOUR = [f"{number // 60:02d}:{number % 60:02d}" for number in range(3600)]
+_MINUTE = [f"{number:02d}" for number in range(60)]
 
 
-class _Minute:
-    """The timestamps of one minute of a run, up to the second, in the run's zone.
+class _Hour:
+    """The timestamps of one hour of a run, up to the second, in the run's zone. It holds
+    a minute or a second only when the zone's offset changes within the hour.
 
     Args:
         start: The logical time at simulation time 0.
         zone: The run's zone.
-        seconds: A second of the minute, counted from `start` without its fraction.
+        seconds: A second of the hour, counted from `start` without its fraction.
 
     Attributes:
         first: The first second it holds, counted as `seconds` is.
         end: The first second after it.
-        texts: The date and time of each second.
+        head: The part of the date and time that all its seconds share.
+        texts: The rest, for each second.
         offset: The zone's offset, which follows the milliseconds.
         start: The logical time it was made for.
     """
 
-    __slots__ = ("first", "end", "texts", "offset", "start")
+    __slots__ = ("first", "end", "head", "texts", "offset", "start")
 
     def __init__(self, start: datetime, zone: tzinfo, seconds: int) -> None:
         base = in_zone(start, zone).replace(microsecond=0).astimezone(dt_timezone.utc)
@@ -758,17 +782,25 @@ class _Minute:
         self.start = start
         now = text(seconds)
         # The date and time take the first 19 characters; an offset follows
-        first = seconds - int(now[17:19])
-        try:
-            head, tail = text(first), text(first + 59)
-        except OverflowError:  # at the first or the last minute a date can have
-            head = tail = ""
-        if head[:17] == now[:17] == tail[:17] and head[19:] == now[19:] == tail[19:]:
-            self.first, self.end = first, first + 60
-            self.texts = [f"{now[:17]}{second:02d}" for second in range(60)]
-        else:  # the zone's offset changes within the minute
-            self.first, self.end, self.texts = seconds, seconds + 1, [now[:19]]
         self.offset = now[19:]
+        into_minute = int(now[17:19])
+        for shared, into, texts in (
+            (14, 60 * int(now[14:16]) + into_minute, _HOUR),
+            (17, into_minute, _MINUTE),
+        ):
+            first = seconds - into
+            try:
+                ends = text(first), text(first + len(texts) - 1)
+            except OverflowError:  # at the first or the last hour a date can have
+                continue
+            if all(
+                end[:shared] == now[:shared] and end[19:] == self.offset for end in ends
+            ):
+                self.first, self.end = first, first + len(texts)
+                self.head, self.texts = now[:shared], texts
+                return
+        self.first, self.end = seconds, seconds + 1
+        self.head, self.texts = now[:19], [""]
 
 
 # The simulated seconds between two checks of the ingress. In a run without pacing they
@@ -829,15 +861,21 @@ class EgressMixIn:
     # The visits of entities, when a sink or the run's observer takes them
     visits: Optional[Visits] = None
     # The sinks an event goes to with nothing to ask first, each with its place and
-    # its batch size; None while a sink, an observer or a visit has something to ask
-    _direct: Optional[List[Tuple["_SinkRun", int, int]]] = None
+    # its batch size; None while a sink, an observer or a visit has something to ask.
+    # Python reads an attribute that its class has too in twice the time, so the ones
+    # read for each record get their first value in `__init__`
+    _direct: Optional[List[Tuple["_SinkRun", int, int]]]
     # The sink of `_direct` when it is the only one, for the flows of `builder/plain.py`
-    _only: Optional[Tuple["_SinkRun", int, int]] = None
+    _only: Optional[Tuple["_SinkRun", int, int]]
     # The last record's time and text, and the texts of the minute it is in
-    _last_timestamp: Optional[Tuple[float, datetime, str]] = None
-    _timestamp_cache: Optional["_Minute"] = None
+    _last_timestamp: Optional[Tuple[float, datetime, str]]
+    _timestamp_cache: Optional["_Hour"]
+    # Whether `setup_egress` starts anything
+    _has_sinks: bool
     # True while a change is made whose own ground-truth record follows
     labels_change = False
+    # The value of the scenario step that is being applied, as the model gives it
+    _step_value: Any = None
     # True while a record is published that sinks receive during the warm-up too
     _keep_in_warmup = False
 
@@ -927,6 +965,8 @@ class EgressMixIn:
 
         Each provider has a queue of its own, so each receives every batch.
         """
+        if not self._has_sinks:
+            return
         batch_size = checked_count(batch_size, "egress batch_size")
         flush_interval = checked_interval(flush_interval, "egress flush_interval")
         drain_stall_seconds = checked_interval(
@@ -962,7 +1002,7 @@ class EgressMixIn:
         self._egress_sinks: List[_SinkRun] = [
             _SinkRun(
                 Sink(provider, predicate, size, interval, label, trace, envelope),
-                _Batches(maxsize=max_queued_batches),
+                Batches(maxsize=max_queued_batches),
             )
             for provider, predicate, size, interval, label, trace, envelope in zip(
                 providers,
@@ -1649,7 +1689,7 @@ class EgressMixIn:
         if direct is None or type(event_key) is not str:
             self.publish_event(event_key, value, task, instance, None, lifecycle)
             return
-        now = self._now  # type: ignore[attr-defined]
+        now, only = self._now, self._only  # type: ignore[attr-defined]
         last = self._last_timestamp
         # Several records of one instant have one text
         stamp = (
@@ -1666,6 +1706,13 @@ class EgressMixIn:
             "instance": instance,
             "value": value.copy(),
         }
+        if only is not None:
+            # The usual run, with one sink
+            buffer = only[0].buffer
+            buffer.append(record)
+            if len(buffer) >= only[2]:
+                self._flush_buffer(only[1])
+            return
         try:
             for run, index, size in direct:
                 buffer = run.buffer
@@ -1751,8 +1798,8 @@ class EgressMixIn:
         with its offset: `(start_time.astimezone(UTC) + timedelta(seconds=sim_now))
         .astimezone(zone).isoformat(timespec="milliseconds")`. A start without a
         zone is read in the run's zone, as the environment reads one. The text is
-        built cheaply: the texts of the seconds of a minute are formatted once and
-        kept (`_Minute`), and only the milliseconds are added for each record.
+        built cheaply: the date and the hour are formatted once and kept (`_Hour`),
+        and the rest is looked up for each record.
         """
         last = self._last_timestamp
         if last is not None and last[0] == sim_now and last[1] is start_time:
@@ -1770,8 +1817,11 @@ class EgressMixIn:
             or cache.start is not start_time
         ):
             zone = self.__dict__.get("zone") or start_time.tzinfo or dt_timezone.utc
-            cache = self._timestamp_cache = _Minute(start_time, zone, second)
-        text = cache.texts[second - cache.first] + _MILLIS[micro // 1000] + cache.offset
+            cache = self._timestamp_cache = _Hour(start_time, zone, second)
+        text = (
+            f"{cache.head}{cache.texts[second - cache.first]}{_MILLIS[micro // 1000]}"
+            f"{cache.offset}"
+        )
         self._last_timestamp = (sim_now, start_time, text)
         return text
 
@@ -1809,7 +1859,7 @@ class EgressMixIn:
             return sum(
                 run.batches.qsize() + (0 if run.batches.drained() else 1)
                 for run in self._egress_sinks
-                if isinstance(run.batches, _Batches) and not run.failed
+                if isinstance(run.batches, Batches) and not run.failed
             )
 
         remaining, requests = waiting(), self._sink_tasks()
@@ -1825,7 +1875,7 @@ class EgressMixIn:
                 stalled = [
                     type(run.sink.provider).__name__
                     for run in self._egress_sinks
-                    if isinstance(run.batches, _Batches) and not run.batches.drained()
+                    if isinstance(run.batches, Batches) and not run.batches.drained()
                 ]
                 raise RuntimeError(
                     f"flush_egress waited {stall_limit:g} s with no progress; "
@@ -1838,7 +1888,7 @@ class EgressMixIn:
             # One that stopped after the flush
             if (
                 run.failed
-                and isinstance(run.batches, _Batches)
+                and isinstance(run.batches, Batches)
                 and not run.batches.drained()
             ):
                 raise run.stopped()
@@ -2269,6 +2319,11 @@ class DynamicRealtimeEnvironment(
             else datetime.now(self.zone)
         )
 
+        self._direct = self._only = None
+        self._last_timestamp = self._timestamp_cache = None
+        # False while a run leaves out the sinks or the ingress that the function of a
+        # low-level model sets up itself, as a replication and a preview do
+        self._has_sinks = self._has_ingress = True
         super().__init__(
             initial_time=initial_time,
             factor=factor,

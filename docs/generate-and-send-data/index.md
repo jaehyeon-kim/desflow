@@ -36,6 +36,7 @@ For finished data sets to copy, such as payments or taxi rides, see [Ready-Made 
 | --- | --- |
 | Stop after a set number of records | [Stop After a Count](size-and-speed/stop-after-a-count.md) |
 | Write a data set of a size you choose, such as months of orders | [Long and Large Runs](size-and-speed/long-and-large-runs.md) |
+| Use several cores for one job whose data changes, such as the status of a customer | [Runs That Share Data](size-and-speed/runs-that-share-data.md) |
 | Generate records faster | [Tune Performance](size-and-speed/tune-performance.md) |
 
 To make some records late, double or damaged on purpose, see [Test Your Systems](../test-your-systems/index.md).

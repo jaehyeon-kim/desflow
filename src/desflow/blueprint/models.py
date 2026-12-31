@@ -110,6 +110,7 @@ from desflow.models.params import (
     NotGiven,
     check_breakdown_advances,
 )
+from desflow.models.split import Split
 from desflow.resources.base import check_ties
 from desflow.resources.container import ContainerBase, check_container_type
 from desflow.resources.resource import ResourceBase, check_resource_type
@@ -118,7 +119,13 @@ from desflow.resources.units import (
     check_units,
     refuse_beside_units,
 )
-from desflow.values.models import GENERATORS, Gen, Generator, Payload, Value
+from desflow.values.models import (
+    GENERATORS,
+    Gen,
+    Generator,
+    Payload,
+    Value,
+)
 from desflow.utils import (
     _seconds,
     checked_count,
@@ -1598,7 +1605,9 @@ class OnEntry(StrictModel):
     constant or a `{gen: ...}` generator evaluated when the entry runs; a mapping with no
     `gen` key is data, and a generator nested in it is stored as written. `when` is an
     expression read when the entry would run: a false result skips the entry, and one that
-    fails is a run failure."""
+    fails is a run failure. A `key` beside the `path` of a mapping variable sets that
+    one key to `value`, and removes it when `value` is null; it is text or a generator
+    that gives text."""
 
     fire: Optional[FireAction] = None
     spawn: Optional[SpawnAction] = None
@@ -1607,6 +1616,7 @@ class OnEntry(StrictModel):
     activate: Optional[Union[str, List[str]]] = None
     deactivate: Optional[Union[str, List[str]]] = None
     path: Optional[str] = None
+    key: Value = None
     value: Value = None
     when: Optional[str] = None
 
@@ -1641,6 +1651,13 @@ class OnEntry(StrictModel):
             )
         if self.value is not None and self.path is None and self.fire is None:
             raise ValueError("on: value belongs to a path or a fire action")
+        if self.key is not None:
+            if self.path is None:
+                raise ValueError("on: key belongs to a path")
+            if not isinstance(self.key, (str, Gen)):
+                raise ValueError(
+                    f"on: key is text or a generator that gives text, got {self.key!r}"
+                )
         if self.path is not None and "value" not in self.model_fields_set:
             raise ValueError("a path needs a value")
         if self.interrupt is not None and self.interrupt.task is None:
@@ -1682,7 +1699,10 @@ class OnEntry(StrictModel):
             return {"activate": _names(self.activate)}
         if self.deactivate is not None:
             return {"deactivate": _names(self.deactivate)}
-        return {"path": self.path, "value": self.value}
+        found: Dict[str, Any] = {"path": self.path, "value": self.value}
+        if self.key is not None:
+            found["key"] = self.key
+        return found
 
 
 class RunningTarget(StrictModel):
@@ -3540,6 +3560,39 @@ SegmentsSetting = Annotated[
 ]
 
 
+class SplitSpec(StrictModel):
+    """The `run.split` section: several runs of the model, each a process, that go on in
+    step and end as one job.
+
+    The arrivals are divided over the `runs`. At the end of each `window` of simulated
+    time every run receives the changes that the others made to the shared parts. The
+    lists name parts as `tasks.<name>`, `variables.<name>` or `resources.<name>`. For a
+    part in `share` the last change holds, the changes of a variable in `add` are added
+    up, and each run has a part in `own` for itself. A `*` at the end of a name in `own`
+    stands for any ending.
+    """
+
+    runs: int = Field(ge=1, strict=True)
+    window: Optional[Union[int, float]] = Field(default=None, gt=0)
+    share: List[str] = Field(default_factory=list)
+    add: List[str] = Field(default_factory=list)
+    own: List[str] = Field(default_factory=list)
+
+    @field_validator("window", mode="before")
+    @classmethod
+    def _parse_window(cls, value: Any, info: Any) -> Any:
+        return None if value is None else checked_seconds(value, info.field_name)
+
+    @model_validator(mode="after")
+    def _settings_fit(self) -> "SplitSpec":
+        self.setting()
+        return self
+
+    def setting(self) -> Split:
+        """The section as `SimulationContext.split` keeps it."""
+        return Split(self.runs, self.window, self.share, self.add, self.own)
+
+
 class Run(StrictModel):
     """The `run` section.
 
@@ -3558,6 +3611,8 @@ class Run(StrictModel):
     that a list of segments with no `until` whose last entry has an `until` or a
     `stop` ends there, as a SimPy program that stops calling `env.run` does; a last
     entry `{}` runs to the end.
+
+    `split` divides the model into several runs that go on in step (`SplitSpec`).
     """
 
     until: Optional[Union[int, float]] = None
@@ -3568,6 +3623,7 @@ class Run(StrictModel):
     segments: Optional[SegmentsSetting] = None
     steps: bool = False
     sync: bool = False
+    split: Optional[SplitSpec] = None
 
     @field_validator("stop")
     @classmethod

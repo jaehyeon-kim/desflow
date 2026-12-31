@@ -346,6 +346,8 @@ class On(Setting):
         activate: An arrival, or a list of them, to turn on.
         deactivate: An arrival, or a list of them, to turn off.
         path: A registry path to set, with `value`.
+        key: The one key of the mapping variable at `path` to set, or to remove when
+            `value` is None: text, or a generator that gives text.
         value: The value to set.
         when: An expression. The action is left out when it does not hold.
     """
@@ -357,6 +359,7 @@ class On(Setting):
     activate: Optional[Union[str, List[str]]] = None
     deactivate: Optional[Union[str, List[str]]] = None
     path: Optional[str] = None
+    key: Any = None
     value: Any = None
     when: Optional[str] = None
 

@@ -146,6 +146,7 @@ def test_a_log_with_end_times_only(shop):
     )
     count = len(shop.activities)
     assert f"{count} of {count} start times are missing" in found.notes[0]
+    assert "name their column with `--start`" in found.notes[0]
     # No resource is needed, so the time since the step before it is its own
     assert found.services.times["Credit"].mean == pytest.approx(240, rel=0.1)
     # The start of the first work of a day is not known, so it is not measured
@@ -160,13 +161,13 @@ def test_a_log_with_ends_and_no_resources():
     found = discover(log)
     assert found.pools.pools == {} and "resources" not in yaml.safe_load(found.text)
     assert "includes the time the case waited" in " ".join(found.notes)
+    assert "name its column with `--resource`" in " ".join(found.notes)
 
 
-def test_one_case():
+def test_a_log_with_one_case_shows_no_arrivals():
     log = EventLog((Activity("1", "a", MONDAY + 60, start=MONDAY),))
-    found = discover(log)
-    assert found.blueprint["arrivals"]["cases"]["max_events"] == 1
-    assert [each.distance for each in found.comparison.measures][0] == 0
+    with pytest.raises(ValueError, match="one case, .* how often .* with --case"):
+        discover(log)
 
 
 @pytest.mark.parametrize("hours", [1, 24])

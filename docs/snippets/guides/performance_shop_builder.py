@@ -1,5 +1,5 @@
-"""The Performance page, builder API: a shop that packs each order and ships those above
-20. Each order makes up to six records.
+"""Speed Figures, builder API: a shop that packs each order and ships those above 20.
+Each order makes up to six records.
 """
 
 from desflow import SimulationContext

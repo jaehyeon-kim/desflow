@@ -157,6 +157,7 @@ def make_writer(validator: Validator) -> Callable[[bytes, Any], bytes]:
     passes = _made_check(validator.schema)
 
     def written(prefix: bytes, data: Any) -> bytes:
+        """Encodes a record as JSON and checks it against its schema."""
         try:
             encoded = orjson.dumps(data)
         except TypeError:

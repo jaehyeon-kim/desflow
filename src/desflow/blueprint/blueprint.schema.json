@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jaehyeon.me/desflow/latest/schema/blueprint.schema.json",
   "title": "desflow blueprint",
-  "description": "The keys a desflow blueprint file takes, for desflow 1.12.0.",
+  "description": "The keys a desflow blueprint file takes, for desflow 1.13.0.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -5611,7 +5611,7 @@
     },
     "OnEntry": {
       "additionalProperties": false,
-      "description": "One entry of an `on:` list: exactly one of a fire, spawn, interrupt or resume\naction, or a `path` with a `value` as a scenario step sets a registry value. A `value` is a\nconstant or a `{gen: ...}` generator evaluated when the entry runs; a mapping with no\n`gen` key is data, and a generator nested in it is stored as written. `when` is an\nexpression read when the entry would run: a false result skips the entry, and one that\nfails is a run failure.",
+      "description": "One entry of an `on:` list: exactly one of a fire, spawn, interrupt or resume\naction, or a `path` with a `value` as a scenario step sets a registry value. A `value` is a\nconstant or a `{gen: ...}` generator evaluated when the entry runs; a mapping with no\n`gen` key is data, and a generator nested in it is stored as written. `when` is an\nexpression read when the entry would run: a false result skips the entry, and one that\nfails is a run failure. A `key` beside the `path` of a mapping variable sets that\none key to `value`, and removes it when `value` is null; it is text or a generator\nthat gives text.",
       "properties": {
         "fire": {
           "anyOf": [
@@ -5700,6 +5700,10 @@
               "type": "null"
             }
           ],
+          "default": null
+        },
+        "key": {
+          "$ref": "#/$defs/Value",
           "default": null
         },
         "value": {
@@ -7446,7 +7450,7 @@
     },
     "Run": {
       "additionalProperties": false,
-      "description": "The `run` section.\n\n`before` lists `!python` functions called with no arguments before the run\nstarts, for setup such as creating topics or tables. `stop` ends the run before\n`until` at the next firing of a signal, `{signal: name}`, or when a condition\nfirst holds, `{condition: ...}`. `drain`, `true` or `{limit: 1 h}`, stops the\narrivals at `until` and runs on until no entity is left in the model.\n\n`segments` runs the model in parts and publishes a reading after each, as a\nSimPy program that calls `env.run(until=...)` in a loop does: a list of\n`RunSegment`, or `{every: <time>}` for equal parts up to `until`. `steps: true`\npublishes `system.simulation.step`, `{step, now, peek}`, after each model event, as\na loop of `env.step()` and `env.peek()` reads them. `sync: true` calls `env.sync()`\nas the run starts. A run with no `until` ends when no model event is left, except\nthat a list of segments with no `until` whose last entry has an `until` or a\n`stop` ends there, as a SimPy program that stops calling `env.run` does; a last\nentry `{}` runs to the end.",
+      "description": "The `run` section.\n\n`before` lists `!python` functions called with no arguments before the run\nstarts, for setup such as creating topics or tables. `stop` ends the run before\n`until` at the next firing of a signal, `{signal: name}`, or when a condition\nfirst holds, `{condition: ...}`. `drain`, `true` or `{limit: 1 h}`, stops the\narrivals at `until` and runs on until no entity is left in the model.\n\n`segments` runs the model in parts and publishes a reading after each, as a\nSimPy program that calls `env.run(until=...)` in a loop does: a list of\n`RunSegment`, or `{every: <time>}` for equal parts up to `until`. `steps: true`\npublishes `system.simulation.step`, `{step, now, peek}`, after each model event, as\na loop of `env.step()` and `env.peek()` reads them. `sync: true` calls `env.sync()`\nas the run starts. A run with no `until` ends when no model event is left, except\nthat a list of segments with no `until` whose last entry has an `until` or a\n`stop` ends there, as a SimPy program that stops calling `env.run` does; a last\nentry `{}` runs to the end.\n\n`split` divides the model into several runs that go on in step (`SplitSpec`).",
       "properties": {
         "until": {
           "anyOf": [
@@ -7556,6 +7560,17 @@
               "$ref": "#/$defs/Placeholder"
             }
           ]
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SplitSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "Run",
@@ -8754,6 +8769,74 @@
         "task"
       ],
       "title": "SpawnAction",
+      "type": "object"
+    },
+    "SplitSpec": {
+      "additionalProperties": false,
+      "description": "The `run.split` section: several runs of the model, each a process, that go on in\nstep and end as one job.\n\nThe arrivals are divided over the `runs`. At the end of each `window` of simulated\ntime every run receives the changes that the others made to the shared parts. The\nlists name parts as `tasks.<name>`, `variables.<name>` or `resources.<name>`. For a\npart in `share` the last change holds, the changes of a variable in `add` are added\nup, and each run has a part in `own` for itself. A `*` at the end of a name in `own`\nstands for any ending.",
+      "properties": {
+        "runs": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ]
+        },
+        "window": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/PositiveNumberText"
+                },
+                {
+                  "$ref": "#/$defs/Placeholder"
+                }
+              ],
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Duration"
+            }
+          ],
+          "default": null
+        },
+        "share": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "add": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "own": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "title": "SplitSpec",
       "type": "object"
     },
     "StartState": {

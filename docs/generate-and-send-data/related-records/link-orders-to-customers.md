@@ -556,7 +556,7 @@ time,customer_id,country
 0,c-3,SG
 ```
 
-[Replay Recorded Arrivals](../../build-a-model/build-from-your-data/replay-recorded-arrivals.md) explains `replay`.
+[Replay Recorded Arrivals](../../build-a-model/when-things-happen/replay-recorded-arrivals.md) explains `replay`.
 
 ---
 

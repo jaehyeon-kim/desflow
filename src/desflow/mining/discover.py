@@ -341,8 +341,8 @@ def discover(
         Discovery: The blueprint and the measurements.
 
     Raises:
-        ValueError: If the log has no activity, a field would hold a value that too
-            few cases share, or no case had ended at `open_at`.
+        ValueError: If the log has no activity or only one case, a field would hold a
+            value that too few cases share, or no case had ended at `open_at`.
     """
     if not log.activities:
         raise ValueError("the log has no activity that ended")
@@ -471,6 +471,11 @@ def discover(
     in_tree = {k: v for k, v in waits.delays.items() if k not in lost}
     waits = replace(waits, delays=in_tree)
     arrivals = measure_arrivals(of_cases(timed), settings.arrival_period)
+    if arrivals.count == 1:
+        raise ValueError(
+            "the log has one case, so it does not show how often a case arrives. Give a "
+            "log with more cases, or name the column that tells them apart with --case"
+        )
     # A task has one name in the whole blueprint
     names = plain_names(
         sorted({n for each in (main, *flows.values()) for n in each.tree.activities()})
@@ -679,12 +684,13 @@ def with_starts(
     notes = [
         f"{missing} of {len(own)} start times are missing. Each is "
         "estimated as the later of two times: when the activity before it ended, "
-        "and when its resource ended its last work."
+        "and when its resource ended its last work. If the log has them, name their "
+        "column with `--start`."
     ]
     if all(each.resource is None for each in log.activities):
         notes.append(
             "The log names no resource, so an estimated service time includes the "
-            "time the case waited."
+            "time the case waited. If the log has it, name its column with `--resource`."
         )
         return timed, guessed, notes
     count = Counter(each.name for each in own)

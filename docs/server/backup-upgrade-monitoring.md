@@ -64,11 +64,11 @@ Stop the container and copy its volume first, so that you can go back. Name the 
 
 ```bash title="docs/snippets/server/commands.sh:docker-copy"
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.12.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.12.0 cp -a /data/. /copy
+docker run --rm --volume desflow:/data --volume desflow-1.13.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.13.0 cp -a /data/. /copy
 ```
 
-Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.12.0`. The server changes that volume from then on, so copy it once more if you want to keep the backup.
+Remove the container with `docker rm desflow`, then start one of the new tag with the same volume. The server brings its database up to date when it starts. To go back, start the old tag with the volume `desflow-1.13.0`. The server changes that volume from then on, so copy it once more if you want to keep the backup.
 
 ### PostgreSQL and Workers
 

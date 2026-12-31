@@ -57,7 +57,7 @@ tasks:
 
 ## One entry of a mapping
 
-A scenario step, a Kafka or Redis message and `registry.update` take a `key` beside the `path` of a variable that holds a mapping: `{at: 1 min, path: Shop.variables.prices, key: medium, value: 2.5}`. A null value removes the entry. Wrong: sending the whole mapping to change one entry. `sumprod(a, b)` and `prod(list)` work in every expression.
+A scenario step, an `on:` entry, a Kafka or Redis message and `registry.update` take a `key` beside the `path` of a variable that holds a mapping: `{at: 1 min, path: Shop.variables.prices, key: medium, value: 2.5}`. A null value removes the entry. Wrong: sending the whole mapping to change one entry. `sumprod(a, b)` and `prod(list)` work in every expression.
 
 ## Late, repeated, missing or damaged records
 

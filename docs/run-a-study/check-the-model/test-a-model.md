@@ -290,7 +290,7 @@ def save_results() -> None:
     SAVED.write_text(json.dumps(results(), indent=2) + "\n")
 ```
 
-Pin the versions of desflow and NumPy in the project, such as `desflow==1.12.0`, because [a new release may change the numbers](../../about/compatibility.md#parts-without-a-guarantee).
+Pin the versions of desflow and NumPy in the project, such as `desflow==1.13.0`, because [a new release may change the numbers](../../about/compatibility.md#parts-without-a-guarantee).
 
 When it fails, something changed. If you intended it, run `save_results` again and commit the new file.
 

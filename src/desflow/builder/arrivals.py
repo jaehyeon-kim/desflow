@@ -233,6 +233,9 @@ class _Counter:
 
     __slots__ = ("last", "holder")
 
+    # From one number to the next, which a run of a split sets
+    step = 1
+
     def __init__(self) -> None:
         self.last = 0
         # the entity that took the last number, or the event that will give its key
@@ -326,6 +329,7 @@ class Arrivals:
         sim_id: str,
         start_task: Callable[[str, Entity, Any], Any],
         writer: Callable[[str], Optional[Writer]] = lambda _: None,
+        make: Optional[Callable[..., "ArrivalRun"]] = None,
     ) -> "ArrivalRun":
         """The state a new run starts with: each `first_at` due, and each source on
         or off as declared.
@@ -339,8 +343,9 @@ class Arrivals:
                 the upstream instance.
             writer: Gives the function that does all the work of a task that only
                 writes a record, or None when the task needs a process.
+            make: Makes the state in place of `ArrivalRun`, for a run of a split.
         """
-        return ArrivalRun(
+        return (make or ArrivalRun)(
             self,
             env,
             values,
@@ -835,6 +840,8 @@ class ArrivalRun:
         gap_paths: The registry path of the distribution of each arrival's gaps.
         writer: Gives the function that does all the work of a task that only writes a
             record, or None when the task needs a process.
+        at_once: Gives the function that begins the flow of an entity in the step it is
+            called in, or None when SimPy has to begin each flow.
     """
 
     arrivals: Arrivals
@@ -857,6 +864,7 @@ class ArrivalRun:
     readers: Dict[str, StreamReader] = field(default_factory=dict)
     gap_paths: Dict[str, str] = field(default_factory=dict)
     writer: Callable[[str], Optional[Writer]] = lambda _: None
+    at_once: Callable[[str], Optional[Callable[[Entity], None]]] = lambda _: None
 
     def open_streams(self) -> None:
         """Connects each arrival with a stream to its messages, before any connector
@@ -878,6 +886,31 @@ class ArrivalRun:
         """Logs, at the end of the run, how many messages were skipped or late."""
         for reader in self.readers.values():
             reader.report()
+
+    def _new_counter(self, arrival: str) -> _Counter:
+        """What counts the arrival's entities."""
+        return _Counter()
+
+    def _sample_of(self, arrival: str) -> Callable[[Any], Union[int, float]]:
+        """What draws the time to the arrival's next entity, from its distribution."""
+        return self.sampler.sample
+
+    def replay_sampler(self, arrival: str) -> "Sampler":
+        """The sampler that leaves rows of a replayed arrival out, for its `fraction`.
+
+        Args:
+            arrival: The arrival's name.
+        """
+        return self.sampler
+
+    def own_rows(self, arrival: str, rows: Iterator[Row]) -> Iterator[Row]:
+        """The rows of a replay that start an entity in this run: all of them.
+
+        Args:
+            arrival: The arrival's name.
+            rows: The rows of the replay.
+        """
+        return rows
 
     def value(self, place: Any, names: Optional[Dict[str, Any]] = None) -> Any:
         """Reads a place of an arrival: a number as it is, an expression or a
@@ -1059,18 +1092,17 @@ class ArrivalRun:
         ):
             return None
         path = f"{self.sim_id}.arrival.{arrival}"
-        config_of, sample = self.env.registry.get_config, self.sampler.sample
+        configs, sample = self.env.registry._configs, self._sample_of(arrival)
+        step = counter.step
         timeout, reserved, prefix = self.env.timeout, self.reserved, f"{arrival}-"
 
         def plan() -> simpy.Event:
             # As `take` does, which once for every record is a cost
-            number = counter.last + 1
+            number = counter.last + step
             if reserved and f"{prefix}{number}" in reserved:
                 return self.wait_for_arrival(arrival)
             counter.last = number
-            event = counter.holder = timeout(
-                sample(config_of(path)), f"{prefix}{number}"
-            )
+            event = counter.holder = timeout(sample(configs[path]), f"{prefix}{number}")
             return event
 
         return plan
@@ -1098,7 +1130,8 @@ class ArrivalRun:
             return None
         attributes = {} if options is None else options[0]
         path, prefix = f"{self.sim_id}.arrival.{arrival}", f"{arrival}-"
-        configs, sample = self.env.registry._configs, self.sampler.sample
+        configs, sample = self.env.registry._configs, self._sample_of(arrival)
+        step = counter.step
         timeout, reserved, on = self.env.timeout, self.reserved, self.on
         values = self.values
         arrived = Entity.arrived
@@ -1127,33 +1160,48 @@ class ArrivalRun:
                 made[name] = draw(None if scopeless else values.scope_of(entity))
 
         def entities() -> Generator[Any, Any, None]:
+            """Makes the entities of an arrival, one after each gap."""
+            run_flow, env = self.at_once(task), self.env
+            # An entity whose flow begins in this step
+            ready: Optional[Entity] = None
             while True:
-                number = counter.last + 1
-                if reserved and f"{prefix}{number}" in reserved:
-                    due = self.wait_for_arrival(arrival)
+                try:
+                    number = counter.last + step
+                    if reserved and f"{prefix}{number}" in reserved:
+                        entity, due = None, self.wait_for_arrival(arrival)
+                    else:
+                        counter.last = number
+                        entity = counter.holder = arrived(
+                            f"{prefix}{number}",
+                            arrival,
+                            _fresh(fixed) if copied else fixed.copy(),
+                        )
+                        due = timeout(sample(configs[path]), entity)
+                        if drawn and not plain:
+                            due.callbacks.append(make)
+                finally:
+                    # The next arrival is planned first, as it is when a process does
+                    # the work, which begins after this step
+                    if ready is not None:
+                        run_flow(ready)  # type: ignore[misc]
+                        ready = None
+                if entity is None:
                     entity = yield due
-                    if not on.get(arrival, True):
-                        self._drop(arrival, entity)
-                        continue
+                    is_made = True
                 else:
-                    counter.last = number
-                    entity = counter.holder = arrived(
-                        f"{prefix}{number}",
-                        arrival,
-                        _fresh(fixed) if copied else fixed.copy(),
-                    )
-                    due = timeout(sample(configs[path]), entity)
-                    if drawn and not plain:
-                        due.callbacks.append(make)
                     yield due
-                    if not on.get(arrival, True):
-                        self._drop(arrival, entity)
-                        continue
-                    if plain:
-                        made = entity.attributes
-                        for name, draw, _ in drawn:
-                            made[name] = draw(None)
-                self.start_task(task, entity, None)
+                    is_made = not plain
+                if not on.get(arrival, True):
+                    self._drop(arrival, entity)
+                    continue
+                if not is_made:
+                    made = entity.attributes
+                    for name, draw, _ in drawn:
+                        made[name] = draw(None)
+                if run_flow is not None and env.is_stepping:
+                    ready = entity
+                else:
+                    self.start_task(task, entity, None)
 
         return entities()
 
@@ -1270,7 +1318,7 @@ class ArrivalRun:
         """
         counter = self.entity_counters.get(arrival)
         if counter is None:
-            counter = self.entity_counters[arrival] = _Counter()
+            counter = self.entity_counters[arrival] = self._new_counter(arrival)
         number = counter.take()
         attributes, key = options if options is not None else ({}, None)
         made = f"{arrival}-{number}" if key is None else key(number)
@@ -1293,6 +1341,24 @@ class ArrivalRun:
         counter.hold(entity)
         if generate:
             self._generate_attributes(entity, attributes)
+        return entity
+
+    def spawned_entity(self, task: str, parent: Entity) -> Entity:
+        """An entity that a task spawns with no attributes but `parent`, as `new_entity`
+        makes it, in less time.
+
+        Args:
+            task: The new entity's first task, which its key begins with.
+            parent: The entity that spawns it.
+        """
+        counter = self.entity_counters.get(task)
+        if counter is None or self.reserved:
+            entity = self.new_entity(task, ({"parent": parent.key}, None))
+        else:
+            key = f"{task}-{counter.take()}"
+            entity = Entity.arrived(key, task, {"parent": parent.key})
+            counter.holder = entity
+        entity.spawned_by = parent
         return entity
 
     def open_entity(

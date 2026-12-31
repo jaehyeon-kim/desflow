@@ -1,5 +1,5 @@
-# The Performance page: a shop that packs each order and ships those above 20. Each
-# order makes up to six records, two of them with a generated or a carried value.
+# Speed Figures: a shop that packs each order and ships those above 20. Each order
+# makes up to six records, two of them with a generated or a carried value.
 simulation:
   sim_id: Shop
   factor: 0  # no wall clock to wait for

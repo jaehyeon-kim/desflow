@@ -10,7 +10,7 @@ from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Set,
 
 import numpy as np
 
-from desflow.analysis.fit import fit_column
+from desflow.analysis.fit import FitResult, fit_column
 from desflow.mining.events import Activity, EventLog
 from desflow.mining.pools import Pools, member_hours
 from desflow.mining.tree import Kind, Node
@@ -30,6 +30,8 @@ from desflow.mining.week import (
 # measured that chance alone gives a larger distance (1.36 / sqrt(n), the 5% level)
 _FAR = 0.1
 _BINS = 20
+# Bins of equal width are not used when they change the mean by more than this share
+_OFF = 0.05
 # How many times a family is fitted to. More take longer and change little
 _FITTED = 20_000
 # Two rates differ when chi-squared is this many standard deviations above its mean
@@ -61,11 +63,13 @@ class Times:
 
 def _sample(values: Sequence[float]) -> Sequence[float]:
     """The values, or of a long list as many as are fitted: evenly spaced in order of
-    size, the shortest and the longest included, so they have the same distribution."""
+    size, the shortest and the longest included, so they have the same distribution. They
+    keep their order in the list, in which a fit looks for a trend."""
     if len(values) <= _FITTED:
         return values
     ranks = np.linspace(0, len(values) - 1, _FITTED).round().astype(int)
-    chosen: List[float] = np.sort(np.asarray(values, dtype=float))[ranks].tolist()
+    every = np.asarray(values, dtype=float)
+    chosen: List[float] = every[np.sort(np.argsort(every)[ranks])].tolist()
     return chosen
 
 
@@ -79,16 +83,57 @@ def fit_times(values: Sequence[float]) -> Times:
     Returns:
         Times: The best family, or the histogram of the times when no family is close.
     """
-    result = fit_column(_sample(values), lower=0, bins=_BINS)
+    return chosen_times(fit_values(values), values)
+
+
+def fit_values(values: Sequence[float], **options: Any) -> FitResult:
+    """
+    Fits every family to times in seconds, or to a sample of a long list.
+
+    Args:
+        values: The times. There must be at least one.
+        **options: What `fit_column` takes. The lowest time is 0 and the histogram has
+            20 bins, unless they are given.
+
+    Returns:
+        FitResult: Every family with its result.
+    """
+    return fit_column(_sample(values), **{"lower": 0, "bins": _BINS, **options})
+
+
+def chosen_times(result: FitResult, values: Sequence[float]) -> Times:
+    """
+    The distribution that a blueprint gets from a fit.
+
+    Args:
+        result: The fit of the times.
+        values: All times, in seconds.
+
+    Returns:
+        Times: The best family, or the histogram of the times when no family is close.
+
+    Raises:
+        ValueError: If no family is usable.
+    """
     mean = statistics.fmean(values if len(values) > _FITTED else result.values)
-    best = next(each for each in result.candidates if each.family == result.best)
-    kind, note = best.family, ""
-    limit = max(_FAR, 1.36 / math.sqrt(len(result.values)))
-    if best.ks_statistic is not None and best.ks_statistic > limit:
-        kind, note = "empirical", "no family is close, so the histogram is used"
+    usable = {each.family: each for each in result.candidates if each.usable}
+    kind, note = result.best or "empirical", ""
+    best = usable.get(kind)
+    limit = max(_FAR, 1.36 / math.sqrt(len(result.values) or 1))
+    if best and best.ks_statistic is not None and best.ks_statistic > limit:
+        if "empirical" in usable:
+            kind, note = "empirical", "no family is close, so the histogram is used"
+        else:
+            note = "the family is not close to the times"
     if len(values) < 20 and kind == "empirical":
         note = "fewer than 20 values, so the histogram is used"
     settings = result.settings(kind)
+    if "edges" in settings and min(result.values) == max(result.values):
+        # A histogram has a width, and these have none
+        settings = {"dist": "constant", "value": short(result.values[0])}
+        note = "every value is the same"
+    if "edges" in settings and _off(settings, mean):
+        settings |= _narrow_bins(result.values, len(settings["counts"]))
     if settings["dist"] == "exponential" and "rate" in settings:
         settings = {"dist": "exponential", "mean": short(1 / settings["rate"])}
     if "edges" in settings:
@@ -98,6 +143,35 @@ def fit_times(values: Sequence[float]) -> Times:
             settings["edges"] = edges
         settings["counts"] = [short(count) for count in settings["counts"]]
     return Times(settings, len(values), mean, note)
+
+
+def _off(settings: Mapping[str, Any], mean: float) -> bool:
+    """Whether the mean of a histogram is not that of its values."""
+    edges, counts = np.array(settings["edges"]), np.array(settings["counts"])
+    drawn = float((counts * (edges[:-1] + edges[1:]) / 2).sum() / counts.sum())
+    return abs(drawn - mean) > _OFF * mean
+
+
+def _narrow_bins(values: Sequence[float], count: int) -> Dict[str, List[float]]:
+    """A histogram for values of which a few are very long. The bin whose middle is
+    furthest from its values is halved until there are enough bins, so they are narrow
+    where most values are."""
+    ordered = np.sort(np.asarray(values, dtype=float))
+    total = np.concatenate([[0.0], np.cumsum(ordered)])
+    edges = np.array([ordered[0], ordered[-1]])
+    while True:
+        # As in np.histogram, a value on an edge is in the bin after it, and the last
+        # bin has its end too
+        places = np.append(np.searchsorted(ordered, edges[:-1]), len(ordered))
+        middles = (edges[:-1] + edges[1:]) / 2
+        counts = np.diff(places)
+        off = np.abs(counts * middles - np.diff(total[places]))
+        widest = int(np.argmax(off))
+        # A bin that holds one value many times becomes too narrow to have a middle
+        divided = edges[widest] < middles[widest] < edges[widest + 1]
+        if len(counts) == count or not divided:
+            return {"edges": edges.tolist(), "counts": counts.astype(float).tolist()}
+        edges = np.insert(edges, widest + 1, middles[widest])
 
 
 def short(value: float) -> float:

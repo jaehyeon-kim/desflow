@@ -1,11 +1,10 @@
-"""The blocks of Example: Packing Line, of Records from Sample or Schema, of the Command
-Line section on event logs, and of the opening hours in Check Against Theory."""
+"""The blocks of Discover a Model, of Fit a Distribution, of Records from Sample or Schema,
+of the Command Line section on event logs, and of the opening hours in Check Against
+Theory."""
 
 import atexit
 import functools
 import shutil
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List
@@ -27,81 +26,69 @@ def _new_folder() -> Path:
 
 
 @functools.lru_cache(maxsize=None)
-def _packing() -> Path:
-    """The folder of the guide, after its steps: the log, the two discoveries, and the
-    experiment."""
+def _shop() -> Path:
+    """The folder of the two pages, after their steps: the log, the two discoveries, the
+    experiment and the fitted step."""
     folder = _new_folder()
-    shutil.copy(DOCS / "snippets/yaml/packing_line.yaml", folder)
-    in_folder(folder, "run", "packing_line.yaml")
-    (folder / "first.txt").write_text(
-        "\n".join(in_folder(folder, "discover", "packing_log", "--out", "first.yaml")),
-        encoding="utf-8",
-    )
-    in_folder(
-        folder, "discover", "packing_log", "--tune",
-        "--out", "found.yaml", "--report", "found.md",
-    )  # fmt: skip
-    shutil.copy(DOCS / "snippets/guides/two_packers.yaml", folder)
-    in_folder(folder, "experiment", "two_packers.yaml")
+    shutil.copy(DOCS / "assets/data/shop_log.csv", folder)
+    for options, name in (((), "shop"), (("--tune",), "tuned")):
+        in_folder(
+            folder, "discover", "shop_log.csv", *options,
+            "--out", f"{name}.yaml", "--report", f"{name}.md",
+        )  # fmt: skip
+    shutil.copy(DOCS / "snippets/guides/more_orders.yaml", folder)
+    in_folder(folder, "experiment", "more_orders.yaml")
+    printed = in_folder(folder, "fit", "shop_log.csv", "--activity", "pack")
+    (folder / "fitted.md").write_text("\n".join(printed), encoding="utf-8")
     return folder
 
 
 def _report(name: str, start: str, end: str) -> List[str]:
     """Lines of a report, without the blank ones at the end."""
-    lines = (_packing() / name).read_text(encoding="utf-8").split("\n")
+    lines = (_shop() / name).read_text(encoding="utf-8").split("\n")
     return "\n".join(lines_between(lines, start, end)).rstrip("\n").split("\n")
 
 
-def packing_first() -> List[str]:
-    """Example: Packing Line: the cases and the order at the default noise."""
-    lines = (_packing() / "first.txt").read_text(encoding="utf-8").split("\n")
-    cases = next(line for line in lines if " cases. " in line)
-    return [cases, "", next(line for line in lines if line.startswith("seq("))]
-
-
-def packing_tuning() -> List[str]:
-    """Example: Packing Line: the settings before and after, and the stages."""
-    return _report("found.md", "| Setting", "## Score")
-
-
-def packing_order() -> List[str]:
-    """Example: Packing Line: the cases, the order and the branches after tuning."""
-    lines = (_packing() / "found.md").read_text(encoding="utf-8").split("\n")
+def shop_order() -> List[str]:
+    """Discover a Model: the cases, the order of the steps and the branches."""
+    lines = (_shop() / "shop.md").read_text(encoding="utf-8").split("\n")
     cases = next(line for line in lines if " cases. " in line)
     order = next(line for line in lines if line.startswith("seq("))
-    return [cases, "", order, "", *_report("found.md", "| After", "## Arrivals")]
+    return [cases, "", order, "", *_report("shop.md", "| After", "## Arrivals")]
 
 
-def fit_packing() -> List[str]:
-    """Fit a Distribution: the table of candidates for the packing times of the log."""
-    folder = _packing()
-    script = DOCS / "snippets/guides/log_columns.py"
-    subprocess.run([sys.executable, str(script)], cwd=folder, check=True)
-    return in_folder(
-        folder, "fit", "pack_times.csv", "--column", "pack_seconds", "--lower", "0"
-    )
+def shop_numbers() -> List[str]:
+    """Discover a Model: the arrivals, the service times and the pools."""
+    return _report("shop.md", "## Arrivals", "## Waits by Cause")
 
 
-def packing_times() -> List[str]:
-    """Example: Packing Line: the service times and the pools."""
-    return _report("found.md", "## Service Times", "## Waits by Cause")
-
-
-def packing_fields() -> List[str]:
-    """Example: Packing Line: the fields, and what was copied."""
-    return _report("found.md", "## Fields", "## Log Against a Run")
-
-
-def packing_score() -> List[str]:
-    """Example: Packing Line: the score on the cases that were kept apart."""
-    return _report("found.md", "| Measure", "A model that is close")
-
-
-def packing_experiment() -> List[str]:
-    """Example: Packing Line: the results with three packers and with two."""
+def shop_experiment() -> List[str]:
+    """Discover a Model: the waits of today and with more orders."""
     return _report(
-        "results/two-packers/report.md", "| Design | Measure", "## Comparisons"
+        "results/more-orders/report.md", "| Design | Measure", "## Comparisons"
     )
+
+
+def shop_score() -> List[str]:
+    """Discover a Model: the score on the cases that were kept apart."""
+    return _report("tuned.md", "| Measure", "A model that is close")
+
+
+def fit_times() -> List[str]:
+    """Fit a Distribution: the families for the packing times."""
+    lines = _report("fitted.md", "1661 rows", "## Arrivals")
+    return [line for line in lines if line != "```"]
+
+
+def fit_rest() -> List[str]:
+    """Fit a Distribution: the arrivals and the resource."""
+    return _report("fitted.md", "## Arrivals", "## Log Against a Run")
+
+
+def fit_run() -> List[str]:
+    """Fit a Distribution: the log against a run of the blueprint."""
+    lines = _report("fitted.md", "log: ", "Wrote ")
+    return lines[: lines.index("```")]
 
 
 @functools.lru_cache(maxsize=None)
@@ -162,14 +149,13 @@ def theory_hours() -> List[str]:
 
 
 BLOCKS: Dict[str, Callable[[], List[str]]] = {
-    "packing-first": packing_first,
-    "fit-packing": fit_packing,
-    "packing-tuning": packing_tuning,
-    "packing-order": packing_order,
-    "packing-times": packing_times,
-    "packing-fields": packing_fields,
-    "packing-score": packing_score,
-    "packing-experiment": packing_experiment,
+    "shop-order": shop_order,
+    "shop-numbers": shop_numbers,
+    "shop-experiment": shop_experiment,
+    "shop-score": shop_score,
+    "fit-times": fit_times,
+    "fit-rest": fit_rest,
+    "fit-run": fit_run,
     "payload-fields": payload_fields,
     "payload-blueprint": payload_blueprint,
     "payload-schema": payload_schema,

@@ -259,17 +259,21 @@ def _time_limit(name: str, seconds: int):
 def _restored_imports():
     """Puts `sys.modules` and `sys.path` back as they were when the block ends. The
     modules of protobuf stay loaded, because a process that loads its C part twice ends
-    with a segmentation fault."""
+    with a segmentation fault.
+
+    The other modules are put back one by one. A thread of a sink may import at that
+    moment, and with an empty `sys.modules` it would load a second `sys`."""
     modules = dict(sys.modules)
     path = list(sys.path)
     try:
         yield
     finally:
         for name in list(sys.modules):
-            if name == "google" or name.startswith("google."):
-                modules.setdefault(name, sys.modules[name])
-        sys.modules.clear()
-        sys.modules.update(modules)
+            if name not in modules and name.partition(".")[0] != "google":
+                sys.modules.pop(name, None)
+        for name, module in modules.items():
+            if sys.modules.get(name) is not module:
+                sys.modules[name] = module
         sys.path[:] = path
 
 

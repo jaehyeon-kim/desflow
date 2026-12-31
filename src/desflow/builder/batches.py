@@ -5,16 +5,20 @@ resource and the service.
 serves it, and how it ends when its members leave. `BatchSeat` is one instance's
 place in a batch. `TaskRun` (`builder/task.py`) evaluates the size, the timeout and
 `close_when` in the instance's scope, and waits for the batch with its patience and
-its interrupt handling; this module keeps the members and the batch open under each
+its interrupt handling. `PlainFlow` (`builder/plain.py`) joins one whose size and timeout
+are numbers. This module keeps the members and the batch open under each
 batch name, in the run's `open_batches`.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
+
+from simpy.events import PENDING
 
 if TYPE_CHECKING:
+    from desflow.builder.plain import PlainFlow
     from desflow.builder.task import TaskRun
 
 
@@ -67,11 +71,34 @@ class OpenBatch:
 
     def announce(self) -> None:
         """Publishes `started` for every member in join order."""
+        env = self.members[0].run.env
+        # The usual run has one sink and keeps no statistics
+        only = None if env.stats._rank else env._only
+        now, stamp = env._now, None
         for member in self.members:
             member.started = True
-            run = member.run
-            run.publish(run.status("started"), lifecycle=True)
-            run.env.stats.task_started(run.spec.name, run.task_id)
+            run: Any = member.run
+            key = run.entity.key
+            if only is None or not run.is_plain or type(key) is not str:
+                run.tell_started()
+                continue
+            # What `publish_known` does, with one time stamp for all members
+            if stamp is None:
+                stamp = env._get_iso_timestamp(env.start_datetime, now)
+            buffer, task = only[0].buffer, run.task
+            buffer.append(
+                {
+                    "stream_type": "event",
+                    "sim_ts": now if type(now) is float else float(now),
+                    "timestamp": stamp,
+                    "key": key,
+                    "task": task.name,
+                    "instance": run.task_id,
+                    "value": task.started.copy(),
+                }
+            )
+            if len(buffer) >= only[2]:
+                env._flush_buffer(only[1])
 
     def time_out(self, _event: Any) -> None:
         """Closes the batch when its timeout ends, if it is still open; a batch with
@@ -121,24 +148,42 @@ class BatchSeat:
     """One task instance's place in the batches of its task.
 
     Attributes:
-        run: The task instance.
+        run: The task instance, which a `TaskRun` or a `PlainFlow` runs.
         batch: The batch it joined, or None.
         event: The event it waits on in the batch, or None.
         started: Whether its batch has published its `started`.
         owes_resume: Whether it was interrupted after `started` was published at its
             batch's close, so the next grant is a resume.
         served: Whether another member's run of the resource and service served it.
+        queued_at: When it queued, for the statistics of a `PlainFlow`.
+        started_at: When its batch published its `started`, for the same.
+        waited: What `Statistics._flow_waited` gave then, for the same.
     """
 
-    __slots__ = ("run", "batch", "event", "started", "owes_resume", "served")
+    __slots__ = (
+        "run",
+        "batch",
+        "event",
+        "started",
+        "owes_resume",
+        "served",
+        "queued_at",
+        "started_at",
+        "waited",
+    )
 
-    def __init__(self, run: TaskRun):
+    def __init__(
+        self,
+        run: Union[TaskRun, PlainFlow],
+        queued_at: Union[int, float, None] = None,
+    ):
         self.run = run
+        self.queued_at = queued_at
         self.batch: Optional[OpenBatch] = None
         self.event: Any = None
-        self.started = False
-        self.owes_resume = False
-        self.served = False
+        self.started = self.owes_resume = self.served = False
+        self.started_at: Union[int, float, None] = None
+        self.waited: Optional[Tuple[Any, int]] = None
 
     def _key(self) -> str:
         """The name of the batch the task joins: its `name`, or the task's name. Tasks
@@ -256,20 +301,38 @@ class BatchSeat:
     def finish(self):
         """Wakes every member of the batch in join order once its resource and service
         are done, this one included."""
-        batch = self.batch
+        mine = self.wake_all()
+        if mine is not None:
+            yield mine
+            self.event = None
+
+    def wake_all(self) -> Any:
+        """Marks the batch as done and wakes its members in join order.
+
+        Returns:
+            Any: The event that this member waits on for its turn, or None when the
+                batch was done before.
+        """
+        batch, run = self.batch, self.run
         assert batch is not None
         if batch.finished:
-            return
+            return None
         batch.finished = True
-        mine = self.event = self.run.env.event()
+        env, unit = run.env, run.unit
+        schedule = env.schedule
+        self.event = mine = env.event()
         for member in list(batch.members):
-            member.run.unit = self.run.unit
-            if member is self:
-                mine.succeed("done")
-            else:
-                member.notify("done")
-        yield mine
-        self.event = None
+            if unit is not None:  # only the member that serves has had one
+                member.run.unit = unit
+            event = member.event
+            if event is not None:
+                if member is not self:
+                    member.event = None
+                if event._value is PENDING:
+                    # `event.succeed("done")`
+                    event._ok, event._value = True, "done"
+                    schedule(event)
+        return mine
 
     def leave(self) -> None:
         """Takes the instance out of its batch. When it was the member serving a

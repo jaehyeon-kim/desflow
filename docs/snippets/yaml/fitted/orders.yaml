@@ -1,7 +1,0 @@
-# Fitted by desflow fit from gaps.csv, column gap_seconds: gamma, from 1461 values in s,
-# written in seconds.
-dist: gamma
-
-shape: 0.930757
-
-scale: 634.515

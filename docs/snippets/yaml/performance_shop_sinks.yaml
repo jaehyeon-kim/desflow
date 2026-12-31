@@ -1,0 +1,57 @@
+# Read a Profile: the shop of performance_shop.yaml, with a Kafka sink and a JSON Lines
+# file. OUT is the folder of the file, and KAFKA_BOOTSTRAP_SERVERS the address of Kafka.
+#
+# Needs: a broker, with odctl up kafka-lite, and the kafka extra.
+# Run it with: desflow profile performance_shop_sinks.yaml --until 96000 --sinks
+simulation:
+  sim_id: Shop
+  factor: 0  # no wall clock to wait for
+  random_seed: 42
+
+resources:
+  packers: {current_cap: 4, max_cap: 9}
+  shippers: {current_cap: 3, max_cap: 9}
+
+services:
+  packing: {dist: exponential, rate: 0.33}
+  shipping: {dist: exponential, rate: 0.5}
+
+arrivals:
+  orders:
+    dist: exponential
+    rate: 1
+    attributes:
+      amount: {gen: uniform, low: 5, high: 200}
+    spawn: pack
+
+tasks:
+  pack:
+    service: packing
+    resource: packers
+    payload:
+      event_type: packed
+      weight: {gen: uniform, low: 1, high: 5}
+    next:
+      when:
+        - {condition: attr.amount > 20, task: ship}
+      default: leave
+  ship:
+    service: shipping
+    resource: shippers
+    payload:
+      event_type: shipped
+      amount: {gen: attr, name: amount}
+  leave:
+    payload: {event_type: collected}
+
+egress:
+  - type: Kafka
+    config:
+      bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
+      event_topic: shop-orders
+  - type: Jsonl
+    config: {default_path: "${OUT:-records}/shop.jsonl"}
+
+stats: none
+
+run: {until: 1 h}

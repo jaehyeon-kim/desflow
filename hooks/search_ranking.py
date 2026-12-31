@@ -23,7 +23,6 @@ RANK = {
 
 WORDS = {
     "ai/plugin.md": ["Claude"],
-    "build-a-model/build-from-your-data/packing-line.md": ["mining"],
     "generate-and-send-data/related-records/change-state-over-time.md": ["SCD"],
     "generate-and-send-data/related-records/link-orders-to-customers.md": ["foreign"],
     "build-a-model/when-things-happen/opening-hours-and-rush-times.md": ["shift"],
@@ -31,7 +30,7 @@ WORDS = {
     "server/api.md": ["Swagger", "OpenAPI"],
     "server/browser-ui.md": ["animation"],
     "server/backup-upgrade-monitoring.md": ["webhook"],
-    "build-a-model/build-from-your-data/discover-a-model.md": ["conformance"],
+    "build-a-model/build-from-your-data/discover-a-model.md": ["conformance", "mining"],
     "run-a-study/compare-designs/run-experiments.md": ["sensitivity"],
     "run-a-study/compare-designs/search-and-calibrate.md": ["optimize", "calibrate"],
     "run-live/speed-and-pacing.md": ["factor"],

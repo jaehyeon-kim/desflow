@@ -1,7 +1,7 @@
 """The packing line, written by hand, with the orders that really came: the low-level API.
 
-It replays orders.csv, which log_columns.py takes out of the log, with three packers and
-with two. Run it with: python packing_replay_low_level.py
+It replays orders.csv, which holds the time of each order, with three packers and with
+two. Run it with: python packing_replay_low_level.py
 """
 
 import itertools

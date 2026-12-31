@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from desflow.core.families import Families
     from desflow.builder.flow import LiveScope
     from desflow.builder.holders import Holders
+    from desflow.builder.plain import PlainFlows
     from desflow.builder.signals import Signals
     from desflow.core.sinks import Sinks
     from desflow.builder.start_state import OpenEntity
@@ -138,6 +139,8 @@ class RunState:
         held_prune: The length at which each of those lists is next pruned.
         routes: The generator each weighted `next` draws from, by task.
         instance_counters: The next instance id of each task.
+        first_instance: The first instance id of a task, which a run of a split sets.
+        instance_step: From one instance id to the next, which a run of a split sets.
         in_system: The entities in the model now.
         draining: Whether the drain has begun.
         until: The run's `until`.
@@ -158,6 +161,9 @@ class RunState:
         sample_seen: How many events a `desflow run --sample` preview has printed.
         on_unhandled_failure: What an unhandled task failure does: `stop` or
             `continue`.
+        plain_flows: The plain flows of the run, None before the first arrival.
+        statuses: The value of each status that is the same for every instance of a
+            task, by the task and the status.
         arrival_run: What the arrivals keep while the run goes on, None until the
             build makes it.
         holder_run: The run's resources, stores and containers, None until the build
@@ -171,7 +177,9 @@ class RunState:
     values: Optional["ValueRuntime"] = None
     held: FrozenSet[str] = frozenset()
     listed: Dict[str, Dict["TaskRun", None]] = field(default_factory=dict)
-    lists_all: bool = False
+    # Read for each flow: Python reads an attribute that its class has too, as one with
+    # a plain default is, in twice the time
+    lists_all: bool = field(default_factory=bool)
     running_in: Dict[Any, "TaskRun"] = field(default_factory=dict)
     suspended: Dict[str, Dict[Any, None]] = field(default_factory=dict)
     open_batches: Dict[str, Any] = field(default_factory=dict)
@@ -184,8 +192,10 @@ class RunState:
     held_prune: Dict[str, int] = field(default_factory=dict)
     routes: Dict[str, np.random.Generator] = field(default_factory=dict)
     instance_counters: Dict[str, "itertools.count[int]"] = field(default_factory=dict)
-    in_system: int = 0
-    draining: bool = False
+    first_instance: int = 0
+    instance_step: int = 1
+    in_system: int = field(default_factory=int)
+    draining: bool = field(default_factory=bool)
     until: Any = None
     daily_drain: bool = False
     idle_since: Optional[float] = None
@@ -201,6 +211,8 @@ class RunState:
     sample_seen: int = 0
     on_unhandled_failure: str = "stop"
     arrival_run: Optional[ArrivalRun] = None
+    plain_flows: Optional["PlainFlows"] = None
+    statuses: Dict[Tuple[str, str], Dict[str, Any]] = field(default_factory=dict)
     holder_run: Optional[HolderRun] = None
     signal_run: Optional[SignalRun] = None
     family_run: Optional[FamilyRun] = None
@@ -278,7 +290,8 @@ class RunState:
         Args:
             task: The task's name.
         """
-        return self.instance_counters.setdefault(task, itertools.count())
+        counter = itertools.count(self.first_instance, self.instance_step)
+        return self.instance_counters.setdefault(task, counter)
 
     def note_held(self, task: str, request: Any) -> None:
         """Lists a request under its task when a `release: {resource, task}` names that
