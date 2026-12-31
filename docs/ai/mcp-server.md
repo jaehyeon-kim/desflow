@@ -75,7 +75,7 @@ Each tool takes the arguments and options of its command as parameters, with the
 | `check` | `desflow check` | what the command prints |
 | `explain` | `desflow explain --json` | the JSON document that the command prints |
 | `test` | `desflow test` | what the command prints |
-| `fit` | `desflow fit`, which needs the `fit` extra | what the command prints |
+| `fit` | `desflow fit`, which needs the `fit` extra. It takes `activity`, a step of an event log, or the deprecated `column` | what the command prints, and with `activity` also the blueprint |
 | `dist` | `desflow dist` | what the command prints |
 | `schema` | `desflow schema` | the blueprint JSON Schema |
 | `list_examples` | `desflow examples list` | what the command prints |
@@ -95,7 +95,7 @@ A tool that returns a JSON document gives it as the result's structured content 
 | `report` | `desflow report` | what the command prints |
 | `get_example` | `desflow examples get` | what the command prints |
 
-`test` gains `fix`, which writes the statistics into the expected values that differ, and `fit` gains `out` and `plot`, which write the best fit and a picture of the fits. A run sends its records to the blueprint's sinks, such as a Kafka topic or a table, and the other tools write files.
+`test` gains `fix`, which writes the statistics into the expected values that differ, and `fit` gains `out` and `plot`, which write the blueprint, or with `column` the best fit, and a picture of the fits. A run sends its records to the blueprint's sinks, such as a Kafka topic or a table, and the other tools write files.
 
 The server marks the four tools, and `test` and `fit` when it offers their writing parameters, as destructive, and the others as read-only, so a client can ask before it runs one.
 

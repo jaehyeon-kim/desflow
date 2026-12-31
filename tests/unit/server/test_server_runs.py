@@ -231,6 +231,16 @@ def test_the_rate_of_a_delivery_fault_is_changed_while_the_run_goes_on(api):
     api.until(run_id, "stopped")
 
 
+def test_the_server_runs_a_split_model_as_one(api):
+    split = KEYED + "run: {split: {runs: 2, window: 10}}\n"
+    api.upload("split", {"main.yaml": split.encode()})
+    run_id = api.start("split", until=50)
+    run = api.until(run_id, "finished", "failed")
+    assert run["status"] == "finished", run["error"]
+    log = api("GET", f"/runs/{run_id}/log", 200).text
+    assert "The model is split (2 runs in step, window 10 s)" in log
+
+
 def test_a_failed_run_says_why_and_sends_one_notice(serving):
     got = []
 

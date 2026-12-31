@@ -32,16 +32,14 @@ def existing_file(log: str) -> str:
     return log
 
 
+LOG_HELP = (
+    "An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0 file "
+    "(.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of Parquet or JSON "
+    "Lines files that a run wrote. Each can be in cloud storage (s3://, gs://, "
+    "abfs://). A .yaml file describes a log in PostgreSQL, Iceberg or Kafka."
+)
 LogFile = Annotated[
-    str,
-    typer.Argument(
-        help="An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0 file "
-        "(.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of Parquet or JSON "
-        "Lines files that a run wrote. Each can be in cloud storage (s3://, gs://, "
-        "abfs://). A .yaml file describes a log in PostgreSQL, Iceberg or Kafka.",
-        metavar="LOG",
-        callback=existing,
-    ),
+    str, typer.Argument(help=LOG_HELP, metavar="LOG", callback=existing)
 ]
 CaseColumn = Annotated[
     Optional[str],

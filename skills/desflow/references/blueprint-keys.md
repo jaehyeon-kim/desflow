@@ -290,7 +290,7 @@ A signal fires once, as SimPy's `Event` does, unless it says `once: false`, whic
 
 ### OnEntry
 
-One entry of an `on:` list: exactly one of a fire, spawn, interrupt or resume action, or a `path` with a `value` as a scenario step sets a registry value. A `value` is a constant or a `{gen: ...}` generator evaluated when the entry runs; a mapping with no `gen` key is data, and a generator nested in it is stored as written. `when` is an expression read when the entry would run: a false result skips the entry, and one that fails is a run failure.
+One entry of an `on:` list: exactly one of a fire, spawn, interrupt or resume action, or a `path` with a `value` as a scenario step sets a registry value. A `value` is a constant or a `{gen: ...}` generator evaluated when the entry runs; a mapping with no `gen` key is data, and a generator nested in it is stored as written. `when` is an expression read when the entry would run: a false result skips the entry, and one that fails is a run failure. A `key` beside the `path` of a mapping variable sets that one key to `value`, and removes it when `value` is null; it is text or a generator that gives text.
 
 | Key | Type | Default |
 |---|---|---|
@@ -301,6 +301,7 @@ One entry of an `on:` list: exactly one of a fire, spawn, interrupt or resume ac
 | `activate` | text or list of text | none |
 | `deactivate` | text or list of text | none |
 | `path` | text | none |
+| `key` | Value | none |
 | `value` | Value | none |
 | `when` | text | none |
 
@@ -1025,6 +1026,8 @@ The `run` section.
 
 `segments` runs the model in parts and publishes a reading after each, as a SimPy program that calls `env.run(until=...)` in a loop does: a list of `RunSegment`, or `{every: <time>}` for equal parts up to `until`. `steps: true` publishes `system.simulation.step`, `{step, now, peek}`, after each model event, as a loop of `env.step()` and `env.peek()` reads them. `sync: true` calls `env.sync()` as the run starts. A run with no `until` ends when no model event is left, except that a list of segments with no `until` whose last entry has an `until` or a `stop` ends there, as a SimPy program that stops calling `env.run` does; a last entry `{}` runs to the end.
 
+`split` divides the model into several runs that go on in step (`SplitSpec`).
+
 | Key | Type | Default |
 |---|---|---|
 | `until` | integer or number or Duration | none |
@@ -1035,6 +1038,7 @@ The `run` section.
 | `segments` | list of [RunSegment](#runsegment) or [SegmentEvery](#segmentevery) | none |
 | `steps` | boolean | `false` |
 | `sync` | boolean | `false` |
+| `split` | [SplitSpec](#splitspec) | none |
 
 ### Drain
 
@@ -1064,6 +1068,20 @@ An entry has at most one of `until` and `stop`; `{}` runs to the end. After the 
 | Key | Type | Default |
 |---|---|---|
 | `every` | integer or number or text or Duration | required |
+
+### SplitSpec
+
+The `run.split` section: several runs of the model, each a process, that go on in step and end as one job.
+
+The arrivals are divided over the `runs`. At the end of each `window` of simulated time every run receives the changes that the others made to the shared parts. The lists name parts as `tasks.<name>`, `variables.<name>` or `resources.<name>`. For a part in `share` the last change holds, the changes of a variable in `add` are added up, and each run has a part in `own` for itself. A `*` at the end of a name in `own` stands for any ending.
+
+| Key | Type | Default |
+|---|---|---|
+| `runs` | integer | required |
+| `window` | integer or number or Duration | none |
+| `share` | list of text |  |
+| `add` | list of text |  |
+| `own` | list of text |  |
 
 ## tests
 

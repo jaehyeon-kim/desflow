@@ -157,6 +157,7 @@ def make_writer(parsed: Any) -> Callable[[bytes, Any], bytes]:
         return buffer.getvalue()
 
     def written(prefix: bytes, record: Any) -> bytes:
+        """Encodes a record as Avro with the library `fastavro`."""
         if passes is _nothing_to_check or passes(record):
             buffer = io.BytesIO()
             buffer.write(prefix)

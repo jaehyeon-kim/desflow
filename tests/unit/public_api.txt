@@ -221,7 +221,9 @@ desflow.Listen(*, signal: str | desflow.Member | None = None, handle: str | None
 desflow.Listen.as_mapping() -> dict[str, Any]
 desflow.Listen.model_config: dict
 desflow.LocalIngress = desflow.connectors.ingress.local.LocalIngress
-desflow.LowLevelModel(function: collections.abc.Callable[[desflow.DynamicRealtimeEnvironment, desflow.Sampler], Any], sim_id: str) -> None
+desflow.LowLevelModel(function: collections.abc.Callable[[desflow.DynamicRealtimeEnvironment, desflow.Sampler], Any], sim_id: str, factor: float | None = None, split: desflow.Split | None = None) -> None
+desflow.LowLevelModel.factor: NoneType
+desflow.LowLevelModel.split: NoneType
 desflow.Member(*, of: str | list[str], key: Any = None, lowest: str | None = None) -> None
 desflow.Member.as_mapping() -> dict[str, Any]
 desflow.Member.model_config: dict
@@ -233,7 +235,7 @@ desflow.NullField(*, rate: Annotated[float, Ge(ge=0), Le(le=1)], fields: Annotat
 desflow.NullField.model_config: dict
 desflow.Observed(*, file: str, variant: str | None = None) -> None
 desflow.Observed.model_config: dict
-desflow.On(*, fire: desflow.Fire | None = None, spawn: desflow.Spawn | None = None, interrupt: desflow.Interrupt | None = None, resume: desflow.Resume | None = None, activate: str | list[str] | None = None, deactivate: str | list[str] | None = None, path: str | None = None, value: Any = None, when: str | None = None) -> None
+desflow.On(*, fire: desflow.Fire | None = None, spawn: desflow.Spawn | None = None, interrupt: desflow.Interrupt | None = None, resume: desflow.Resume | None = None, activate: str | list[str] | None = None, deactivate: str | list[str] | None = None, path: str | None = None, key: Any = None, value: Any = None, when: str | None = None) -> None
 desflow.On.as_mapping() -> dict[str, Any]
 desflow.On.model_config: dict
 desflow.OtlpEgress = desflow.connectors.egress.otlp.OtlpEgress
@@ -398,6 +400,7 @@ desflow.SimulationContext.registry_paths() -> dict[str, Any]
 desflow.SimulationContext.run(until: Any = None, stop: Any = None, drain: Any = None, on_unhandled_failure: str | None = None, segments: Any = None, steps: bool | None = None, sync: bool | None = None) -> Any
 desflow.SimulationContext.signal(name: str) -> desflow.Signal
 desflow.SimulationContext.spawn(process: Any, delay: float | None = None) -> simpy.events.Process
+desflow.SimulationContext.split(runs: int, window: int | float | str | None = None, share: collections.abc.Sequence[str] = (), add: collections.abc.Sequence[str] = (), own: collections.abc.Sequence[str] = ()) -> SimulationContext
 desflow.SimulationContext.start(until: Any = None, stop: Any = None, drain: Any = None, *, seed: int | None = None, overrides: collections.abc.Mapping[str, Any] | None = None, stats: str | None = None, egress: bool = True, ingress: bool = True, run_settings: bool = True, on_unhandled_failure: str | None = None, source: str | None = None, actor: str | None = None, reason: str | None = None, segments: Any = None, steps: bool | None = None, sync: bool | None = None) -> desflow.DynamicRealtimeEnvironment
 desflow.SimulationContext.step() -> None
 desflow.SimulationContext.stop_arrivals() -> None
@@ -436,6 +439,9 @@ desflow.SinkFaults.start(env: Any, send: collections.abc.Callable[[dict[str, Any
 desflow.Spawn(*, task: str, after: Any = None, count: Any = 1, copy_attributes: bool = False, args: dict[str, Any] | None = None) -> None
 desflow.Spawn.as_mapping() -> dict[str, Any]
 desflow.Spawn.model_config: dict
+desflow.Split(runs: int, window: int | float | str | None = None, share: list[str] = <factory>, add: list[str] = <factory>, own: list[str] = <factory>) -> None
+desflow.Split.owns(name: str) -> bool
+desflow.Split.window: NoneType
 desflow.StartEntity(*, task: str, waiting: Any = None, in_service: Any = None, unit: str | None = None, args: dict[str, Any] | None = None, branches: dict[str, str | desflow.StartPlace | list[str | desflow.StartPlace]] | None = None, key: int | str, arrival: str | None = None, attributes: dict[str, Any] | None = None) -> None
 desflow.StartEntity.as_mapping() -> dict[str, Any]
 desflow.StartEntity.model_config: dict
@@ -548,13 +554,16 @@ desflow.blueprint.ModelCheck.run: _tuplegetter
 desflow.blueprint.ModelCheck.start: _tuplegetter
 desflow.blueprint.Preview(sample: int | None = None) -> None
 desflow.blueprint.Preview.sample: NoneType
-desflow.blueprint.Run(*, until: int | float | None = None, before: list[collections.abc.Callable[[], Any]] = <factory>, stop: dict[str, Any] | None = None, drain: Annotated[Annotated[bool, Tag(tag='<plain>')] | Annotated[desflow.blueprint.Drain, Tag(tag='<map>')], Discriminator(discriminator=<function _shape_of>, custom_error_type=None, custom_error_message=None, custom_error_context=None)] = False, on_unhandled_failure: Literal['stop', 'continue'] = 'stop', segments: Annotated[Annotated[list[desflow.blueprint.RunSegment], Tag(tag='<list>')] | Annotated[desflow.blueprint.SegmentEvery, Tag(tag='<map>')], Discriminator(discriminator=<function _segments_shape>, custom_error_type=None, custom_error_message=None, custom_error_context=None)] | None = None, steps: bool = False, sync: bool = False) -> None
+desflow.blueprint.Run(*, until: int | float | None = None, before: list[collections.abc.Callable[[], Any]] = <factory>, stop: dict[str, Any] | None = None, drain: Annotated[Annotated[bool, Tag(tag='<plain>')] | Annotated[desflow.blueprint.Drain, Tag(tag='<map>')], Discriminator(discriminator=<function _shape_of>, custom_error_type=None, custom_error_message=None, custom_error_context=None)] = False, on_unhandled_failure: Literal['stop', 'continue'] = 'stop', segments: Annotated[Annotated[list[desflow.blueprint.RunSegment], Tag(tag='<list>')] | Annotated[desflow.blueprint.SegmentEvery, Tag(tag='<map>')], Discriminator(discriminator=<function _segments_shape>, custom_error_type=None, custom_error_message=None, custom_error_context=None)] | None = None, steps: bool = False, sync: bool = False, split: desflow.blueprint.SplitSpec | None = None) -> None
 desflow.blueprint.Run.drain_setting() -> Any
 desflow.blueprint.Run.model_config: dict
 desflow.blueprint.RunSegment(*, until: int | float | str | None = None, stop: dict[str, Any] | None = None, look: str | None = None, sync: bool = False) -> None
 desflow.blueprint.RunSegment.model_config: dict
 desflow.blueprint.SegmentEvery(*, every: int | float | str) -> None
 desflow.blueprint.SegmentEvery.model_config: dict
+desflow.blueprint.SplitSpec(*, runs: Annotated[int, Strict(strict=True), Ge(ge=1)], window: Annotated[int | float | None, Gt(gt=0)] = None, share: list[str] = <factory>, add: list[str] = <factory>, own: list[str] = <factory>) -> None
+desflow.blueprint.SplitSpec.model_config: dict
+desflow.blueprint.SplitSpec.setting() -> desflow.Split
 desflow.blueprint.build(path: str | pathlib.Path, preview: desflow.blueprint.Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None, now: datetime.datetime | None = None) -> tuple[desflow.SimulationContext, desflow.blueprint.Run]
 desflow.blueprint.build.build = desflow.blueprint.build
 desflow.blueprint.check_model(file: pathlib.Path, variables: collections.abc.Mapping[str, str] | None = None) -> desflow.blueprint.ModelCheck
@@ -605,6 +614,7 @@ desflow.connectors.egress.kafka.GlueProtobufSerializer.serialize(topic: str, dat
 desflow.connectors.egress.kafka.JsonSerializer()
 desflow.connectors.egress.kafka.JsonSerializer.serialize(topic: str, data: Any) -> bytes
 desflow.connectors.egress.kafka.KafkaEgress(bootstrap_servers: str, telemetry_topic: str = 'sim-telemetry', event_topic: str = 'sim-events', topic_router: collections.abc.Callable[[dict], str] | None = None, topic_serializers: dict[str, desflow.connectors.egress.kafka.MessageSerializer] | None = None, default_serializer: desflow.connectors.egress.kafka.MessageSerializer | None = None, include_stream_type: bool = False, topic_policy: Any = None, topics: collections.abc.Mapping[str, collections.abc.Mapping[str, Any]] | None = None, serializer: Any = None, ssl: collections.abc.Mapping[str, Any] | None = None, sasl_oauth_token_provider: Any = None, own_process: bool = True, **kwargs: Any)
+desflow.connectors.egress.kafka.KafkaEgress.alone_in_process() -> None
 desflow.connectors.egress.kafka.KafkaEgress.envelope: bool
 desflow.connectors.egress.kafka.KafkaEgress.held_records: property
 desflow.connectors.egress.kafka.KafkaEgress.lost_records: int
@@ -695,7 +705,7 @@ desflow.explain.Edge(*, source: str, target: str, kind: Literal['spawn', 'uses',
 desflow.explain.Edge.model_config: dict
 desflow.explain.Explanation(*, schema_version: Literal['0'] = '0', sim_id: str, target: float, graph: desflow.explain.Graph, arrivals: list[desflow.explain.ArrivalResult], tasks: list[desflow.explain.TaskResult], resources: list[desflow.explain.ResourceResult], holders: list[desflow.explain.HolderResult], bottleneck: str | None = None, bottleneck_reason: str | None = None, hints: list[desflow.explain.Hint] = [], intervals: list[desflow.explain.Interval] = [], run_loads: list[desflow.explain.RunLoad] = [], verification: desflow.explain.Verification | None = None) -> None
 desflow.explain.Explanation.model_config: dict
-desflow.explain.Graph(*, sim_id: str, nodes: list[desflow.explain.Node], edges: list[desflow.explain.Edge], features: list[str] = [], delivery_faults: list[str] = []) -> None
+desflow.explain.Graph(*, sim_id: str, nodes: list[desflow.explain.Node], edges: list[desflow.explain.Edge], features: list[str] = [], delivery_faults: list[str] = [], split: str | None = None) -> None
 desflow.explain.Graph.model_config: dict
 desflow.explain.Hint(*, resource: str, kind: Literal['servers', 'rate'], value: float, text: str) -> None
 desflow.explain.Hint.model_config: dict
@@ -725,6 +735,7 @@ desflow.fit_column(values: collections.abc.Sequence[Any], *, unit: str = 's', ca
 desflow.load_context(folder: str | pathlib.Path, entry: str, preview: desflow.blueprint.Preview | None = None, variables: collections.abc.Mapping[str, str] | None = None, now: datetime.datetime | None = None) -> desflow.SimulationContext
 desflow.models.BaseStreamPayload(*, stream_type: Literal['telemetry', 'event', 'label'], sim_ts: float, timestamp: str) -> None
 desflow.models.BaseStreamPayload.model_config: dict
+desflow.part() -> tuple[int, int]
 desflow.read_trace(source: str | pathlib.Path | collections.abc.Iterable[collections.abc.Mapping[str, Any]] | None = None, time: str = 'time', unit: str = 's', fields: str | collections.abc.Sequence[str] = 'all', on_invalid: str = 'error', start: datetime.datetime | None = None, initial_time: float = 0.0, *, filesystem: Any = None, query: str | None = None, dsn: str | None = None) -> list[desflow.Row]
 desflow.replay_rows(rows: collections.abc.Sequence[desflow.Row], *, fraction: float = 1.0, generator: np.random.Generator | None = None, loop: bool = False) -> collections.abc.Iterator[desflow.Row]
 desflow.replicate(model: str | pathlib.Path | collections.abc.Callable[[], desflow.SimulationContext] | desflow.LowLevelModel, n: int, *, seed: int | None, until: float | str | None = None, warmup: float | str | None = None, measures: collections.abc.Sequence[str] | None = None, level: float = 0.95, workers: int = 1, overrides: collections.abc.Mapping[str, Any] | None = None, stop: Any = None, drain: Any = None, precision: float | None = None, max_n: int = 100) -> desflow.Replications
@@ -948,8 +959,11 @@ desflow explain --seed :: option, int, default None, optional
 desflow explain --replications :: option, int range, default None, optional
 desflow explain --target :: option, float, default 0.85, optional
 desflow fit :: exit codes 0, 1, 2
-desflow fit FILE :: argument, file, default None, required
-desflow fit --column :: option, str, default None, required
+desflow fit LOG :: argument, str, default None, required
+desflow fit --activity :: option, str, default None, optional
+desflow fit --every :: option, str, default None, optional
+desflow fit --capacity :: option, int range, default None, optional
+desflow fit --column :: option, str, default None, optional
 desflow fit --unit :: option, str, default 's', optional
 desflow fit --candidates :: option, str, default None, optional
 desflow fit --lower :: option, float, default None, optional
@@ -958,8 +972,18 @@ desflow fit --bins :: option, int range, default None, optional
 desflow fit --min-count :: option, int range, default 20, optional
 desflow fit --tolerance :: option, float, default 0.25, optional
 desflow fit --drop-invalid/--no-drop-invalid :: option, boolean, default False, optional
+desflow fit --no-run :: option, boolean, default False, optional
 desflow fit --out :: option, path, default None, optional
 desflow fit --plot :: option, path, default None, optional
+desflow fit --force :: option, boolean, default False, optional
+desflow fit --case :: option, str, default None, optional
+desflow fit --activity-column :: option, str, default None, optional
+desflow fit --start :: option, str, default None, optional
+desflow fit --end :: option, str, default None, optional
+desflow fit --enabled :: option, str, default None, optional
+desflow fit --resource :: option, str, default None, optional
+desflow fit --object :: option, str, default None, optional
+desflow fit --timezone :: option, str, default 'UTC', optional
 desflow mcp :: exit codes 0, 1
 desflow mcp --allow-changes :: option, boolean, default False, optional
 desflow payload :: exit codes 0, 2
@@ -967,6 +991,17 @@ desflow payload FILE :: argument, str, default None, required
 desflow payload --out :: option, file, default PosixPath('payload.yaml'), optional
 desflow payload --by :: option, str, default None, optional
 desflow payload --force :: option, boolean, default False, optional
+desflow profile :: exit codes 0, 1, 2
+desflow profile FILE :: argument, file, default None, required
+desflow profile --split :: option, int range, default None, optional
+desflow profile --window :: option, str, default None, optional
+desflow profile --store :: option, str, default None, optional
+desflow profile --until :: option, str, default None, optional
+desflow profile --drain :: option, boolean, default False, optional
+desflow profile --seed :: option, int, default None, optional
+desflow profile --var :: option, str, default None, optional
+desflow profile --sinks :: option, boolean, default False, optional
+desflow profile --json :: option, boolean, default False, optional
 desflow remote :: exit codes 0
 desflow remote evaluation :: exit codes 0
 desflow remote evaluation list :: exit codes 0
@@ -1141,6 +1176,11 @@ desflow run --measure :: option, str, default None, optional
 desflow run --workers :: option, int range, default 1, optional
 desflow run --precision :: option, float, default None, optional
 desflow run --max-replications :: option, int, default 100, optional
+desflow run --split :: option, int range, default None, optional
+desflow run --window :: option, str, default None, optional
+desflow run --part :: option, int range, default None, optional
+desflow run --store :: option, str, default None, optional
+desflow run --job :: option, str, default None, optional
 desflow run --sample :: option, int range, default None, optional
 desflow run --stdout :: option, boolean, default False, optional
 desflow run --summary :: option, str, default None, optional

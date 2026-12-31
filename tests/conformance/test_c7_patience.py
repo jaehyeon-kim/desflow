@@ -1086,25 +1086,35 @@ def test_c7_a_preempted_request_wait_targets_the_resource_while_it_asks_again(
 ):
     """While the task waits for the unit it asked for again, its process target
     names the resource, not the service the preemption stopped."""
-    seen = []
 
-    def watch(app):
+    def preempt(app):
         def script(context):
             env = context.env
             yield env.timeout(1)
             machine = context.get_resource("machine")
             first = machine.request(priority=-1)  # preempts the task's unit
-            yield env.timeout(1)
-            task = machine.queue[0].proc._generator.gi_frame.f_locals["self"]
-            seen.append(task._target)  # what `process.target` reads
+            yield env.timeout(2)
             machine.release(first)
 
         app.add_process(script)
 
-    text = PREEMPTED_WAIT.replace("    PATIENCE\n", "")
-    outcome = run_yaml_text(tmp_path, text, {"los": [0]}, watch)
-    assert outcome.error is None
-    assert seen == ["resource.machine"]
+    def interrupted(target):
+        look = (
+            "  look: {payload: {event: look}, interrupt: {task: lo,"
+            f" where: \"process.target == '{target}'\"}}}}\n"
+        )
+        text = PREEMPTED_WAIT.replace("    PATIENCE\n", "")
+        text = text.replace("tasks:\n", "tasks:\n" + look)
+        text = text.replace(
+            "arrivals:\n",
+            "arrivals:\n  looks: {replay: {path: looks.csv}, spawn: look}\n",
+        )
+        outcome = run_yaml_text(tmp_path, text, {"los": [0], "looks": [2]}, preempt)
+        assert outcome.error is None
+        return times(outcome.records, "lo", "interrupted")
+
+    assert interrupted("resource.machine") == [2.0]
+    assert interrupted("service") == []
 
 
 def test_c7_a_preempted_request_wait_reneges_when_the_patience_runs_out(tmp_path):

@@ -4,6 +4,10 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Optional
 
 
+# A name of its own is read in less time than an attribute of `object`
+_new = object.__new__
+
+
 @dataclass
 class Entity:
     """
@@ -63,7 +67,7 @@ class Entity:
             arrival: The arrival that starts it.
             attributes: Its attributes.
         """
-        entity = object.__new__(cls)
+        entity = _new(cls)
         entity.key = key
         entity.arrival = arrival
         entity.attributes = attributes

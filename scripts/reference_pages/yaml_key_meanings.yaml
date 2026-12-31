@@ -140,6 +140,7 @@ OnEntry:
   activate: arrivals to switch on
   deactivate: arrivals to switch off
   path: a registry path to set
+  key: "one key of a mapping variable, in place of the whole value: text, or a generator that gives text"
   value: the new value for `path`
   when: "a condition: the entry is skipped when it does not hold"
 FireAction:
@@ -426,6 +427,13 @@ Run:
   segments: parts of the run, with a reading after each
   steps: "`true` publishes a record after each event of the engine"
   sync: "`true` starts the pacing clock when the run starts"
+  split: divides the model into several runs that go on in step
+SplitSpec:
+  runs: how many runs, each a process; 1 runs the model as one
+  window: the simulated time after which a run sees the changes of the others
+  share: tasks and variables that every run sees; the last change holds
+  add: variables that hold numbers, whose changes are added up
+  own: parts that each run has for itself; a `*` at the end of a name stands for any ending
 Drain:
   limit: the longest time that it may take
 RunSegment:

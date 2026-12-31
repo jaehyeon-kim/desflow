@@ -406,6 +406,109 @@ def test_the_commands_take_a_url_and_a_description(
     assert refused.exit_code == 2 and "s3://shop/gone.jsonl" in refused.output
 
 
+def _as_xes(rows):
+    """The rows as XES, with an event for the start and one for the end of each step."""
+    traces = {}
+    for row in rows:
+        for step, at in (("start", row["begun"]), ("complete", row["ended"])):
+            traces.setdefault(row["order_id"], []).append(
+                f'<event><string key="concept:name" value="{row["step"]}"/>'
+                f'<string key="lifecycle:transition" value="{step}"/>'
+                f'<string key="org:resource" value="{row["who"]}"/>'
+                f'<date key="time:timestamp" value="{at.isoformat()}"/></event>'
+            )
+    return "".join(
+        [
+            "<log>",
+            *(
+                f'<trace><string key="concept:name" value="{case}"/>{"".join(events)}'
+                "</trace>"
+                for case, events in traces.items()
+            ),
+            "</log>",
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["csv", "jsonl", "xes", "url", "Storage", "Postgres", "Iceberg", "Kafka"],
+)
+def test_fit_writes_one_blueprint_from_every_source(
+    source, describe, request, parquet, tmp_path, monkeypatch
+):
+    pytest.importorskip("scipy")
+    names = {**COLUMNS, "activity-column": COLUMNS["activity"]}
+    del names["activity"]
+    options = [text for name, column in names.items() for text in (f"--{name}", column)]
+
+    def fitted(log, *arguments):
+        out = tmp_path / "fitted.yaml"
+        result = CliRunner().invoke(
+            app,
+            ["fit", str(log), "--activity", "Pick", "--no-run", "--force"]
+            + ["--out", str(out), *arguments],
+        )
+        assert result.exit_code == 0, result.output
+        # The first line names the source
+        return out.read_text(encoding="utf-8").split("\n", 1)[1]
+
+    rows = order_rows()
+    expected = fitted(parquet, *options)
+    if source == "csv":
+        head = ",".join(rows[0])
+        lines = [",".join(map(str, row.values())) for row in rows]
+        given = tmp_path / "log.csv"
+        given.write_text("\n".join([head, *lines]), encoding="utf-8")
+    elif source == "jsonl":
+        given = tmp_path / "log.jsonl"
+        given.write_text(as_lines(rows), encoding="utf-8")
+    elif source == "xes":
+        given = tmp_path / "log.xes"
+        given.write_text(_as_xes(rows), encoding="utf-8")
+        options = []
+    elif source == "url":
+        bucket = request.getfixturevalue("bucket")
+        (bucket / "orders.parquet").write_bytes(parquet.read_bytes())
+        given = "s3://shop/orders.parquet"
+    elif source == "Storage":
+        given = describe(
+            type=source, path="orders.parquet", filesystem={"type": "local"}
+        )
+    else:
+        read = {"Postgres": "dsn", "Iceberg": "catalog", "Kafka": "topic"}
+        monkeypatch.setitem(
+            sources._READERS,
+            source,
+            lambda content, _: [
+                (f"row {n}", row)
+                for n, row in enumerate(rows)
+                if content[read[source]]  # the description was read
+            ],
+        )
+        given = describe(
+            type=source,
+            **{
+                "Postgres": {"dsn": "d", "query": "q"},
+                "Iceberg": {"table": "shop.steps", "catalog": {"type": "sql"}},
+                "Kafka": {"topic": "steps", "bootstrap_servers": "127.0.0.1:1"},
+            }[source],
+        )
+    assert fitted(given, *options) == expected
+
+
+def test_fit_says_that_an_object_log_has_no_start(tmp_path):
+    write_json(tmp_path / "log.jsonocel", SMALL_OBJECTS, SMALL_EVENTS)
+    result = CliRunner().invoke(
+        app,
+        ["fit", str(tmp_path / "log.jsonocel"), "--object", "order"]
+        + ["--activity", "Receive"],
+    )
+    printed = " ".join(result.output.split())
+    assert result.exit_code == 2 and "start of Receive is missing" in printed
+    assert "as an OCEL log does, desflow discover estimates" in printed
+
+
 def test_compare_takes_an_object_log_that_a_description_names(describe, tmp_path):
     write_json(tmp_path / "log.jsonocel", SMALL_OBJECTS, SMALL_EVENTS)
     described = describe(

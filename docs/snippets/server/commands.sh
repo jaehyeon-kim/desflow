@@ -195,7 +195,7 @@ docker run --detach --name desflow --restart unless-stopped \
   --volume desflow:/data \
   --env DESFLOW_PASSWORD="$(cat ~/desflow-password.txt)" \
   --stop-timeout 90 \
-  ghcr.io/jaehyeon-kim/desflow:1.12.0
+  ghcr.io/jaehyeon-kim/desflow:1.13.0
 # --8<-- [end:docker-run]
 
 # --8<-- [start:docker-clean]
@@ -204,8 +204,8 @@ docker exec desflow desflow clean --before 30d --yes
 
 # --8<-- [start:docker-copy]
 docker stop desflow
-docker run --rm --volume desflow:/data --volume desflow-1.12.0:/copy --user root \
-  ghcr.io/jaehyeon-kim/desflow:1.12.0 cp -a /data/. /copy
+docker run --rm --volume desflow:/data --volume desflow-1.13.0:/copy --user root \
+  ghcr.io/jaehyeon-kim/desflow:1.13.0 cp -a /data/. /copy
 # --8<-- [end:docker-copy]
 
 # --8<-- [start:docker-network]
@@ -247,10 +247,10 @@ desflow worker
 
 # --8<-- [start:compose-up]
 (umask 077; set -C; cat > .env <<END
-DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.12.0
+DESFLOW_IMAGE=ghcr.io/jaehyeon-kim/desflow:1.13.0
 DESFLOW_PASSWORD='$(cat ~/desflow-password.txt)'
 DATABASE_PASSWORD='$(cat ~/database-password.txt)'
-DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow serve --new-secret-key)'
+DESFLOW_SECRET_KEYS='$(docker run --rm ghcr.io/jaehyeon-kim/desflow:1.13.0 desflow serve --new-secret-key)'
 END
 )
 docker compose up --detach
@@ -259,7 +259,7 @@ docker compose up --detach
 # --8<-- [start:docker-worker]
 docker run --detach --restart unless-stopped --stop-timeout 90 \
   --env DESFLOW_DATABASE_URL --env DESFLOW_STORAGE_URI --env DESFLOW_SECRET_KEYS \
-  ghcr.io/jaehyeon-kim/desflow:1.12.0 desflow worker
+  ghcr.io/jaehyeon-kim/desflow:1.13.0 desflow worker
 # --8<-- [end:docker-worker]
 
 # --8<-- [start:compose-backup]

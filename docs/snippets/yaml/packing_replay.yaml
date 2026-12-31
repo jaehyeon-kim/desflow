@@ -1,6 +1,6 @@
 # The packing line, written by hand, with the orders that really came.
 #
-# log_columns.py takes orders.csv out of the log. PACKERS sets the number of packers.
+# orders.csv holds the time of each order. PACKERS sets the number of packers.
 # Run it with: desflow run packing_replay.yaml --stdout
 simulation: {sim_id: Shop, factor: 0, random_seed: 42}
 

@@ -12,6 +12,7 @@ import the user's script again and so needs it to have a `__main__` guard.
 """
 
 import asyncio
+import gc
 import logging
 import os
 import pickle
@@ -34,6 +35,10 @@ LONG_NAP = 0.02
 # How long a process that was told to end may take before it is killed
 _END_SECONDS = 10.0
 _PLAIN = (str, int, float, bool, bytes, type(None))
+# The module whose `main` runs in the process. `desflow profile` puts its own there
+PROGRAM = __name__
+# How many objects the sink's own process makes before Python looks for unused ones
+_OBJECTS_BEFORE_A_COLLECTION = 100_000
 
 
 def is_plain(value: Any) -> bool:
@@ -94,7 +99,7 @@ class Worker:
         fd = there.fileno()
         code = (
             f"import sys; sys.path[:] = {sys.path!r}; "
-            f"from desflow.connectors.egress._worker import main; main({fd})"
+            f"from {PROGRAM} import main; main({fd})"
         )
         try:
             self._process = subprocess.Popen(
@@ -300,9 +305,16 @@ def main(fd: int) -> None:
             sink = factory(**arguments)
             for name, value in attributes.items():
                 setattr(sink, name, value)
+            if hasattr(sink, "alone_in_process"):
+                sink.alone_in_process()
         except Exception as error:
             say("error", *_as_sent(error))
             return
+        # The records that wait here are many objects and no garbage. With Python's
+        # settings its collector walked through them, and through all that was imported,
+        # again and again
+        gc.freeze()
+        gc.set_threshold(_OBJECTS_BEFORE_A_COLLECTION)
         asyncio.run(_work(pipe, sink, say))
     except (EOFError, OSError):
         pass  # the run has ended without a word, as when it was killed

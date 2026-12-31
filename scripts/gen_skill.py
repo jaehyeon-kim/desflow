@@ -46,6 +46,7 @@ COPIED = (
     "references/event-logs.md",
     "references/server.md",
     "references/live-data.md",
+    "references/large-runs.md",
     "scripts/check_model.py",
 )
 

@@ -100,6 +100,8 @@ class Graph(_Model):
         delivery_faults: The delivery faults of each sink that has some, such as
             `drop, delay of sink kafka`. They change what the sink receives, not the
             process, so every estimate holds.
+        split: How the model is split into runs in step, such as `4 runs in step, window
+            1 hour`; None when it is not. The estimates are those of one run.
     """
 
     sim_id: str
@@ -107,6 +109,7 @@ class Graph(_Model):
     edges: List[Edge]
     features: List[str] = []
     delivery_faults: List[str] = []
+    split: Optional[str] = None
 
 
 class ArrivalResult(_Model):

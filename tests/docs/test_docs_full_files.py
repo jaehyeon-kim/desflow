@@ -18,12 +18,14 @@ _DOCS = _ROOT / "docs"
 _FULL = _DOCS / "snippets" / "full"
 _DESFLOW = shutil.which("desflow", path=str(Path(sys.executable).parent)) or "desflow"
 # Release notes describe files, and a reader does not run them. The Home page shows one
-# small shop whole
+# small shop whole. Speed Figures links to its model and to the benchmarks, which a reader
+# runs in a clone of the repository
 _PAGES = [
     page.relative_to(_DOCS).as_posix()
     for page in sorted(_DOCS.rglob("*.md"))
     if page.name not in ("changelog.md", "upgrading-to-1.0.md")
     and page != _DOCS / "index.md"
+    and page != _DOCS / "reference" / "performance" / "speed-figures.md"
 ]
 
 _FENCE = re.compile(r"(?m)^( *)```(\w+)([^\n]*)\n(.*?)^\1```", re.S)
@@ -47,19 +49,25 @@ _NOT_KEPT = (".sh", ".out", ".pre-commit-config.yaml")
 _READERS_OWN = {
     # A path inside the package that the OpenEnv server serves
     "test-your-systems/openenv-environment.md": {"runtime.json"},
-    "build-a-model/build-from-your-data/packing-line.md": {"orders.csv"},
-    # The script of the page writes both
+    # Downloads of the section, which each page links to, and what its commands wrote
     "build-a-model/build-from-your-data/fit-a-distribution.md": {
-        "gaps.csv",
-        "pack_times.csv",
+        "shop_log.csv",
+        "applications_first.csv",
+        "applications_rest.csv",
     },
     "build-a-model/build-from-your-data/discover-a-model.md": {
-        "orders.csv",
-        "events.jsonl",
+        "shop_log.csv",
+        "loans_first.parquet",
+        "loans_rest.parquet",
+        "shop.yaml",
         "draft.yaml",
+        "events.jsonl",
     },
+    "build-a-model/when-things-happen/replay-recorded-arrivals.md": {"orders.csv"},
+    "cli/fit.md": {"shop_log.csv"},
     "build-a-model/build-from-your-data/log-sources-and-formats.md": {
-        "orders.jsonocel"
+        "orders.jsonocel",
+        "shop_log.csv",
     },
 }
 

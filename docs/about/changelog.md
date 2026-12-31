@@ -6,7 +6,42 @@ What is planned is in the [issues on GitHub](https://github.com/jaehyeon-kim/des
 
 You can go from any 1.x version straight to the newest: read Upgrading of each version between them. [Changes Since 1.0](compatibility.md#changes-since-10) has what changed its behaviour in one list. The database of the server changed in 1.6.0, 1.7.0, 1.8.0 and 1.12.0. The new version brings it up to date at its first start, whichever version made it. [Upgrade](../server/backup-upgrade-monitoring.md#upgrade) has the steps, with a copy to go back to.
 
+## Version 1.13.0
+
+Released on 1 January 2027.
+
+1.13.0 runs one model on several cores. A blueprint or program that runs under 1.12.0 runs under 1.13.0 and gives the same records for the same seed.
+
+- `split` divides one job into several runs that go on together and see each other's changes, such as the status of a customer or the stock of a shop. It is the block `run.split` in YAML, `app.split()` in the builder and `split=Split(...)` in a `LowLevelModel`. `desflow run --split` and `--window` change it. The shop of its page, with Kafka and a window of one hour, makes 297,597 records a second as one run, 842,850 as 4 runs and 1,166,748 as 8. See [Runs That Share Data](../generate-and-send-data/size-and-speed/runs-that-share-data.md).
+- The runs of a split job can be on several computers, with Redis between them: `desflow run --part`, `--job` and `--store`. See [Use Several Computers](../generate-and-send-data/size-and-speed/runs-that-share-data.md#use-several-computers).
+- `part()` tells a low-level model which run of a split it is.
+- `desflow profile` shows which steps of a run take the time, the slowest first, and what makes them faster. It leaves your sinks alone, unless `--sinks` writes the records and shows each sink as a step. With `--split` it shows what keeps a split into N runs from being N times as fast, and `--store` does so for runs that use Redis. See [Read a Profile](../reference/performance/read-a-profile.md).
+- An `on` entry takes `key`, to change one key of a variable that holds a mapping, as a scenario step does.
+- A task that has `vars`, or changes a variable with `on`, and uses no resource and leads to no other task, runs without a process of its own, as a task with neither did before. The records are the same.
+- Runs take less time, most of all with tasks that use several resources, stores, containers, waits, batches, `spawn`, patience, preemptions, breakdowns or `vars`, and with distributions other than the exponential. The records are the same. [Tune Performance](../generate-and-send-data/size-and-speed/tune-performance.md#random-numbers) says which distributions are drawn fastest, and what makes a low-level model faster. [Speed Figures](../reference/performance/speed-figures.md) has the records a second with each sink, beside SimPy and Kafka's own tool, and the command that measures them.
+- The Redis sink sends up to 20,000 waiting records together, and no longer 5,000, and encodes the next ones while the server works. So it keeps up with a faster model. Redis serves other clients between the batches. After a lost connection, up to 20,000 records can arrive twice. See [Write to Redis and PostgreSQL](../generate-and-send-data/write-records-out/redis-and-postgresql.md).
+- The HTTP sink sends the batches that wait one after the other from one thread, so it keeps up with a faster model. The requests and their order are the same.
+- The Kafka sink compresses faster. When it sends from a process of its own, it uses level 3 of lz4 in place of 9, and the compressed records are 3 to 4 percent larger. See [Configure the Sink](../generate-and-send-data/kafka/write-to-kafka.md#configure-the-sink).
+- `LowLevelModel` takes `factor`, so `desflow run` can run such a file at full speed.
+- `--sample`, `--stdout`, `check`, replications and experiments leave out the sinks and the ingress that a low-level model sets up in its own function, as they do those of a context. Before, they wrote to them, and `--sample` did not stop.
+- An `on` entry that reads the payload of its own task is refused with a message that says what to do instead.
+- `desflow fit LOG --activity STEP` writes a whole model of one step from an event log: its arrivals, the distribution of its time, and its people with their hours. It reads the same files, databases and topics as `desflow discover`, and compares a run with the log. `--every` and `--capacity` give what the log does not show. The MCP tool `fit` takes `activity` too. See [Fit a Distribution](../build-a-model/build-from-your-data/fit-a-distribution.md).
+- `desflow fit --column`, which writes only a distribution, is deprecated. It works as before and prints a warning.
+- `desflow discover` and `desflow fit` stop at a log that cannot give a complete model, and name what is missing and the option that gives it.
+- A histogram of measured times keeps their mean when a few times are very long: its bins are narrow where most of the times are.
+- [Discover a Model](../build-a-model/build-from-your-data/discover-a-model.md#a-real-log) and Fit a Distribution compare their models with a real log that the models have not seen. [Replay Recorded Arrivals](../build-a-model/when-things-happen/replay-recorded-arrivals.md) is now beside Start Entities.
+- `desflow fit --out` writes its file as UTF-8 on every system. Before, Windows used its own encoding.
+- A message or a program that sets a `current_cap` or a `max_cap` to `None` is refused with a message, as any other wrong value is. Before, it stopped the run with a `TypeError`.
+
+### Upgrading
+
+- `desflow discover` refuses a log with only one case, because it shows no time between cases. Name the column that tells the cases apart with `--case`.
+- A log with a few very long times gets another histogram, so its discovered model gives other records than one made by 1.12.0.
+- Use `desflow fit --activity` in place of `--column` when your times are in an event log. For a plain list of times, `fit_column` in Python stays.
+
 ## Version 1.12.0
+
+Released on 30 December 2026.
 
 1.12.0 answers more questions with a model: which setting is best, which values fit what was measured, and which input matters most. A model gets daily hours, incidents that come at random and workers with skills, and the server can be used from a terminal. A blueprint or program that runs under 1.11.0 runs under 1.12.0 and gives the same records for the same seed, apart from the points under Upgrading.
 
@@ -42,7 +77,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - A Kafka sink with a schema registry counts a refused record once in `lost_records`, also when the registry fails and the batch is written again.
 - `desflow discover` reads worked hours right across a change of the clocks, keeps the digits of large numbers that lie close together, and does not take a time written as a number for a sequence.
 - The server hides a secret also where a value of the model equals a word of its own messages, such as `finished`.
-- A run without a clock is much faster, most of all from YAML and the builder, and so are the statistics and every sink. [Performance](../reference/performance.md) has the records a second. A busy Kafka sink moves to a process of its own, unless `own_process: false` is set. See [A Process of Its Own](../generate-and-send-data/kafka/write-to-kafka.md#configure-the-sink).
+- A run without a clock is much faster, most of all from YAML and the builder, and so are the statistics and every sink. [Speed Figures](../reference/performance/speed-figures.md) has the records a second. A busy Kafka sink moves to a process of its own, unless `own_process: false` is set. See [A Process of Its Own](../generate-and-send-data/kafka/write-to-kafka.md#configure-the-sink).
 - Kafka, Redis, PostgreSQL, HTTP, Iceberg and cloud storage may be away for a few minutes: their sinks keep the records and write them again. One value that does not fit costs only its own record. See [Delivery Guarantees](../generate-and-send-data/write-records-out/choose-a-sink.md#delivery-guarantees).
 - Long runs and long queues need less time and memory: conditions over many waiting entities, `peek`, `aggregate`, families of resources, and arguments of flows that have ended.
 - An experiment or a search that ends with an error keeps the runs that had ended, in `results.partial.csv` or `trials.partial.csv`. See [Files](../run-a-study/compare-designs/experiment-results.md#files).
@@ -101,7 +136,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 
 - `desflow discover` writes the other columns of a log as generated fields: identifiers, categories, numbers, times, lists and nested fields, with the fields that follow another one. A route that a field decides becomes a condition. In the fields, names of people are replaced, and neither a value nor a field name that fewer than 5 cases share is written, apart from whole numbers of one digit and the names of a table's columns. A person who works alone still gives a pool its name, so read `Values Copied From the Log` in the report before you share the file. `--no-payloads` leaves the fields out. See [Fields](../cli/discover.md#fields).
 - `desflow compare` and the report of `desflow discover` have a row for each field, and `--fields` sets how many are shown. See [Compare Two Logs](../cli/compare.md#read-the-distances).
-- `desflow discover --tune` tries other settings, keeps those that bring runs closer to the log, and scores the model on cases that it has not seen. See [Tune and Score the Model](../build-a-model/build-from-your-data/discover-a-model.md#tune-the-model).
+- `desflow discover --tune` tries other settings, keeps those that bring runs closer to the log, and scores the model on cases that it has not seen. See [Tune and Score the Model](../build-a-model/build-from-your-data/discover-a-model.md#tune-the-settings).
 - `desflow payload` writes a blueprint from sample records, a JSON Schema or an Avro schema, with no log. See [Records from Sample or Schema](../generate-and-send-data/fields-and-values/records-from-sample-or-schema.md).
 - A run with no sink ends half a second of real time sooner.
 
@@ -119,7 +154,7 @@ You can go from any 1.x version straight to the newest: read Upgrading of each v
 - `desflow discover` reads an event log in CSV, Parquet, JSON Lines or XES and writes a blueprint with the tasks and their order, the service times, the arrivals, the resources and the opening hours, and a report of what it measured. It needs the `fit` extra, `pip install "desflow[fit]>=1.9"`. See [Discover a Model](../build-a-model/build-from-your-data/discover-a-model.md).
 - `desflow discover --blueprint` keeps the tasks of a blueprint you wrote and measures only its numbers. See [Measure a Model You Wrote](../build-a-model/build-from-your-data/discover-a-model.md#measure-a-model-you-wrote).
 - `desflow compare` measures how far one event log is from another in the order of activities, the arrivals, the cycle times and the use of resources. See [Compare Two Logs](../cli/compare.md#read-the-distances).
-- A new guide goes from the log of a repair desk to a model and a question about its staff. See [Example: Packing Line](../build-a-model/build-from-your-data/packing-line.md).
+- A new guide goes from the log of a repair desk to a model and a question about its staff. See [Discover a Model](../build-a-model/build-from-your-data/discover-a-model.md).
 - `desflow explain` gives the rates of a task that waits for all of its child flows, and of the tasks after it. For a model whose only changes are scenario steps that set an arrival, a service or a capacity to a constant, or turn an arrival on or off, it gives the work and the units of each resource between the steps, and the load over the run. See [Read a Model with Opening Hours](../cli/explain.md#read-a-model-with-opening-hours).
 - `desflow explain --verify` compares a run with a drain over the time to `until`. With a warm-up and a long drain it compares only the waits. `explain` gives no wait after a resource when one of the flows that share it is not Poisson. See [Rules of the Comparison](../cli/explain.md#rules-of-the-comparison).
 - `Explanation` has the new fields `intervals` and `run_loads`, `Node` has `joins`, and `RunResult` has `ended_at`, the clock at the end of the run after a drain. See [Python API](../reference/api/explain.md#explain-functions).
@@ -147,7 +182,7 @@ Released on 26 December 2026.
 1.7.0 connects a running model to the systems around it. Messages start its entities, another program makes its decisions, its records go to any HTTP address, and Grafana shows the server and its runs. A blueprint or program that runs under 1.6.0 runs under 1.7.0 and gives the same records for the same seed.
 
 - An arrival with a `stream` starts an entity from each message of a Kafka topic or a Redis channel, with rules for late and repeated messages, and `add_arrival_stream` and `env.stream()` do the same in Python. See [Start an Entity from Each Message](../run-live/receive-messages.md#messages-that-start-orders).
-- A `replay` reads a file on object storage or a PostgreSQL query, keeps a `fraction` of the rows, and starts again or goes on with a distribution or a stream after the last one. See [Replay Recorded Arrivals](../build-a-model/build-from-your-data/replay-recorded-arrivals.md).
+- A `replay` reads a file on object storage or a PostgreSQL query, keeps a `fraction` of the rows, and starts again or goes on with a distribution or a stream after the last one. See [Replay Recorded Arrivals](../build-a-model/when-things-happen/replay-recorded-arrivals.md).
 - A task with `decide` asks a Python function or a program over Kafka what to do with an entity, and a later run repeats the decisions from the records of an earlier one. See [External Decisions](../build-a-model/custom-logic-in-code/external-decisions.md).
 - A change with a `key` replaces one entry of a variable that holds a mapping, from a scenario step, a Kafka or Redis message, or `registry.update`. See [Change One Entry of a Mapping](../run-live/change-values-live.md#change-one-entry-of-a-mapping).
 - Expressions call `prod` and `sumprod`. See [Names an Expression Reads](../build-a-model/ways-to-write-it/expressions.md#names).
@@ -495,7 +530,7 @@ The low-level API is SimPy, with desflow's own resources, stores and containers,
 - A low-level request can be cancelled with `request.cancel()` and given back with `resource.release(request)`, as in SimPy. See [Resources and Queues](../build-a-model/resources-and-queues/index.md#pages).
 - Breakdowns: `resources.<name>.breakdown`, `add_breakdown` and `run_breakdowns` make a resource fail at random and be repaired, interrupting the work it was doing or letting it finish; each failure and repair publishes `down` and `repaired`, and the statistics count `resources.<name>.down`, `downtime` and `failures`. The Preemptive Breakdowns guide becomes [Breakdowns](../build-a-model/resources-and-queues/model-breakdowns.md). See also [Priority and Urgent Orders](../build-a-model/resources-and-queues/priority-and-urgent-orders.md).
 - Schedules in every API: the builder's `add_scenario` and `add_step`, and the low-level `run_scenario`, take the same steps as a blueprint's `scenario`. See [Opening Hours and Rush Times](../build-a-model/when-things-happen/opening-hours-and-rush-times.md) and [Changing Demand](../learn/inputs/changing-demand.md).
-- Replay: an arrival's `replay`, `add_arrival_replay` and the low-level `read_trace` take arrivals from the rows of a CSV or Parquet file, or a list of dicts, at their recorded times, with the row's fields as attributes. See [Replaying Orders](../learn/inputs/local-replay.md) and [Replay Recorded Arrivals](../build-a-model/build-from-your-data/replay-recorded-arrivals.md#replay).
+- Replay: an arrival's `replay`, `add_arrival_replay` and the low-level `read_trace` take arrivals from the rows of a CSV or Parquet file, or a list of dicts, at their recorded times, with the row's fields as attributes. See [Replaying Orders](../learn/inputs/local-replay.md) and [Replay Recorded Arrivals](../build-a-model/when-things-happen/replay-recorded-arrivals.md#replay).
 - Faster runs at `factor: 0`: SimPy's own step processes each event, a record's timestamp is formatted once per second of the clock, and `ConsoleEgress` logs a batch with one call. A low-level workload runs 1.14 times faster than in 0.21.0, and printing every record costs about a seventh of what it did. See [Tune Performance](../generate-and-send-data/size-and-speed/tune-performance.md), whose measurements `benchmarks/throughput.py` repeats.
 - `simulation.lag_interval` and `SimulationContext(lag_interval=)` set how often `system.simulation.lag_seconds` is published. See [Speed and Pacing](../run-live/speed-and-pacing.md#lag).
 - The record contract: [Record Format](../generate-and-send-data/write-records-out/record-format.md) gives every field its type, and a docs test fails when the page and the payload models differ. `simulation.timezone`, `SimulationContext(timezone=)` and `DynamicRealtimeEnvironment(timezone=)` name the zone timestamps are written in, and [Statistic Definitions](../run-a-study/measure-one-run/statistic-definitions.md#tasks) defines which entities each count covers.

@@ -240,7 +240,7 @@ column packing_seconds. Fit a distribution to them, and use it for packing in
 drafted_shop.yaml.
 ```
 
-The assistant runs [`desflow fit`](../cli/fit.md), which needs the extra `desflow[fit]`, and loads the file it writes into the model. [Fitting the Inputs](../learn/inputs/fit-the-inputs.md) shows the result for these 40 times.
+The assistant fits the times with `fit_column` in Python, which needs the extra `desflow[fit]`, and puts the result into the model. When you have an event log instead, it runs [`desflow fit`](../cli/fit.md), which writes a model of one step. [Fitting the Inputs](../learn/inputs/fit-the-inputs.md) shows the result for these 40 times.
 
 **Check the reply:** ask which families came close to the best fit, and whether the choice changes the answer. For these times, the triangular and the gamma are too close to tell apart, and only the gamma keeps the mean of the data.
 

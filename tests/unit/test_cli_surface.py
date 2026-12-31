@@ -95,7 +95,8 @@ UPKEEP_MESSAGE = (
 # Changes that a Click or Typer release made to what the description names, or that
 # desflow made on purpose (a renamed callback), each checked by hand as the message
 # above says. Each key is one of:
-#   "class:<old module>.<qualified name>"      new value: "<new module>.<qualified name>"
+#   "class:<old module>.<qualified name>" or "class:<path>"
+#                                               new value: "<new module>.<qualified name>"
 #   "attr:<owner>.<name>" or "attr:<path>.<name>"  new value: the new attribute name,
 #       or "" when the attribute is gone; <owner> is command, param or type
 #   "value:<path>.<name>"                       new value: the new value as JSON
@@ -129,6 +130,24 @@ TYPER_CHANGES: Dict[str, Tuple[str, str, str]] = {
             "the replay shows that a value outside a limit is still refused.",
         )
         for name in ("min_open", "max_open", "clamp")
+    },
+    "class:desflow fit:file.type": (
+        "typer._coercion.TypeDescriptor:String",
+        "desflow 1.13.0",
+        "`fit` reads a log in cloud storage too, and a path would change its address. "
+        "The text of a path is the text that 1.0 gave, and the command itself refuses "
+        "a file that does not exist.",
+    ),
+    **{
+        f"attr:desflow fit:file.type.{name}": (
+            "",
+            "desflow 1.13.0",
+            "The argument is text, which has no checks of a path.",
+        )
+        for name in (
+            *("name", "exists", "file_okay", "dir_okay", "writable", "readable"),
+            *("resolve_path", "allow_dash", "type"),
+        )
     },
 }
 
@@ -651,9 +670,9 @@ def _recorded(kind: str, where: str, owner: str, name: str) -> Optional[Tuple]:
 def _compare_class(then: str, now: str, where: str) -> List[str]:
     if then == now:
         return []
-    entry = TYPER_CHANGES.get(f"class:{then}")
-    if entry is not None and entry[0] == now:
-        return []
+    for key in (f"class:{where}", f"class:{then}"):
+        if key in TYPER_CHANGES and TYPER_CHANGES[key][0] == now:
+            return []
     if then.rsplit(".", 1)[-1] == now.rsplit(".", 1)[-1]:
         return [_upkeep(f"{where}: class 1.0 {then}, now {now}: the module changed")]
     return [f"{where}: class 1.0 {then}, now {now}"]

@@ -39,6 +39,12 @@ def _groups():
     return {c for c in COMMANDS if any(o.startswith(f"{c} ") for o in COMMANDS)}
 
 
+# An OCEL log has one time for each event, and `desflow fit` needs a start and an end, so
+# a command with this option ends with the message that says so. test_mining_sources.py
+# runs it.
+_NO_LINE = {("desflow fit", "--object")}
+
+
 def test_every_remote_command_and_option_is_on_the_page_of_the_server():
     text = (DOCS / "server" / "from-a-terminal.md").read_text(encoding="utf-8")
     blocks = re.findall(r"^```bash title=\S+\n(.*?)\n```$", text, re.S | re.M)
@@ -59,7 +65,11 @@ def test_every_command_and_option_runs_on_the_command_line_page(command):
     lines = [words for words in _run_lines() if _path_of(words) == command]
     assert lines, f"{command}: no command line on a page of docs/cli"
     used = {word.split("=")[0] for words in lines for word in words}
-    missing = [name for name in COMMANDS[command] if name not in used]
+    missing = [
+        name
+        for name in COMMANDS[command]
+        if name not in used and (command, name) not in _NO_LINE
+    ]
     assert not missing, f"{command}: no command line uses {missing}"
 
 

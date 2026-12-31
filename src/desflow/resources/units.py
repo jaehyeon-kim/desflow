@@ -201,9 +201,15 @@ class UnitResource(DynamicResource):
         return sum(unit.user is not None and not self._working(unit) for unit in self)
 
     def _changed(self) -> None:
-        if self._announced and self._stats is not None:
+        stats = self._stats
+        # Only averages and visits take a change
+        if (
+            self._announced
+            and stats is not None
+            and (stats._averages or stats.visits is not None)
+        ):
             for unit in self:
-                self._stats.changed("units", f"{self.obj_id}.{unit.name}")
+                stats.changed("units", f"{self.obj_id}.{unit.name}")
         super()._changed()
 
     def __iter__(self) -> Any:
@@ -213,7 +219,13 @@ class UnitResource(DynamicResource):
         return unit.on_duty and not self.down
 
     def _target(self) -> int:
-        return sum(self._working(unit) for unit in self)
+        # A run asks at every request and release, so this loop makes no calls
+        count = 0
+        if not self.down:
+            for unit in self.units.values():
+                if unit._on_duty.value:
+                    count += 1
+        return count
 
     def _check_skill(self, skill: Any) -> None:
         problem = skill_problem(skill, self.units)
@@ -222,12 +234,20 @@ class UnitResource(DynamicResource):
 
     def _free_for(self, request: DynamicResourceRequest) -> List[ResourceUnit]:
         """The free units that can serve the request."""
-        free = [unit for unit in self if unit.user is None and self._working(unit)]
+        if self.down:
+            return []
+        free = [
+            unit
+            for unit in self.units.values()
+            if unit.user is None and unit._on_duty.value
+        ]
         if self._next_unit is not None:
             # It served the request before the run started, whatever its skills
             named = [unit for unit in free if unit.name == self._next_unit]
             if named:
                 return named
+        if request.skill is None:
+            return free
         return [unit for unit in free if unit.can(request.skill)]
 
     def is_full(self, skill: Optional[str] = None) -> bool:
@@ -271,11 +291,12 @@ class UnitResource(DynamicResource):
 
     def _take_unit(self, request: DynamicResourceRequest) -> None:
         free, self._next_unit = self._free_for(request), None
+        unit = free[0]
         if self._choose != "in_order":
             order = _ORDERS[self._choose]
-            free.sort(key=lambda unit: (order(unit), unit._idle))
-        request.unit, free[0].user = free[0], request
-        free[0]._note()
+            unit = min(free, key=lambda each: (order(each), each._idle))
+        request.unit, unit.user = unit, request
+        unit._note()
 
     def _free_unit(self, request: DynamicResourceRequest) -> None:
         unit = request.unit

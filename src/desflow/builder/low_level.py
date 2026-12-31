@@ -11,13 +11,15 @@ import inspect
 import threading
 import weakref
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 import simpy
 
 from desflow.core.environment import DynamicRealtimeEnvironment
 from desflow.core.registry import SimulationRegistry
 from desflow.core.sampler import Sampler
+from desflow.models.split import Split
+from desflow.utils import checked_factor
 
 LowLevelFunction = Callable[[DynamicRealtimeEnvironment, Sampler], Any]
 
@@ -35,21 +37,43 @@ class LowLevelModel:
     Attributes:
         function (Callable): Called as `function(env, sampler)` once per run. It
             registers the parameters, builds the resources and starts the processes,
-            and draws every random number from `sampler`. It does not set up the
-            statistics or the sinks: the runner does. To be drained, it returns the
+            and draws every random number from `sampler`. The runner sets up the
+            statistics. The function can set up sinks with `env.setup_egress` and
+            ingress with `env.setup_ingress`, which start in `desflow run` and on the
+            server; a replication, an experiment, a check and a preview leave them
+            out. To be drained, it returns the
             processes that start its arrivals, which a drain interrupts at `until`,
             and reports its entities with `env.stats.flow_started` and
             `flow_finished`, so the drain knows when the model is empty.
         sim_id (str): The sim id the parameters are registered under, which the
             statistics' names start with.
+        factor (Optional[float]): Real seconds for one simulated second, for
+            `desflow run` and a run of the server; 0 runs as fast as the computer can.
+            When it is None the run keeps pace with the clock on the wall, or, with a
+            `split`, runs as fast as it can.
+        split (Optional[Split]): Divides the model into several runs that go on in step.
+            The function divides its processes with `part()`.
+
+    Raises:
+        ValueError: If `factor` is below 0 or not a number.
     """
 
     function: LowLevelFunction
     sim_id: str
+    factor: Optional[float] = None
+    split: Optional[Split] = None
+
+    def __post_init__(self) -> None:
+        if self.factor is not None:
+            checked_factor(self.factor)
 
 
 def call_model(
-    function: LowLevelFunction, env: DynamicRealtimeEnvironment, sampler: Sampler
+    function: LowLevelFunction,
+    env: DynamicRealtimeEnvironment,
+    sampler: Sampler,
+    sinks: bool = False,
+    ingress: bool = False,
 ) -> Any:
     """Calls a low-level model's function, and returns what it returned.
 
@@ -57,6 +81,9 @@ def call_model(
         function: The model's function.
         env: The environment of the run.
         sampler: The sampler of the run.
+        sinks: Whether the function's own `env.setup_egress` starts its sinks. A study,
+            a check and a preview leave them out, as they do those of a context.
+        ingress: Whether its own `env.setup_ingress` starts its ingress.
 
     Raises:
         ValueError: If the function contains a `yield`, so a call would run none of it.
@@ -67,7 +94,11 @@ def call_model(
             "nothing; put the yield in a function of its own and start that one with "
             "env.process(...)"
         )
-    return function(env, sampler)
+    env._has_sinks, env._has_ingress = sinks, ingress
+    try:
+        return function(env, sampler)
+    finally:
+        env._has_sinks = env._has_ingress = True
 
 
 def arrival_processes(returned: Any) -> List[simpy.Process]:

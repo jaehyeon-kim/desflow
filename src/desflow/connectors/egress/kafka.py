@@ -4,6 +4,7 @@ import json
 import logging
 import queue
 import ssl
+import sys
 import threading
 import time
 from collections import Counter, deque
@@ -23,6 +24,7 @@ from typing import (
 import numpy as np
 import orjson
 from aiokafka import AIOKafkaProducer
+from aiokafka.codec import lz4_decode
 from aiokafka.errors import (
     InvalidTopicError,
     MessageSizeTooLargeError,
@@ -30,6 +32,7 @@ from aiokafka.errors import (
     UnknownTopicOrPartitionError,
 )
 from aiokafka.partitioner import murmur2
+from aiokafka.record.default_records import DefaultRecordBatchBuilder
 
 from desflow.connectors.admin.kafka import (
     KafkaAdminConnector,
@@ -62,6 +65,14 @@ from desflow.connectors.egress.base import (
 )
 
 logger = logging.getLogger(__name__)
+
+# aiokafka compresses at level 9, which takes most of the time of sending a record. Level
+# 3 takes a quarter of that for JSON, and the records become 3 to 4 percent larger. This can
+# go when aiokafka has a lower level or a setting for it:
+# https://github.com/aio-libs/aiokafka/issues/1028
+# https://github.com/aio-libs/aiokafka/pull/1121
+_LZ4_LEVEL = 3
+_LZ4_SAMPLE = b'{"key": "orders-1", "value": 12.5}' * 300
 
 # What `AIOKafkaProducer.send` raises for one record, not for the connection: a
 # record larger than `max_request_size`, and a topic the broker does not have,
@@ -1061,15 +1072,31 @@ class _Sending:
         partitions: Dict[str, List[int]] = {}
         opened = self._open
         hashes: Optional[List[int]] = None
+        largest = self._largest
+        # The open batch of the last record, when its topic has one partition: the next
+        # record of the topic goes there too, with nothing to look up
+        last: Optional[str] = None
+        fill: Any = None
+        filled: List[Message] = []
         for index, message in enumerate(messages):
             topic, key, payload = message
+            if (
+                topic == last
+                and key is not None
+                and payload is not None
+                and len(payload) + len(key) <= largest
+                and fill(timestamp=None, key=key, value=payload) is not None
+            ):
+                filled.append(message)
+                continue
+            last, self._added = None, index
             if topic in refused:
                 self._sink._warn_not_sent(key, topic, refused[topic])
                 self._added += 1
                 continue
             try:
                 size = len(payload or b"") + len(key or b"")
-                if not self._whole or key is None or size > self._largest:
+                if not self._whole or key is None or size > largest:
                     await self._add_one(message, size)
                     self._added += 1
                     continue
@@ -1095,7 +1122,9 @@ class _Sending:
                         await self._send((topic, place))
                     batch = self._producer.create_batch()
                     batch.append(timestamp=None, key=key, value=payload)
-                    opened[(topic, place)] = batch, [message]
+                    found = opened[(topic, place)] = batch, [message]
+                if len(places) == 1:
+                    last, fill, filled = topic, found[0].append, found[1]
             except RECORD_ERRORS as error:
                 # Kafka refuses this record, not the connection: the producer is
                 # not restarted and the rest of the batch is sent.
@@ -1441,6 +1470,26 @@ class KafkaEgress(BaseEgress):
             and self._settings() == self._built
         )
 
+    def alone_in_process(self) -> None:
+        """Makes every producer of this process compress lz4 faster.
+
+        aiokafka has no setting for the level, so its function is replaced. That holds
+        for the whole process, so only the sink's own process calls this. An aiokafka
+        without the function, or with one that does not give a sample back, keeps its
+        level.
+        """
+        module = sys.modules[DefaultRecordBatchBuilder.__module__]
+        encode: Any = getattr(module, "lz4_encode", None)
+        try:
+            faster = functools.partial(encode, level=_LZ4_LEVEL)
+            works = bytes(lz4_decode(bytes(faster(_LZ4_SAMPLE)))) == _LZ4_SAMPLE
+        except Exception:
+            works = False
+        if works:
+            setattr(module, "lz4_encode", faster)
+        else:
+            logger.debug("aiokafka compresses lz4 at its own level")
+
     def _create_topics(self) -> bool:
         """
         Creates, recreates or leaves alone the sink's topics, as `topic_policy` and
@@ -1728,6 +1777,34 @@ class KafkaEgress(BaseEgress):
             # `_message` warns about it and counts it
             return self._message(data)
 
+    def _plain_messages(self, batch: list) -> List[Optional[Message]]:
+        """What `_plain_message` returns for each record of a batch. An event for the
+        sink's own topic, as JSON, is encoded here, which saves a call for each."""
+        one, topic = self._plain_message, self.event_topic
+        serializer = self.topic_serializers.get(topic, self.default_serializer)
+        if type(serializer) is not JsonSerializer:
+            return [one(data) for data in batch]
+        keeps, dumps = self.include_stream_type, orjson.dumps
+        messages: List[Optional[Message]] = []
+        for data in batch:
+            if type(data) is dict and data.get("stream_type") == "event":
+                key, value = data.get("key"), data.get("value")
+                if type(key) is str and not (
+                    type(value) is dict and "__topic__" in value
+                ):
+                    record = data
+                    if not keeps:
+                        # Other sinks hold the same record, so a copy changes
+                        record = data.copy()
+                        del record["stream_type"]
+                    try:
+                        messages.append((topic, key.encode(), dumps(record)))
+                        continue
+                    except Exception:
+                        pass  # `_plain_message` meets it again, and warns about it
+            messages.append(one(data))
+        return messages
+
     def _messages(self, batch: list) -> List[Message]:
         """
         Returns the messages of a batch, without the records the serializer refuses.
@@ -1750,7 +1827,7 @@ class KafkaEgress(BaseEgress):
         lost = self.lost_records
         try:
             if self.topic_router is None and self.envelope:
-                messages = [self._plain_message(data) for data in batch]
+                messages = self._plain_messages(batch)
             else:
                 messages = [self._message(data) for data in batch]
         except Exception:

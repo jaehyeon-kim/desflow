@@ -7,6 +7,7 @@ The help of every `desflow` command, generated from the command's code.
 - [`desflow check`](#desflow-check)
 - [`desflow test`](#desflow-test)
 - [`desflow explain`](#desflow-explain)
+- [`desflow profile`](#desflow-profile)
 - [`desflow experiment`](#desflow-experiment)
 - [`desflow report`](#desflow-report)
 - [`desflow warmup`](#desflow-warmup)
@@ -71,10 +72,11 @@ Commands:
   check       Check that each simulation in FILE...
   test        Run the tests of each file in FILE...
   explain     Show the model in SOURCE as a graph, with its utilisation,...
+  profile     Show where the time of a run of FILE goes.
   experiment  Run the experiment in FILE and write its artifacts and report.
   report      Build the report of an experiment again from the artifacts in...
   warmup      Suggest a warm-up: the time from which each measure has settled.
-  fit         Fit a column of FILE to the distribution families, and exit 1...
+  fit         Write a blueprint of one step of LOG: the distribution of its...
   dist        List the distribution families, or convert parameters to a...
   discover    Write a blueprint from LOG: its tasks, routes, service times,...
   payload     Write a blueprint that makes records like those of FILE, with...
@@ -146,6 +148,23 @@ Options:
                         more, until the half-width of every --measure is at most
                         this share of its mean, such as 0.05 for 5%.
   --max-replications N  The most replications --precision runs.  [default: 100]
+  --split N             Run the model as N runs that go on in step, each in its
+                        own process with its share of the arrivals. Overrides
+                        run.split.runs in the file; 1 runs the model as one.
+                        [x>=1]
+  --window TIME         With a split, the simulated time after which each run
+                        sees the changes of the others, in seconds or as a
+                        duration such as '1 hour'. Overrides run.split.window in
+                        the file.
+  --part I              Do only run I of the split, from 1, in this process,
+                        while other computers do the others with the same
+                        command. Needs --store and --job.  [x>=1]
+  --store URL           With --part, the Redis server through which the runs
+                        swap their changes, such as redis://host:6379. Set
+                        DESFLOW_SPLIT_STORE instead when it holds a password,
+                        because others can see a command line.
+  --job NAME            With --part, the name of the job, which is the same for
+                        all its parts and for no other job in the store.
   --sample N            Print the first N events as JSON lines, unpaced, with no
                         ingress and no real sinks.  [x>=1]
   --stdout              Print every record except the
@@ -341,6 +360,64 @@ Options:
     $ desflow explain shop.yaml --json
 ```
 
+## `desflow profile`
+
+```text
+Usage: desflow profile [OPTIONS] {FILE}
+
+  Show where the time of a run of FILE goes.
+
+  It runs the model several times, each time as fast as the computer can, so
+  nothing else should use the computer meanwhile. Without --split it shows the
+  share of each part of desflow in the time of one run. With --split it shows in
+  seconds what comes on top of an Nth of the work.
+
+Arguments:
+  FILE <file>  The simulation: a YAML blueprint, or a builder or low-level
+               Python file.  [required]
+
+Options:
+  --split N         Show what keeps a split into N runs from taking an Nth of
+                    the time of one run. FILE says what the runs share, as for
+                    desflow run --split.  [x>=2]
+  --window TIME     With --split, the simulated time after which each run sees
+                    the changes of the others, in seconds or as a duration such
+                    as '1 hour'. Overrides run.split.window in the file.
+  --store URL       With --split, let the runs swap their changes through this
+                    Redis, as runs on several computers do.
+  --until TIME      Simulation time to stop at, in seconds or as a duration such
+                    as '10 days'. Overrides run.until in the file.
+  --drain           At the end time, stop the arrivals and keep running until
+                    every entity in the model has left. Sets run.drain in the
+                    file to true.
+  --seed N          The random seed. Overrides simulation.random_seed in the
+                    file.
+  --var NAME=VALUE  Fill ${NAME} in the file, before the environment does. A
+                    Python file reads it with os.environ. Repeat it for more.
+  --sinks           Measure the sinks of the model too, which then get the
+                    records. Without it the records are made and dropped.
+  --json            Print the result as JSON (schema_version 0, experimental).
+  --help            Show this message and exit.
+
+  Examples:
+
+    # Which part of desflow takes the time of a run?
+
+    $ desflow profile shop.yaml --until '10 days'
+
+    # Why is a split into 8 runs not 8 times as fast?
+
+    $ desflow profile shop.yaml --split 8
+
+    # Try a longer window
+
+    $ desflow profile shop.yaml --split 8 --window '1 day'
+
+    # Print the result as JSON
+
+    $ desflow profile shop.yaml --json
+```
+
 ## `desflow experiment`
 
 ```text
@@ -431,50 +508,95 @@ Options:
 ## `desflow fit`
 
 ```text
-Usage: desflow fit [OPTIONS] {FILE}
+Usage: desflow fit [OPTIONS] {LOG}
 
-  Fit a column of FILE to the distribution families, and exit 1 if none is
-  usable.
+  Write a blueprint of one step of LOG: the distribution of its times, how often
+  a case reaches it, and who does it.
 
 Arguments:
-  FILE <file>  A CSV file with a header row.  [required]
+  LOG <str>  An event log: a .csv, .parquet, .jsonl or .xes file, an OCEL 2.0
+             file (.jsonocel, .json, .xmlocel, .xml, .sqlite), or a folder of
+             Parquet or JSON Lines files that a run wrote. Each can be in cloud
+             storage (s3://, gs://, abfs://). A .yaml file describes a log in
+             PostgreSQL, Iceberg or Kafka.  [required]
 
 Options:
-  --column NAME                   The column to fit.  [required]
-  --unit <str>                    The data's unit: ms, s, min or h. Settings are
-                                  in seconds.  [default: s]
+  --activity STEP                 The step of the log to fit, such as pack.
+                                  Without it, the steps of LOG are listed.
+  --every TIME                    The mean time between two cases, such as
+                                  10min, in the place of what LOG shows.
+  --capacity <int range>          How many cases the step can serve at once, in
+                                  the place of what LOG shows.  [x>=1]
+  --column NAME                   Deprecated: fit a column of a CSV file, and
+                                  write only the settings of the best family.
+  --unit <str>                    The unit of --lower and --upper: ms, s, min or
+                                  h. With --column, the unit of the data.
+                                  [default: s]
   --candidates NAMES              The families to try, separated by commas.
                                   Defaults to every family.
-  --lower <float>                 The lowest plausible value, in the data's
-                                  unit.
-  --upper <float>                 The highest plausible value, in the data's
-                                  unit.
-  --bins <int range>              Offer the empirical distribution as a
-                                  histogram with this many bins.  [x>=1]
+  --lower <float>                 The lowest plausible time.
+  --upper <float>                 The highest plausible time.
+  --bins <int range>              How many bins the histogram of the times has,
+                                  20 by default.  [x>=1]
   --min-count <int range>         The fewest values a family is fitted to.
                                   [default: 20; x>=1]
   --tolerance <float>             How far a fitted mean and standard deviation
                                   may be from the data's, as a share of the
                                   data's.  [default: 0.25]
   --drop-invalid / --no-drop-invalid
-                                  Leave out invalid values rather than stopping.
+                                  Leave out the times that are not between
+                                  --lower and --upper, rather than stopping.
                                   [default: no-drop-invalid]
-  --out FILE                      Write the best candidate's settings here, for
-                                  !include in a blueprint.
-  --plot FILE                     Draw the data against the best candidate, as a
+  --no-run                        Do not run the blueprint to compare its
+                                  records with LOG.
+  --out FILE                      Write the blueprint here, fitted.yaml by
+                                  default. With --column, write the settings of
+                                  the best family.
+  --plot FILE                     Draw the times against the best family, as a
                                   PNG.
+  --force                         Write over a blueprint that exists.
+  --case NAME                     The column of the case, case_id by default.
+  --activity-column NAME          The column of the activity, activity by
+                                  default.
+  --start NAME                    The column of the start time, start_time by
+                                  default. A log can have none.
+  --end NAME                      The column of the end time, end_time by
+                                  default.
+  --enabled NAME                  The column of the time at which the activity
+                                  could have started, enabled_time by default. A
+                                  log can have none.
+  --resource NAME                 The column of the resource, resource by
+                                  default. A log can have none. In an OCEL file,
+                                  an attribute of the events or a kind of
+                                  object.
+  --object TYPE                   In an OCEL file, the kind of object that is a
+                                  case, such as order. The parts of a case, such
+                                  as its items, get a flow of their own.
+  --timezone NAME                 The time zone of times that have none, and of
+                                  the hours of the day, such as
+                                  Australia/Sydney.  [default: UTC]
   --help                          Show this message and exit.
 
   Examples:
 
-    # Fit measured packing times, in seconds
+    # Write fitted.yaml, a blueprint of the packing in a log, and print the
+    report
 
-    $ desflow fit times.csv --column packing_seconds
+    $ desflow fit shop_log.csv --activity pack
 
-    # Write the best fit's settings for a blueprint to load
+    # Name the columns and the file
 
-    $ desflow fit times.csv --column packing_seconds --lower 0 --out
-    packing.yaml
+    $ desflow fit orders.csv --activity pack --case order_id --out pack.yaml
+
+    # Say how often a case comes and how many are served at once
+
+    $ desflow fit shop_log.csv --activity pack --every 10min --capacity 2
+
+    # Read a log in cloud storage, or the one that a YAML file describes
+
+    $ desflow fit s3://shop/orders.parquet --activity pack
+
+    $ desflow fit orders-table.yaml --activity pack
 ```
 
 ## `desflow dist`

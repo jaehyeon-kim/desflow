@@ -3947,17 +3947,17 @@ def test_an_unnamed_template_gives_one_seed_the_same_values_whatever_seed_ran_fi
 
 
 def test_a_set_a_call_returns_is_written_sorted():
-    from desflow.values.runtime import _plain
+    from desflow.values.runtime import plain_value
 
-    assert _plain({"cherry", "apple", "date", "banana"}) == [
+    assert plain_value({"cherry", "apple", "date", "banana"}) == [
         "apple",
         "banana",
         "cherry",
         "date",
     ]
     # Values that do not compare are ordered by their type name, then their text
-    assert _plain({1, "apple", "banana"}) == [1, "apple", "banana"]
-    assert _plain({"b", 2, "a", 1.5}) == [1.5, 2, "a", "b"]
+    assert plain_value({1, "apple", "banana"}) == [1, "apple", "banana"]
+    assert plain_value({"b", 2, "a", 1.5}) == [1.5, 2, "a", "b"]
 
 
 # `keys` as a mapping of each key to its own attributes (#139)

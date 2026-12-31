@@ -1,6 +1,7 @@
 """The Kafka sink moves to a process of its own when a run makes records fast."""
 
 import asyncio
+import gc
 import logging
 import queue
 import threading
@@ -76,6 +77,18 @@ def test_the_run_hears_the_lost_records_and_the_log_lines(start, caplog):
     assert ("desflow.worker_sinks", logging.WARNING, "careful, 100% full") in (
         caplog.record_tuples
     )
+
+
+def test_the_garbage_collector_of_the_process_seldom_looks(start, caplog):
+    """With Python's own settings it walked through the waiting records again and again,
+    which took processor time from the Kafka sink."""
+    threshold = gc.get_threshold()
+    worker = start()
+    with caplog.at_level(logging.INFO, logger="desflow"):
+        worker.give([[event(1, collector=1)]])
+        hear_until(worker, lambda: not worker.waiting)
+    assert "100000 True" in caplog.messages
+    assert gc.get_threshold() == threshold  # the run's own process keeps its settings
 
 
 def test_an_error_that_ends_the_sink_reaches_the_run(start):

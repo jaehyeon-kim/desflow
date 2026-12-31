@@ -1,6 +1,7 @@
 """Sinks that `test_egress_worker.py` runs in a process of their own, which imports them."""
 
 import asyncio
+import gc
 import logging
 import os
 import queue
@@ -13,8 +14,8 @@ from desflow.connectors.egress.base import BaseEgress
 
 class Keep(BaseEgress):
     """Adds each record to a file, as a line of JSON. A record whose value holds `end`
-    raises, `die` ends the process, `log` logs a line, `lose` is counted as lost and
-    `hang` never ends."""
+    raises, `die` ends the process, `log` logs a line, `lose` is counted as lost,
+    `hang` never ends and `collector` logs the settings of Python's garbage collector."""
 
     def __init__(self, path, fail=None):
         if fail:
@@ -43,6 +44,10 @@ class Keep(BaseEgress):
             os._exit(3)
         if "log" in value:
             logging.getLogger("desflow.worker_sinks").warning(value["log"])
+        if "collector" in value:
+            logging.getLogger("desflow.worker_sinks").warning(
+                "%s %s", gc.get_threshold()[0], gc.get_freeze_count() > 1000
+            )
         if "lose" in value:
             self.lost_records += 1
             return

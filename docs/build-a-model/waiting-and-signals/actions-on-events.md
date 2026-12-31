@@ -115,6 +115,7 @@ These are the actions:
 | `spawn: {task: name}` | starts a new entity |
 | `interrupt: {task: name, cause: ...}` | interrupts running tasks |
 | `path: ...` with `value: ...` | changes a parameter |
+| the same with `key: ...` | changes one key of a variable that holds a mapping, and removes it when the value is null |
 | `resume: {task: name}` | wakes [parked](advanced-waiting.md#park-a-task-until-another-resumes-it) tasks |
 | `activate: name`, `deactivate: name` | turns an arrival on or off |
 

@@ -1,6 +1,6 @@
 # Command Line
 
-The `desflow` command runs, checks and studies a model from a terminal. It also compares designs, fits measured times and builds a model from an event log. It comes with the package: `uv tool install desflow`, or `pip install desflow`.
+The `desflow` command runs, checks and studies a model from a terminal. It also compares designs, and builds a model of a whole process or of one step from an event log. It comes with the package: `uv tool install desflow`, or `pip install desflow`.
 
 ## Commands
 
@@ -13,17 +13,18 @@ Each command has a page with an example, its output and every option:
 | [`desflow check`](check.md) | Check that each simulation in FILE... builds, without running it. |
 | [`desflow test`](test.md) | Run the tests of each file in FILE... and report the statistics that differ. |
 | [`desflow explain`](explain.md) | Show the model in SOURCE as a graph, with its utilisation, status, waits and tuning hints where the queueing formulas apply, and why where they do not. |
+| [`desflow profile`](profile.md) | Show where the time of a run of FILE goes. |
 | **Studies** | |
 | [`desflow experiment`](experiment.md) | Run the experiment in FILE and write its artifacts and report. |
 | [`desflow report`](report.md) | Build the report of an experiment again from the artifacts in FOLDER. |
 | [`desflow warmup`](warmup.md) | Suggest a warm-up: the time from which each measure has settled. |
-| **Inputs** | |
-| [`desflow fit`](fit.md) | Fit a column of FILE to the distribution families, and exit 1 if none is usable. |
-| [`desflow dist`](dist.md) | List the distribution families, or convert parameters to a mean and std and back. |
 | **Event Logs** | |
+| [`desflow fit`](fit.md) | Write a blueprint of one step of LOG: the distribution of its times, how often a case reaches it, and who does it. |
 | [`desflow discover`](discover.md) | Write a blueprint from LOG: its tasks, routes, service times, arrivals, resources, opening hours and the fields of its records. |
 | [`desflow payload`](payload.md) | Write a blueprint that makes records like those of FILE, with no event log. It prints how each field was found. |
 | [`desflow compare`](compare.md) | Compare LOG with SIMULATED: the order of activities, arrivals, cycle times, resource use and the fields of the payloads. A distance of 0 means equal. |
+| **Inputs** | |
+| [`desflow dist`](dist.md) | List the distribution families, or convert parameters to a mean and std and back. |
 | **Files** | |
 | [`desflow schema`](schema.md) | Print the blueprint JSON Schema. |
 | [`desflow examples`](examples.md) | List the examples, or download one at the version you have installed. |
@@ -60,10 +61,11 @@ Each command has a page with an example, its output and every option:
       check       Check that each simulation in FILE...
       test        Run the tests of each file in FILE...
       explain     Show the model in SOURCE as a graph, with its utilisation,...
+      profile     Show where the time of a run of FILE goes.
       experiment  Run the experiment in FILE and write its artifacts and report.
       report      Build the report of an experiment again from the artifacts in...
       warmup      Suggest a warm-up: the time from which each measure has settled.
-      fit         Fit a column of FILE to the distribution families, and exit 1...
+      fit         Write a blueprint of one step of LOG: the distribution of its...
       dist        List the distribution families, or convert parameters to a...
       discover    Write a blueprint from LOG: its tasks, routes, service times,...
       payload     Write a blueprint that makes records like those of FILE, with...
@@ -103,14 +105,14 @@ Only `desflow explain` cannot read a low-level model. [Its page](explain.md) say
 
 | Command | YAML | Builder | Low-level |
 |---|---|---|---|
-| [`run`](run.md), [`check`](check.md), [`warmup`](warmup.md), [`experiment`](experiment.md) | yes | yes | yes |
+| [`run`](run.md), [`check`](check.md), [`profile`](profile.md), [`warmup`](warmup.md), [`experiment`](experiment.md) | yes | yes | yes |
 | [`test`](test.md) | yes, its `tests` block | yes, a `tests.yaml` beside it | yes, a `tests.yaml` beside it |
 | [`explain`](explain.md) | yes | yes | **no** |
 | [`serve`](serve.md), [`remote`](remote.md) | yes | yes | yes |
 
 A command imports a Python file and looks for the simulation at its top level: a `SimulationContext`, or a [`LowLevelModel`](../build-a-model/ways-to-write-it/low-level-api.md). Keep `app.run()` under `if __name__ == "__main__":`, so that the import does not start a run. A file with several of them names one with `DESFLOW_APP = "app"`.
 
-[`fit`](fit.md) and [`dist`](dist.md) work on numbers, and [`compare`](compare.md) and [`report`](report.md) on the results of a run, so they serve every form. [`discover`](discover.md) and [`payload`](payload.md) write YAML, which the builder can load.
+[`dist`](dist.md) works on numbers, and [`compare`](compare.md) and [`report`](report.md) on the results of a run, so they serve every form. [`discover`](discover.md), [`fit`](fit.md) and [`payload`](payload.md) write YAML, which the builder can load.
 
 ## Example Model
 

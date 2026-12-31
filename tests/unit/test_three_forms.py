@@ -586,3 +586,85 @@ def test_a_sequence_format_reads_no_hidden_name(text):
     with pytest.raises(ValueError, match="format"):
         generator({"gen": "sequence", "format": text})
     generator({"gen": "sequence", "format": "a._b-{:04d}"})
+
+
+_OWN_SINKS = """\
+from desflow import (
+    CapacityConfig, JsonlStorageEgress, LowLevelModel, SimParameter
+)
+
+
+from desflow.connectors.ingress.base import BaseIngress
+
+
+class Never(BaseIngress):
+    async def run(self, ingress_queue):
+        raise SystemExit("the ingress has started")
+
+
+def model(env, sampler):
+    env.registry.register_sim_parameter(
+        SimParameter(
+            sim_id="Shop", resources={"packers": CapacityConfig(current_cap=1, max_cap=2)}
+        )
+    )
+    env.setup_egress([JsonlStorageEgress(default_path="out/orders.jsonl")])
+    if INGRESS:
+        env.setup_ingress([Never()])
+
+    def orders():
+        number = 0
+        while True:
+            yield env.timeout(1)
+            number += 1
+            env.publish_event("orders", {"number": number})
+
+    return [env.process(orders())]
+
+
+shop = LowLevelModel(model, sim_id="Shop", factor=0)
+"""
+
+
+@pytest.fixture
+def own_sinks(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    text = _OWN_SINKS.replace("if INGRESS:", "if True:")
+    (tmp_path / "studied.py").write_text(text)
+    (tmp_path / "own.py").write_text(_OWN_SINKS.replace("if INGRESS:", "if False:"))
+    return tmp_path
+
+
+def test_a_sample_leaves_out_the_sinks_a_low_level_model_sets_up(own_sinks):
+    done = CliRunner().invoke(app, ["run", "studied.py", "--sample", "3"])
+    assert done.exit_code == 0, done.output
+    printed = [json.loads(x) for x in done.stdout.splitlines() if x.startswith("{")]
+    assert [each["value"]["number"] for each in printed] == [1, 2, 3]
+    assert not (own_sinks / "out").exists()
+
+
+def test_stdout_leaves_out_the_sinks_a_low_level_model_sets_up(own_sinks):
+    done = CliRunner().invoke(app, ["run", "own.py", "--stdout", "--until", "5"])
+    assert done.exit_code == 0, done.output
+    assert done.stdout.count('"number"') in (4, 5)
+    assert not (own_sinks / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["check", "studied.py"],
+        ["run", "studied.py", "--until", "5", "--replications", "2"],
+    ],
+)
+def test_a_study_leaves_out_what_a_low_level_model_sets_up(own_sinks, command):
+    done = CliRunner().invoke(app, command)
+    assert done.exit_code == 0, done.output
+    assert not (own_sinks / "out").exists()
+
+
+def test_a_run_writes_to_the_sinks_a_low_level_model_sets_up(own_sinks):
+    done = CliRunner().invoke(app, ["run", "own.py", "--until", "5"])
+    assert done.exit_code == 0, done.output
+    written = "".join(p.read_text() for p in (own_sinks / "out").glob("*.jsonl"))
+    assert written.count('"number"') in (4, 5)

@@ -141,6 +141,12 @@ A task's flow is built from the classes below. The signals and failures here are
       show_root_heading: true
 
 <!-- prettier-ignore -->
+::: desflow.blueprint.SplitSpec
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
 ::: desflow.blueprint.BlueprintError
     options:
       heading_level: 3

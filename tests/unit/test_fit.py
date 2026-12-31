@@ -1,6 +1,8 @@
 """Input fitting: candidates, safeguards, the settings a model loads, and !include."""
 
 import importlib.util
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -366,6 +368,39 @@ def test_cli_writes_the_settings_and_the_plot(tmp_path):
     assert unknown.exit_code == 2 and "no family called 'beta'" in unknown.output
     missing = CliRunner().invoke(cli, ["fit", str(data), "--column", "seconds"])
     assert missing.exit_code == 2 and "has no column 'seconds'" in missing.output
+
+
+def test_cli_writes_the_settings_as_utf_8_on_every_system(tmp_path):
+    data = tmp_path / "times.csv"
+    values = np.random.default_rng(1).exponential(5, 200)
+    rows = "\n".join(str(value) for value in values)
+    data.write_text(f"größe\n{rows}\n", encoding="utf-8")
+    out = tmp_path / "fit.yaml"
+    # The C locale without UTF-8 mode stands for a Windows code page
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            # As ASCII, because a process in the C locale misreads any other argument
+            f"import sys; sys.argv += ['--column', {ascii('größe')}]\n"
+            "from desflow.cli import app; app()",
+            "fit",
+            str(data),
+            "--out",
+            str(out),
+        ],
+        env={
+            **os.environ,
+            "LC_ALL": "C",
+            "PYTHONUTF8": "0",
+            "PYTHONCOERCECLOCALE": "0",
+            "PYTHONIOENCODING": "utf-8",
+        },
+        capture_output=True,
+        encoding="utf-8",
+    )
+    assert done.returncode == 0, done.stderr
+    assert "column größe" in out.read_text(encoding="utf-8")
 
 
 def test_plotted_values_are_drawn_as_a_run_draws_them():

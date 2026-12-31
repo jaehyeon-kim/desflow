@@ -1,4 +1,4 @@
-# A log in PostgreSQL, for desflow discover, compare and payload
+# A log in PostgreSQL, for desflow discover, fit, compare and payload
 type: Postgres
 
 dsn: ${SHOP_DSN}  # such as postgresql://reader:password@db:5432/shop

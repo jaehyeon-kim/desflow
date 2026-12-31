@@ -129,6 +129,8 @@ def test_errors_raise_and_never_end_the_process(tmp_path):
             continue  # a process the server starts for one run, and its exit code
         if relative.parts == ("cli", "_tool.py"):
             continue  # a process that `desflow mcp` starts for one command
+        if relative.parts in (("split", "link.py"), ("split", "worker.py")):
+            continue  # a process that a split model starts for one of its runs
         tree = ast.parse(source.read_text(encoding="utf-8"))
         # Catching an exit, as a command does for a user's file, ends nothing
         caught = set()

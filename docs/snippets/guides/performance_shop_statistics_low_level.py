@@ -1,4 +1,4 @@
-"""The Performance page, low-level API with statistics: the shop of
+"""Speed Figures, low-level API with statistics: the shop of
 `performance_shop_low_level.py`, which also reports each step to `env.stats`. A blueprint
 and the builder API do this by themselves.
 """

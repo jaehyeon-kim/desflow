@@ -714,7 +714,7 @@ def test_performance_tuning_commands_print_the_page_count(tmp_path):
 
 
 def test_performance_shop_is_the_same_in_every_form(tmp_path):
-    """The model of the Performance page writes the same 5,931 records of 1,000 seconds
+    """The model of Speed Figures writes the same 5,931 records of 1,000 seconds
     in each form, and the benchmark finds and measures all three."""
     from desflow import InMemoryEgress, load_context
 
@@ -758,6 +758,26 @@ def test_performance_shop_is_the_same_in_every_form(tmp_path):
     assert readings["YAML"] == readings["Builder"] == readings["Low-level"]
     speeds = sinks.measure("none", short=100, long=1500, rounds=1)
     assert list(speeds) == ["SimPy + client", "Low-level", "Builder", "YAML"]
+
+
+def test_the_shop_with_two_sinks_is_the_same_in_every_form():
+    """Read a Profile: each form has a Kafka sink and a file, and the shop of Speed
+    Figures."""
+    from desflow import load_context
+
+    apps = [
+        load_context(
+            ROOT / "docs" / "snippets" / "yaml", "performance_shop_sinks.yaml"
+        ),
+        _load("performance_shop_sinks").app,
+        _load("performance_shop_sinks_low_level").app,
+    ]
+    for app in apps:
+        kinds = [type(sink.provider).__name__ for sink in app._sinks.egress]
+        assert kinds == ["KafkaEgress", "JsonlStorageEgress"]
+    shop = ROOT / "docs" / "snippets" / "yaml" / "performance_shop.yaml"
+    model = shop.read_text("utf-8").partition("simulation:")[2].partition("stats:")[0]
+    assert model in (shop.parent / "performance_shop_sinks.yaml").read_text("utf-8")
 
 
 def test_test_a_model_tests_pass_and_the_saved_results_are_current(
@@ -1599,3 +1619,66 @@ def test_queue_again_form_keeps_its_place_in_the_queue(tmp_path):
         (6, "second"),
         (7, "first"),
     ]
+
+
+def _split_records(folder, blueprint, scripts, until, table):
+    """The records of the three forms of a split model, each in a folder of its own. The
+    records of the blueprint and of the builder have to be the same."""
+    desflow = [sys.executable, "-c", "from desflow.cli import app; app()", "run"]
+    builder, low_level = scripts
+    found = []
+    for form, command in {
+        "yaml": [*desflow, str(blueprint)],
+        "builder": [sys.executable, str(builder)],
+        "low_level": [*desflow, str(low_level), "--until", until],
+    }.items():
+        env = {**os.environ, "DAYS": "1", "OUT": str(folder / form)}
+        done = subprocess.run(
+            command, cwd=folder, env=env, capture_output=True, text=True, timeout=120
+        )
+        assert done.returncode == 0, done.stderr
+        files = sorted((folder / form).iterdir())
+        rows = [row for file in files for row in table(file)]
+        for row in rows:
+            row.pop("timestamp", None)
+        assert len(files) >= 4  # one for each run
+        found.append(sorted(rows, key=lambda row: json.dumps(row, default=str)))
+    assert found[0] == found[1]
+    return found[0], found[2]
+
+
+def test_runs_in_step_share_the_status_and_the_stock(tmp_path):
+    import pyarrow.parquet as pq
+
+    yaml_rows, low_rows = _split_records(
+        tmp_path,
+        SNIPPETS / "yaml" / "runs_in_step.yaml",
+        [GUIDES / "runs_in_step.py", GUIDES / "runs_in_step_low_level.py"],
+        "1 day",
+        lambda file: pq.read_table(file).to_pylist(),
+    )
+    for rows in (yaml_rows, low_rows):
+        orders = [row for row in rows if row["task"] == "place_order"]
+        ids = {
+            json.loads(row["value"])["order_id"] if "value" in row else row["order_id"]
+            for row in orders
+        }
+        # 0.95 orders a second, and no id is there twice
+        assert len(ids) == len(orders) and 80_000 < len(orders) < 84_000
+
+
+def test_each_warehouse_has_its_own_packers(tmp_path):
+    yaml_rows, low_rows = _split_records(
+        tmp_path,
+        SNIPPETS / "yaml" / "own_packers.yaml",
+        [GUIDES / "own_packers.py", GUIDES / "own_packers_low_level.py"],
+        "1 day",
+        lambda file: map(json.loads, file.read_text("utf-8").splitlines()),
+    )
+    for rows in (yaml_rows, low_rows):
+        packed = [row for row in rows if "customer" in row]
+        assert len({row["key"] for row in packed}) == len(packed) > 8_000
+        for run in range(4):
+            ends = sorted(r["sim_ts"] for r in packed if r["instance"] % 4 == run)
+            # Two packers with a minute for each order
+            assert all(b - a >= 59.999 for a, b in zip(ends, ends[2:]))

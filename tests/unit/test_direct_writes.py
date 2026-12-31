@@ -175,6 +175,126 @@ def test_a_payload_that_cannot_be_drawn_fails_the_task(monkeypatch):
     assert direct[2][-1]["value"]["status"] == "failed"
 
 
+SHARED = """
+simulation: {sim_id: Shop, factor: 0, random_seed: 7}
+variables: {stock: 1000, seen: {}, low: 0}
+arrivals:
+  orders: {dist: exponential, rate: 1, spawn: order, attributes: {size: 2}}
+  reviews: {dist: exponential, rate: 0.2, spawn: review}
+tasks:
+  review:
+    payload:
+      customer: {gen: integer, bounds: [1, 9]}
+      status: {gen: one_of, choices: [bronze, gold]}
+  order:
+    vars:
+      row: {gen: lookup, task: review, latest_by: customer}
+      amount: {gen: integer, bounds: [1, 5]}
+      twice: {gen: expr, expr: "amount * 2 + t * 0"}
+    payload:
+      order_id: {gen: sequence, start: 1}
+      status: {gen: expr, expr: "row['status']"}
+      amount: {gen: var, name: twice}
+      stock: {gen: expr, expr: "registry['Shop.variables.stock']"}
+      size: {gen: attr, name: size}
+    on:%(actions)s
+"""
+STOCK = """
+      - path: Shop.variables.stock
+        value: {gen: expr, expr: "registry['Shop.variables.stock'] - amount"}"""
+SEEN = """
+      - path: Shop.variables.seen
+        key: {gen: expr, expr: "row['status']"}
+        value: {gen: var, name: twice}"""
+LOW = """
+      - path: Shop.variables.low
+        when: "registry['Shop.variables.stock'] < 900 and attr.size == 2 and t > 50"
+        value: 1"""
+
+
+def shared(tmp_path: Any, actions: str) -> SimulationContext:
+    path = tmp_path / "shared.yaml"
+    path.write_text(SHARED % {"actions": actions}, encoding="utf-8")
+    return SimulationContext.from_yaml(path)
+
+
+@pytest.mark.parametrize("actions", [STOCK, STOCK + LOW, SEEN + STOCK, SEEN])
+@pytest.mark.parametrize("stats", ["none", "all"])
+def test_vars_and_changes_of_the_registry_need_no_process(
+    actions, stats, tmp_path, written, monkeypatch
+):
+    def run():
+        app = shared(tmp_path, actions).with_stats(stats)
+        changes = []
+        app.on_change.append(lambda c: changes.append((c.path, c.new, c.at, c.key)))
+        return records(app, until=400), changes
+
+    direct = run()
+    assert sorted(written) == ["order", "review"]
+    by_process(monkeypatch)
+    assert direct == run()
+    assert len(direct[1]) > 200
+
+
+@pytest.mark.parametrize(
+    "actions",
+    [
+        """
+      - spawn: {task: review}""",
+        STOCK.replace("- amount", "- users.desk"),
+        """
+      - path: Shop.variables.low
+        value: {gen: expr, expr: process.instance}""",
+    ],
+    ids=["spawn", "reads_a_resource", "reads_the_process"],
+)
+def test_an_action_that_does_or_reads_more_keeps_the_process(
+    actions, tmp_path, written
+):
+    path = tmp_path / "shared.yaml"
+    text = SHARED % {"actions": actions}
+    path.write_text(
+        text + "resources: {desk: {current_cap: 1, max_cap: 1}}\n", encoding="utf-8"
+    )
+    app = SimulationContext.from_yaml(path)
+    assert records(app, until=60) and "order" not in written
+
+
+@pytest.mark.parametrize("stats", ["none", "all"])
+@pytest.mark.parametrize("place", ["on", "when", "vars", "payload"])
+def test_a_value_that_cannot_be_worked_out_stops_the_run_in_the_same_way(
+    place, stats, tmp_path, monkeypatch
+):
+    """`on:` still runs after a payload that fails, with the vars that were drawn."""
+    bad = "10 / (0 if t > 60 else 1)"
+    actions = STOCK.replace("- amount", "* 1 + 0 * amount")
+    text = SHARED % {"actions": actions}
+    if place == "on":
+        text = text.replace("registry['Shop.variables.stock'] * 1 + 0 * amount", bad)
+    elif place == "when":
+        text = text + f'        when: "{bad} > 0"\n'
+    elif place == "vars":
+        text = text.replace("amount * 2 + t * 0", bad)
+    else:
+        text = text.replace("row['status']", bad)
+
+    def run():
+        path = tmp_path / "shared.yaml"
+        path.write_text(text, encoding="utf-8")
+        app = SimulationContext.from_yaml(path).with_stats(stats)
+        sink, changes = Keep(), []
+        app.on_change.append(lambda c: changes.append((c.path, c.new, c.at)))
+        app.add_egress(sink)
+        with pytest.raises(Exception, match="division by zero") as error:
+            app.run(until=200)
+        kept = [{**r, "timestamp": None} for r in sink.records]
+        return type(error.value), str(error.value), kept, changes
+
+    direct = run()
+    by_process(monkeypatch)
+    assert direct == run()
+
+
 def test_only_a_function_without_effects_is_called_ahead():
     order = Template({"n": 1}, name="n")
 

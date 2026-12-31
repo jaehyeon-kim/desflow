@@ -8,7 +8,7 @@ Each is written three ways, in three tabs: as a YAML blueprint, with the builder
 
 | Field | Examples |
 | --- | --- |
-| Shop and warehouse | [Orders Wait for Busy Packers](ready-made-data-sets/queues-and-machines.md#orders-wait-for-busy-packers), [Carts Paid or Abandoned](ready-made-data-sets/shops-and-customers.md#carts-paid-or-abandoned), [Stock Levels and Queries](ready-made-data-sets/stock-trips-and-traces.md#stock-levels-and-queries), [Model Breakdowns](../build-a-model/resources-and-queues/model-breakdowns.md) of a packing station, [Example: Packing Line](../build-a-model/build-from-your-data/packing-line.md) of a packing line |
+| Shop and warehouse | [Orders Wait for Busy Packers](ready-made-data-sets/queues-and-machines.md#orders-wait-for-busy-packers), [Carts Paid or Abandoned](ready-made-data-sets/shops-and-customers.md#carts-paid-or-abandoned), [Stock Levels and Queries](ready-made-data-sets/stock-trips-and-traces.md#stock-levels-and-queries), [Model Breakdowns](../build-a-model/resources-and-queues/model-breakdowns.md) of a packing station, [Discover a Model](../build-a-model/build-from-your-data/discover-a-model.md) of a shop from its log |
 | Bank and payments | [Bank Renege](simpy-examples/bank-renege.md), whose customers leave a long queue, and [A Stolen Card](ready-made-data-sets/payments-and-bets.md#a-stolen-card) |
 | Call centre and support desk | [Callers Hang Up](ready-made-data-sets/queues-and-machines.md#callers-hang-up), [Urgent Tickets First](ready-made-data-sets/queues-and-machines.md#urgent-tickets-first) |
 | Factory | [A Machine Slows as It Wears](ready-made-data-sets/queues-and-machines.md#a-machine-slows-as-it-wears), the easiest start, [Machine Shop](simpy-examples/machine-shop.md), a harder model |
@@ -28,7 +28,7 @@ Each of these is one short file that makes data for a table, a stream or a test.
 
 ## Complete Models
 
-The same kind of shop each time, with another place for its records: the terminal, files or a service. `desflow examples get` downloads them. **For a larger model,** see [Complete Model](../learn/studies/complete-model.md), [Example: Packing Line](../build-a-model/build-from-your-data/packing-line.md), or one of the [SimPy Examples](simpy-examples/index.md).
+The same kind of shop each time, with another place for its records: the terminal, files or a service. `desflow examples get` downloads them. **For a larger model,** see [Complete Model](../learn/studies/complete-model.md), [Discover a Model](../build-a-model/build-from-your-data/discover-a-model.md), or one of the [SimPy Examples](simpy-examples/index.md).
 
 | Example | What it covers |
 | --- | --- |

@@ -213,7 +213,7 @@ A process that already runs leaves an event log, such as the records of a ticket
   <img src="assets/diagrams/packing-line-model.png" alt="The model found in the log of a packing line: orders are picked and sorted, and either packed and checked or sent as they are, by one picker and three packers" width="640" />
 </div>
 
-The model then answers what the log cannot. With three packers, an order waits 4 minutes to be sorted. With two, it waits hours, and the queue keeps growing. [Example: Packing Line](build-a-model/build-from-your-data/packing-line.md) goes from the log to this answer, and shows how close the model is to cases it has not seen. [Discover a Model](build-a-model/build-from-your-data/discover-a-model.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. With no log, [Records from Sample or Schema](generate-and-send-data/fields-and-values/records-from-sample-or-schema.md) starts from a few sample records or a schema.
+The model then answers what the log cannot, such as how long orders wait with one packer fewer. [Discover a Model](build-a-model/build-from-your-data/discover-a-model.md) goes from the log of a shop to such an answer, and shows how close the model is to cases it has not seen, also for a real log of a bank. [desflow discover](cli/discover.md) covers harder processes: work done in batches, orders with items of their own, workers who differ, and a model that starts from the cases that are open now. For one step alone, `desflow fit` [writes a model of that step](build-a-model/build-from-your-data/fit-a-distribution.md). With no log, [Records from Sample or Schema](generate-and-send-data/fields-and-values/records-from-sample-or-schema.md) starts from a few sample records or a schema.
 
 ### Choose Between Designs
 
@@ -239,6 +239,73 @@ One run writes to several places at once, each with its own filter: Kafka, Redis
 <div align="center">
   <img src="assets/diagrams/architecture.png" alt="desflow architecture" width="900" />
 </div>
+
+### Use Several Cores for a Large Job
+
+One run uses one processor core. `split` divides a job into runs that use one core each and go on together. They see each other's changes, so all orders below take from one stock, and each order reads the newest status of its customer, whichever run changed it:
+
+=== "YAML"
+
+    ```yaml title="docs/snippets/yaml/runs_in_step.yaml:split"
+    simulation:
+      sim_id: Shop
+      factor: 0
+      random_seed: 42
+      timezone: UTC
+      logical_start_time: "2026-01-01T00:00:00+00:00"
+
+    run:
+      until: "${DAYS:-10} days"
+      split:
+        runs: 4
+        # A run sees the changes of the others after each simulated hour
+        window: 1 hour
+        # The newest review of a customer holds, whichever run made it
+        share: [tasks.review]
+        # The orders of all runs are taken from one stock
+        add: [variables.stock]
+    ```
+
+=== "Builder"
+
+    ```python title="docs/snippets/guides/runs_in_step.py:split"
+    app = SimulationContext(
+        sim_id="Shop",
+        factor=0,
+        random_seed=42,
+        timezone="UTC",
+        logical_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    app.split(
+        runs=4,
+        # A run sees the changes of the others after each simulated hour
+        window="1 hour",
+        # The newest review of a customer holds, whichever run made it
+        share=["tasks.review"],
+        # The orders of all runs are taken from one stock
+        add=["variables.stock"],
+    )
+    ```
+
+=== "Low-level"
+
+    ```python title="docs/snippets/guides/runs_in_step_low_level.py:split"
+    model = LowLevelModel(
+        shop,
+        sim_id="Shop",
+        split=Split(
+            runs=4,
+            # A run sees the changes of the others after each simulated hour
+            window="1 hour",
+            # The newest status of a customer holds, whichever run gave it
+            share=["variables.status"],
+            # The orders of all runs are taken from one stock
+            add=["variables.stock"],
+        ),
+    )
+    ```
+
+`desflow run runs_in_step.yaml` starts the four runs, and `--split 8` makes them eight. The runs of one job can also be on several computers, with Redis between them. [Runs That Share Data](generate-and-send-data/size-and-speed/runs-that-share-data.md) explains the method and its limits, and [Speed Figures](reference/performance/speed-figures.md#runs-that-share-data) has the speeds. [`desflow profile`](reference/performance/read-a-profile.md) shows where the time of a run goes.
 
 ### Test a Detector or a Model Against Known Answers
 

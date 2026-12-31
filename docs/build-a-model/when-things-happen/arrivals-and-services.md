@@ -187,7 +187,7 @@ Each parameter can [change during a run](../../run-live/change-values-live.md#fi
     batches = DistributionConfig(dist="empirical", values=[1, 5], weights=[3, 1])
     ```
 
-To repeat the recorded times themselves, one after another, see [Replay Recorded Arrivals](../build-from-your-data/replay-recorded-arrivals.md).
+To repeat the recorded times themselves, one after another, see [Replay Recorded Arrivals](replay-recorded-arrivals.md).
 
 ---
 

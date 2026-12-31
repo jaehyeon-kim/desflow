@@ -10,11 +10,14 @@ from test_mining_miner import log_of
 from desflow.mining import Activity, EventLog
 from desflow.mining.miner import discover_order
 from desflow.mining.numbers import (
+    chosen_times,
     _hourly_rates,
+    _narrow_bins,
     concurrent,
     enabled_times,
     estimate_starts,
     fit_times,
+    fit_values,
     measure_arrivals,
     measure_services,
 )
@@ -40,6 +43,44 @@ def test_times_that_no_family_fits_are_written_as_a_histogram():
     found = fit_times(values)
     assert found.settings["dist"] == "empirical" and "histogram" in found.note
     assert len(found.settings["counts"]) == 20
+
+
+def _mean_of(settings):
+    edges, counts = settings["edges"], settings["counts"]
+    middles = [(low + high) / 2 for low, high in zip(edges, edges[1:])]
+    return sum(m * n for m, n in zip(middles, counts)) / sum(counts)
+
+
+def test_the_bins_are_narrow_where_the_times_are():
+    """Two groups of times and one that is very long, as a weekend that was logged as
+    work. Bins of equal width put all others in the first, which is far too long."""
+    rng = random.Random(1)
+    times = [rng.gauss(60, 5) for _ in range(1500)] + [
+        rng.gauss(600, 20) for _ in range(500)
+    ]
+    found = fit_times([*times, 325_223.0])
+    assert found.settings["dist"] == "empirical" and len(found.settings["counts"]) == 20
+    assert _mean_of(found.settings) == pytest.approx(found.mean, rel=0.05)
+    # Without the long one, equal bins keep the mean and stay as they were
+    edges = fit_times(times).settings["edges"]
+    widths = [high - low for low, high in zip(edges, edges[1:])]
+    assert max(widths) == pytest.approx(min(widths), rel=0.01)
+
+
+def test_a_bin_that_holds_one_value_many_times_is_not_divided_for_ever():
+    found = _narrow_bins([1.0] * 500 + [2.0] * 500 + [1e6], 200)
+    edges = found["edges"]
+    assert all(low < high for low, high in zip(edges, edges[1:]))
+    assert sum(found["counts"]) == 1001 and len(edges) == len(found["counts"]) + 1
+
+
+def test_a_sample_of_a_long_list_keeps_its_order():
+    """In sorted values a fit finds a trend, and says so."""
+    rng = random.Random(1)
+    times = [rng.expovariate(1 / 300) for _ in range(30_000)]
+    result = fit_values(times)
+    assert len(result.values) == 20_000 and not result.warnings
+    assert min(result.values) == min(times) and max(result.values) == max(times)
 
 
 def test_few_times_are_marked():
@@ -219,3 +260,9 @@ def test_a_weekend_in_which_the_clocks_change_is_taken_off_by_the_clocks():
     log = EventLog((Activity("1", "A", end, start=start, resource="ann"),), zone)
     # 16:00 to 17:00 on Friday, and 09:00 to 10:00 on Monday
     assert measure_services(log, pools_of(OFFICE)).times["A"].mean == 2 * HOUR
+
+
+def test_a_histogram_of_one_value_is_a_constant():
+    values = [90.0] * 30
+    found = chosen_times(fit_values(values, candidates=["empirical"]), values)
+    assert found.settings == {"dist": "constant", "value": 90}

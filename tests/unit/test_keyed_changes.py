@@ -1,5 +1,5 @@
-"""A change of one key of a mapping variable: from the registry, a scenario step and an
-ingress message."""
+"""A change of one key of a mapping variable: from the registry, a scenario step, an `on:`
+entry and an ingress message."""
 
 import logging
 import math
@@ -7,10 +7,10 @@ import queue
 
 import pytest
 
-from desflow import SimulationContext
+from desflow import On, SimulationContext
 from desflow.connectors.ingress.base import BaseIngress, KeyedChange, parse_change
 from desflow.core.registry import ParamRejected
-from desflow.values.models import Expr
+from desflow.values.models import Expr, Sequence, ValueGenerationError
 
 MODELS = "Shop.variables.models"
 LIMIT = "Shop.variables.limit"
@@ -238,3 +238,92 @@ def test_a_variable_with_number_keys_is_warned_of(caplog):
         context.run(until=5)
         context.run(until=5)
     assert caplog.text.count("has the key 17, which is not text") == 1
+
+
+ON_KEY = """
+simulation: {sim_id: Shop, factor: 0, random_seed: 1}
+variables:
+  status: {c1: new, c2: new}
+  limit: 5
+arrivals:
+  visits: {dist: constant, value: 2, spawn: visit}
+tasks:
+  visit:
+    vars:
+      customer: {gen: sequence, start: 1, format: "c{}"}
+    payload:
+      customer_id: {gen: expr, expr: customer}
+    on:
+      - {path: Shop.variables.status, key: {gen: expr, expr: customer}, value: gold}
+      - {path: Shop.variables.status, key: c2, value: null, when: "t > 5"}
+"""
+
+
+@pytest.mark.parametrize("api", ["yaml", "builder"])
+def test_an_on_entry_sets_and_removes_one_key(tmp_path, api):
+    if api == "yaml":
+        context = blueprint(tmp_path, ON_KEY)
+    else:
+        context = SimulationContext(sim_id="Shop", factor=0, random_seed=1)
+        context.add_variable("status", {"c1": "new", "c2": "new"})
+        context.add_arrival("visits", "constant", value=2, spawn="visit")
+        customer = Expr(gen="expr", expr="customer")
+        path = "Shop.variables.status"
+        context.task(
+            name="visit",
+            vars={"customer": Sequence(gen="sequence", start=1, format="c{}")},
+            on=[
+                On(path=path, key=customer, value="gold"),
+                {"path": path, "key": "c2", "value": None, "when": "t > 5"},
+            ],
+        )(lambda task_id: {"customer_id": task_id})
+    context.run(until=7)
+    status = context.env.registry.get("Shop.variables.status").value
+    assert status == {"c1": "gold", "c3": "gold"}
+
+
+@pytest.mark.parametrize(
+    "old,new,reason",
+    [
+        ("variables.status, key: c2", "variables.limit, key: c2", "holds no mapping, so an on: entry takes no key"),
+        ("key: c2", "key: 17", "key is text or a generator that gives text, got 17"),
+        ("key: c2", "key: [{gen: literal, value: c2}]", "key is text or a generator"),
+        ("path: Shop.variables.status, key: c2, value: null", "deactivate: visits, key: c2", "key belongs to a path"),
+        ("expr: customer}, value: gold", "expr: nobody}, value: gold", "nobody"),
+    ],
+)  # fmt: skip
+def test_a_wrong_key_of_an_on_entry_is_refused_at_load(tmp_path, old, new, reason):
+    assert old in ON_KEY
+    with pytest.raises(ValueError, match=reason):
+        blueprint(tmp_path, ON_KEY.replace(old, new, 1))
+
+
+@pytest.mark.parametrize(
+    "entry,reason",
+    [
+        ({"path": LIMIT, "value": 1, "key": "a"}, "holds no mapping, so an on: action"),
+        ({"path": MODELS, "value": 1, "key": 17}, "key is text or a generator"),
+        (
+            {"path": MODELS, "value": 1, "key": [{"gen": "literal", "value": "a"}]},
+            "key is text or a generator",
+        ),
+        ({"fire": {"signal": "go"}, "key": "a"}, "key belongs to a path"),
+    ],
+)
+def test_a_wrong_key_of_a_builder_on_action_is_refused(entry, reason):
+    context = shop()
+    context.add_signal("go")
+    with pytest.raises(ValueError, match=reason):
+        context.task(name="visit", on=[entry])(lambda task_id: {})
+        context.run(until=5)
+
+
+def test_an_on_entry_that_reads_its_own_payload_says_what_to_do(tmp_path):
+    text = ON_KEY.replace(
+        "status, key: {gen: expr, expr: customer}",
+        "status, key: {gen: expr, expr: payload.customer_id}",
+    )
+    with pytest.raises(
+        ValueGenerationError, match="no field 'customer_id'.*a name in vars"
+    ):
+        blueprint(tmp_path, text).run(until=5)

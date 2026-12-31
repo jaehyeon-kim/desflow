@@ -25,7 +25,7 @@ from desflow.core.sampler import Sampler
 from desflow.models.params import DistributionConfig
 
 # Seconds in one unit of the data; desflow's times are seconds.
-_UNITS = {"ms": 0.001, "s": 1.0, "min": 60.0, "h": 3600.0}
+UNITS = {"ms": 0.001, "s": 1.0, "min": 60.0, "h": 3600.0}
 # How far, as a share of the std, rounding to six digits may move the mean or std
 _DIGITS_TOLERANCE = 0.001
 # Families defined for positive values only; zeros or negatives skip them.
@@ -512,8 +512,8 @@ def fit_column(
             and `drop_invalid` is False.
         ImportError: If the fit extra is not installed.
     """
-    if unit not in _UNITS:
-        raise ValueError(f"unit must be one of {', '.join(_UNITS)}, got {unit!r}")
+    if unit not in UNITS:
+        raise ValueError(f"unit must be one of {', '.join(UNITS)}, got {unit!r}")
     _check_settings(tolerance, lower, upper)
     names = (
         list(candidates)
@@ -526,7 +526,7 @@ def fit_column(
             f"no family called {', '.join(repr(n) for n in unknown)}; choose from "
             f"{', '.join(DISTRIBUTIONS)}"
         )
-    scale = _UNITS[unit]
+    scale = UNITS[unit]
     data, missing, invalid = _clean(values, scale, lower, upper, drop_invalid)
     low = None if lower is None else lower * scale
     high = None if upper is None else upper * scale

@@ -7,7 +7,7 @@
 ## Before You Start
 
 - [YAML Blueprints](../../build-a-model/ways-to-write-it/yaml-blueprints.md#generated-values) explains the `gen` keys that you will see in the result.
-- For the log of a whole process, with a time for each step, use [Example: Packing Line](../../build-a-model/build-from-your-data/packing-line.md), which also finds the order and the length of the steps.
+- For the log of a whole process, with a time for each step, use [Discover a Model](../../build-a-model/build-from-your-data/discover-a-model.md), which also finds the order and the length of the steps.
 - Install the library that generates names: `pip install "desflow[fake]"`. For 20 records or more, add `fit`, and for Parquet files `parquet`.
 
 ---

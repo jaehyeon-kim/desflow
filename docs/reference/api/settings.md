@@ -161,6 +161,18 @@ A class has the names of the YAML keys, and refuses a name that it does not know
       show_root_heading: true
 
 <!-- prettier-ignore -->
+::: desflow.Split
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
+::: desflow.part
+    options:
+      heading_level: 3
+      show_root_heading: true
+
+<!-- prettier-ignore -->
 ::: desflow.StartEntity
     options:
       heading_level: 3

@@ -55,8 +55,8 @@ def test_every_python_block_is_a_labelled_copy():
 
 
 def _run_as_a_form(name, tests):
-    """Whether a call of `_run_forms` runs the script."""
-    calls = re.findall(r"= _run_forms\((.*?)\n    \)", tests, re.S)
+    """Whether a call of `_run_forms` or `_split_records` runs the script."""
+    calls = re.findall(r"= _(?:run_forms|split_records)\((.*?)\n    \)", tests, re.S)
     return any(f'"{name}"' in call for call in calls)
 
 

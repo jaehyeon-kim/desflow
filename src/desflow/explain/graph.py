@@ -19,6 +19,7 @@ from desflow.builder.context import parts_of
 from desflow.explain import features
 from desflow.explain.edges import EXIT, child_flows, node_id, signal_edges, task_edges
 from desflow.explain.models import PROCESS_ID_PREFIX, Edge, Graph, Node
+from desflow.models.split import split_text
 
 if TYPE_CHECKING:
     from desflow.builder.context import SimulationContext
@@ -128,6 +129,7 @@ def build_graph(context: "SimulationContext") -> Graph:
         edges=edges,
         features=features.model_features(context),
         delivery_faults=features.delivery_faults(context),
+        split=split_text(parts_of(context).defaults.split),
     )
 
 

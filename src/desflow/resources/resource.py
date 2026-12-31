@@ -197,7 +197,9 @@ class DynamicResourceRequest(PriorityRequest):
         if type(priority) is not int:
             check_priority(priority)
         ranks = resource.queue_order == "priority"
-        if ranks:
+        # A whole number compares with a whole number, which most priorities are
+        known = type(priority) is type(resource._first_priority) is int
+        if ranks and not known:
             resource._note_priority(priority)
         if skill is not None:
             resource._check_skill(skill)
@@ -205,18 +207,21 @@ class DynamicResourceRequest(PriorityRequest):
         if resource._asked is not None:
             resource._asked.add(skill)
         env = resource.env
-        Event.__init__(self, env)
+        # As `Event.__init__` does, without the call, as SimPy's own events do
+        self.env = env
+        self.callbacks: List[Callable[[Event], None]] = []
         self.resource = resource
         self.priority = priority
         self.preempt = preempt
-        self.time = env.now
+        self.time = env._now
         # SimPy's PreemptiveResource ranks users by this key: a lower priority
         # value, then an earlier request, then one that may preempt
         self.key = (priority, self.time, not preempt)
         self.usage_since: Optional[float] = None
         self.proc = env.active_process
-        resource._enqueue(self)
-        if ranks:
+        if not (resource._is_ordinary and resource._take_or_wait(self)):
+            resource._enqueue(self)
+        if ranks and not known:
             # Only a request the queue took sets the kind, not one it refused
             resource._first_priority_is(priority)
         if resource._stats is not None and resource._stats.on_change:
@@ -263,16 +268,31 @@ class DynamicRelease(Event):
         resource: ResourceBase,
         request: Optional[DynamicResourceRequest] = None,
     ):
-        super().__init__(resource.env)
+        # As `Event.__init__` does, without the call, as SimPy's own events do
+        self.env = env = resource.env
+        self.callbacks = []
         self.resource = resource
         if request is None and resource.users:
             request = resource.users[0]
         self.request = request
-        self.proc = resource.env.active_process
+        self.proc = env.active_process
 
-        resource.get_queue.append(self)
-        self.callbacks.append(resource._trigger_put)
-        resource._trigger_get(None)
+        if resource._is_ordinary and not resource.get_queue:
+            # It is served at once, so it never needs a place in the queue
+            self.callbacks.append(resource._trigger_put)
+            users = resource.users
+            if request in users:
+                users.remove(request)
+                resource._changed()
+                self.succeed()
+                if not users and resource._idle_waiters:
+                    resource._wake(resource._idle_waiters)
+            else:
+                self.succeed()
+        else:
+            resource.get_queue.append(self)
+            self.callbacks.append(resource._trigger_put)
+            resource._trigger_get(None)
         if resource._stats is not None and resource._stats.on_change:
             resource._called()
 
@@ -445,6 +465,16 @@ class ResourceBase(BaseDynamicResource):
         self._target_value: Union[int, float] = 0
         super().__init__(env, sim_id, resource_id, "resources")
         BoundClass.bind_early(self)
+        # Whether each step is the one written here, so that one call may take several of
+        # them together. A subclass can change any of them
+        self._is_ordinary = (
+            type(self) is DynamicResource
+            and type(self.put_queue) is RankedQueue
+            and type(self.get_queue) is list
+        )
+        if self._is_ordinary:
+            # Which `bind_early` does for the class's own attributes alone
+            self.request, self.release = self.request, self.release
         # The live limit, a registry path; one given here is its value from the start.
         # A class with its own PutQueue sets its own maxlen, so it has no path.
         path = f"{sim_id}.resources.{resource_id}.queue_limit"
@@ -585,6 +615,57 @@ class ResourceBase(BaseDynamicResource):
         limit = self._line_limit()
         return limit is not None and len(self.put_queue) >= limit
 
+    def _take_or_wait(self, request: DynamicResourceRequest) -> bool:
+        """Does in one call what `_enqueue` does with most requests of an ordinary
+        resource: grants one that finds a free unit and an empty line, and puts one that
+        finds no unit into a line without a limit.
+
+        Args:
+            request: The new request.
+
+        Returns:
+            bool: False, with nothing done, for any other request.
+        """
+        limit, users, line = self._limit_val, self.users, self.put_queue
+        if line.maxlen is not None or (limit is not None and limit._value is not None):
+            return False
+        self._capacity = capacity = self._target()
+        stats = self._stats
+        is_told = (
+            self._watchers is None  # another kind of environment, as in `_changed`
+            or self._watchers
+            or (stats is not None and (stats._averages or stats.visits is not None))
+        )
+        if len(users) < capacity:
+            if line:
+                return False  # the head of the line goes first
+            self._grant(request)
+            if is_told:
+                self._changed()  # the grant and the end of the call, as `_enqueue`
+                self._changed()
+            return True
+        if self.preempt:
+            return False
+        request._rank = rank = self._rank(request)
+        if line and rank < line[-1]._rank:
+            line.append(request)
+        else:
+            list.append(line, request)
+        if is_told:
+            self._changed()
+        return True
+
+    def _grant(self, request: DynamicResourceRequest) -> None:
+        """Gives a free unit of an ordinary resource to a request, as `_do_put` does."""
+        users, env = self.users, self.env
+        users.append(request)
+        request.usage_since = env._now
+        # As `succeed` does
+        request._ok, request._value = True, None
+        env.schedule(request)
+        if self._busy_waiters and len(users) == 1:
+            self._wake(self._busy_waiters)
+
     def _enqueue(self, request: DynamicResourceRequest) -> None:
         """Queues a new request, then grants the head if a unit is free, as SimPy does."""
         request._rank = self._rank(request)
@@ -621,7 +702,13 @@ class ResourceBase(BaseDynamicResource):
         """
         # The registry may hold a capacity its watcher has not applied yet, such as
         # one set earlier in this same step, so a grant always reads it.
-        self._capacity = self._target()
+        self._capacity = capacity = self._target()
+        if not self.put_queue:
+            return
+        if self._is_ordinary and len(self.users) < capacity:
+            self._grant(self.put_queue.pop(0))
+            self._changed()
+            return
         idx = 0
         while idx < len(self.put_queue):
             put_event = self.put_queue[idx]

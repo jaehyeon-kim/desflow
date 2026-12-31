@@ -5,6 +5,7 @@ script that make the same calls produce the same simulation.
 """
 
 import contextlib
+import dataclasses
 import importlib
 import json
 import logging
@@ -94,7 +95,8 @@ from desflow.builder.model_checks import (
 )
 from desflow.builder.daily import order_of_steps, when_of
 from desflow.builder.incidents import incident_problems
-from desflow.builder.scenario import walk_steps
+from desflow.builder.scenario import key_problem, walk_steps
+from desflow.builder.split_checks import model_problem, settings_problem
 from desflow.builder.signals import timing_problem
 from desflow.builder.start_state import check_entities
 from desflow.core.environment import in_zone, resolve_zone
@@ -151,6 +153,24 @@ def hold_log_level(level: int) -> Iterator[None]:
     finally:
         _held_level.reset(token)
         desflow_logger.setLevel(before)
+
+
+_held_now: ContextVar[Optional[datetime]] = ContextVar("held_now", default=None)
+
+
+@contextlib.contextmanager
+def hold_now(now: datetime) -> Iterator[None]:
+    """Makes every blueprint that is read inside the block count `now` and relative times
+    from one moment, so the runs of a split read the same times.
+
+    Args:
+        now: The moment, with a time zone.
+    """
+    token = _held_now.set(now)
+    try:
+        yield
+    finally:
+        _held_now.reset(token)
 
 
 def _apply_log_level(name: Optional[str]) -> None:
@@ -249,6 +269,7 @@ def preview_builder(context: SimulationContext, preview: Preview) -> None:
     if preview.sample is not None:
         sinks.ingress = []
     _add_preview_consoles(context, preview, kinds)
+    parts_of(context).defaults.preview = True
     run_as_sample(context, preview)
 
 
@@ -369,6 +390,9 @@ def check_and_load(
         place = ".".join(str(part) for part in where)
         logger.warning("%s", built.source.error(where, f"{place}: {text}"))
     _warn_on_no_end(built.blueprint, built.source)
+    split = built.run.split
+    if split is not None and split.runs > 1:
+        built.context._check_split(split.setting(), built.run.until)
     return built.context, built.run
 
 
@@ -472,7 +496,7 @@ def load_blueprint(
     try:
         # One `now` for the whole file, so relative times agree with each other;
         # an instant, read in the run's zone
-        now = now or datetime.now(timezone.utc)
+        now = now or _held_now.get() or datetime.now(timezone.utc)
         blueprint = Blueprint.model_validate(data, context={"now": now})
     except ValidationError as exc:
         raise _validation_error(exc, source) from None
@@ -482,6 +506,7 @@ def load_blueprint(
     _bind_values(blueprint, source)
     _check_declared_names(blueprint, source)
     context = _build_context(blueprint, source, preview)
+    parts_of(context).defaults.now = now
     _check_batches(context, source)
     _check_priority_kinds(context, source)
     _check_families(blueprint, context, source)
@@ -491,6 +516,7 @@ def load_blueprint(
     _check_start_state(blueprint, context, source)
     _check_registry_reads(blueprint, context, source)
     _check_on_paths(blueprint, context, source)
+    _check_split(blueprint, context, source)
     until = blueprint.run.until
     add_agent_blocks(blueprint.pattern, blueprint.evaluation, until, context, source)
     return Built(context, blueprint.run, blueprint, source)
@@ -3792,12 +3818,16 @@ def _check_on_paths(
                     f"{context.sim_id}.resources.<name>.current_cap"
                     + _unmade_note(entry.path, context),
                 ) from None
+            if entry.key is not None:
+                problem = key_problem(registry, entry.path, "an on: entry")
+                if problem is not None:
+                    raise source.error((*where, "key"), problem)
             parent = entry.path.rpartition(".")[0]
             if has_generator(entry.value):
                 unknown.add(parent)
                 continue
-            if parent in unknown:
-                continue
+            if parent in unknown or entry.key is not None:
+                continue  # a value of one key may be anything
             try:
                 if entry.when is not None:
                     # A conditional entry may not run, and when it runs a scenario
@@ -3810,6 +3840,32 @@ def _check_on_paths(
                     registry.change(entry.path, entry.value)
             except ParamRejected as exc:
                 raise source.error((*where, "value"), exc.reason) from None
+
+
+def _check_split(
+    blueprint: Blueprint, context: SimulationContext, source: SourceMap
+) -> None:
+    """Refuses a `run.split` whose names are wrong, or a part of the model that its runs
+    would have to share, at the line of the part. The window, the end and the pace are
+    checked when a run starts, because the command line can give them."""
+    # `--split` can split a file with no `run.split` of its own
+    parts_of(context).defaults.split_error = source.error
+    run = blueprint.run
+    if run.split is None or run.split.runs == 1:
+        return
+    split = run.split.setting()
+    parts = parts_of(context)
+    problem = model_problem(
+        split, parts, context.sim_id, scratch_registry(context)
+    ) or settings_problem(
+        dataclasses.replace(split, window=split.window or 1.0),
+        until=1.0,
+        stop=run.stop,
+        segments=run.segments,
+        steps=run.steps,
+    )
+    if problem is not None:
+        raise source.error(problem.where, problem.message)
 
 
 def _check_registry_reads(

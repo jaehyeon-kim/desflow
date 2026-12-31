@@ -738,6 +738,60 @@ def run_summary(
     return head | {"seeds": result.seeds, "summary": summary, "results": results}
 
 
+def split_summary(
+    file: Union[str, Path],
+    settings: Mapping[str, Any],
+    runs: Sequence[RunResult],
+    first: int = 1,
+) -> Dict[str, Any]:
+    """
+    Returns the document `desflow run --summary` writes for a job whose model is split.
+
+    It starts as `run_summary` does. `statistics` then holds the sums over the runs, only
+    of the counts, because a mean or a percentile of parts does not add up to that of the
+    whole. `runs` holds every statistic of each run.
+
+    Args:
+        file: The model file, as the user gave it.
+        settings: As for `run_summary`, with `split`.
+        runs: What each run measured, in the order of the runs.
+        first: The number of the first of them, for a part of a job on several
+            computers, which knows its own run only.
+
+    Returns:
+        Dict[str, Any]: The document, in key order.
+    """
+    prefix = f"{runs[0].sim_id}.stats."
+    totals: Dict[str, Any] = {}
+    each = []
+    for number, result in enumerate(runs, start=first):
+        rows = []
+        for name in select_measures([result], None):
+            value = result.readings[prefix + name]
+            rows.append({**_labels(name), "value": value})
+            if _adds_up(name):
+                totals[name] = totals.get(name, 0) + value
+        each.append({"run": number, "end_time": result.ended_at, "statistics": rows})
+    return {
+        "command": "desflow run",
+        **_provenance(str(file), str(file), runs[0].sim_id),
+        "settings": dict(settings),
+        "end_time": max(result.ended_at for result in runs),
+        "statistics": [
+            {**_labels(name), "value": value} for name, value in totals.items()
+        ],
+        "runs": each,
+    }
+
+
+def _adds_up(name: str) -> bool:
+    """Whether the values that parts of a job have of a statistic add up to its value of
+    the job: a count of what happened, or of what is still in the model."""
+    if found.unit_of(name) != "count" or name.endswith(("_avg", "_max")):
+        return False
+    return name.split(".")[0] in ("tasks", "flows") or name == "in_system"
+
+
 def _labels(name: str) -> Dict[str, str]:
     """A statistic's name with its unit and population, as the result files hold them."""
     return {

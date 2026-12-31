@@ -30,7 +30,7 @@ The environment is a small web server between the training program and the desfl
     uv run uvicorn app:app --port 8000
     ```
 
-The clone holds the newest version. If your server has another one, check out its tag first, such as `git checkout v1.12.0`.
+The clone holds the newest version. If your server has another one, check out its tag first, such as `git checkout v1.13.0`.
 
 The environment looks for the server at `http://127.0.0.1:8090`. For another one, set `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` in this terminal before the last line. `DESFLOW_SIMULATION` names another simulation that has an `evaluation` block.
 

@@ -36,7 +36,7 @@ Each record is added to a Redis Stream, as JSON in the field `payload`. Install 
 
 To choose the stream for a record, put `__stream__` into the payload. It is taken out before writing.
 
-If the connection breaks before the answer arrives, the sink sends up to 5,000 records again, so they can arrive twice.
+If the connection breaks before the answer arrives, the sink sends about 20,000 records again, or one whole batch when it is larger, so they can arrive twice.
 
 ---
 

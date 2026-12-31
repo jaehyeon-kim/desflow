@@ -67,11 +67,13 @@ def _probe(
     _section(data, "tasks")["zz_t"] = {"payload": payload or {}, **(task or {})}
 
 
-def _with_start_state(change: Change) -> Change:
-    """`change`, without the model's start state where an entity of it names no arrival.
+def _without_refusals(change: Change) -> Change:
+    """`change`, without the model's start state where an entity of it names no arrival,
+    and without its split.
 
     An entity may leave its arrival out only while the model has one arrival, and a
-    probe adds more, so the model would be refused for that and not for the probe."""
+    split names every resource that a run has for itself. A probe adds more of both, so
+    the model would be refused for that and not for the probe."""
 
     def apply(d: Dict[str, Any]) -> None:
         before = len(d.get("arrivals") or {})
@@ -80,6 +82,7 @@ def _with_start_state(change: Change) -> Change:
         named = isinstance(entities, list) and all("arrival" in e for e in entities)
         if entities and not named and len(d.get("arrivals") or {}) > before:
             del d["start_state"]
+        (d.get("run") or {}).pop("split", None)
 
     return apply
 
@@ -102,7 +105,7 @@ def _outcome(make: Callable[[], Any], change: Change, runs: int = 1) -> Dict[str
     """The outcome of the last of `runs` runs of 2 s with `change` applied, or the
     error that loading gave."""
     out: Dict[str, Any] = {}
-    with _setting(_with_start_state(change)):
+    with _setting(_without_refusals(change)):
         try:
             app = make()
         except Exception as exc:

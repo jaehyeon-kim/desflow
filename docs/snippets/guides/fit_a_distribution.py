@@ -1,19 +1,27 @@
-"""The packing line, written by hand, with the packing time and the arrivals fitted to
-its log.
+"""A shop written by hand, with a packing time that is fitted to its log.
 
-The script fits pack_times.csv and gaps.csv, which log_columns.py writes, prints the
-tables of candidates and runs the line for ten days with the best ones.
-Run it with: python fit_a_distribution.py
+Run it beside shop_log.csv with: python fit_a_distribution.py
 """
 
-from desflow import Next, SimulationContext, fit_column
-from desflow.analysis import read_column
+import csv
+from datetime import datetime
+
+from desflow import SimulationContext, fit_column
 
 
 # --8<-- [start:fit]
-def fit(file, column):
-    """Fits every family to a column of times, and prints the table."""
-    result = fit_column(read_column(file, column), unit="s", lower=0)
+def fit(file, step):
+    """Fits every family to the times of one step of a log, and prints the table."""
+    with open(file, newline="", encoding="utf-8") as log:
+        rows = [row for row in csv.DictReader(log) if row["activity"] == step]
+    times = [
+        (
+            datetime.fromisoformat(row["end_time"])
+            - datetime.fromisoformat(row["start_time"])
+        ).total_seconds()
+        for row in rows
+    ]
+    result = fit_column(times, unit="s", lower=0)
     print(result.text())
     return result
 
@@ -21,70 +29,44 @@ def fit(file, column):
 # --8<-- [end:fit]
 
 
-def histogram():
-    """The packing times themselves, as a histogram of 10 bins."""
-    times = read_column("pack_times.csv", "pack_seconds")
-    # --8<-- [start:empirical]
-    result = fit_column(times, unit="s", candidates=["empirical"], bins=10)
-    # --8<-- [end:empirical]
-    return result
-
-
-def line(packing, gaps) -> SimulationContext:
-    """The packing line with the two fitted distributions."""
+def shop(packing) -> SimulationContext:
+    """The shop, with the fitted packing time."""
     app = (
         SimulationContext(sim_id="Shop", factor=0, random_seed=42)
-        .add_resource("pickers", current_cap=1)
-        .add_resource("packers", current_cap=3)
-        # --8<-- [start:load]
-        .add_service("pick", dist="exponential", mean="2 min")
-        .add_service("sort", dist="gamma", shape=4, scale=80)
-        # The fitted packing time: the settings of the best candidate
+        .add_resource("pickers", current_cap=2)
+        .add_resource("packers", current_cap=2)
+        # --8<-- [start:service]
+        .add_service("pick", dist="gamma", shape=4, scale=120)
+        # The settings of the best family
         .add_service("pack", **packing.settings())
-        .add_service("check", dist="exponential", mean=200)
-        .add_service("send", dist="exponential", mean=100)
-        # The fitted gaps between orders
-        .add_arrival("orders", spawn="pick", **gaps.settings())
-        # --8<-- [end:load]
+        # --8<-- [end:service]
+        .add_arrival("orders", spawn="pick", dist="exponential", mean="6 min")
         .with_stats("typical", interval="1 hour")
     )
 
-    @app.task(service_id="pick", resource_id="pickers", next="sort")
+    @app.task(service_id="pick", resource_id="pickers", next="pack")
     def pick(task_id):
-        return {"activity": "Pick"}
+        return {"activity": "pick"}
 
-    # Three orders in ten need no box
-    @app.task(
-        service_id="sort",
-        resource_id="packers",
-        next=Next(weights={"pack": 7, "send": 3}),
-    )
-    def sort(task_id):
-        return {"activity": "Sort"}
-
-    @app.task(service_id="pack", resource_id="packers", next="check")
+    @app.task(service_id="pack", resource_id="packers")
     def pack(task_id):
-        return {"activity": "Pack"}
-
-    # One packed order in eight is packed again
-    @app.task(
-        service_id="check",
-        resource_id="packers",
-        next=Next(weights={"send": 7, "pack": 1}),
-    )
-    def check(task_id):
-        return {"activity": "Check"}
-
-    @app.task(service_id="send", resource_id="pickers")
-    def send(task_id):
-        return {"activity": "Send"}
+        return {"activity": "pack"}
 
     return app
 
 
+def empirical(times):
+    """The histogram of the times, for when no family fits."""
+    # --8<-- [start:empirical]
+    result = fit_column(times, unit="s", candidates=["empirical"], bins=20)
+    # --8<-- [end:empirical]
+    return result
+
+
 if __name__ == "__main__":
-    app = line(fit("pack_times.csv", "pack_seconds"), fit("gaps.csv", "gap_seconds"))
-    app.run(until="10 days")
+    app = shop(fit("shop_log.csv", "pack"))
+    # The 20 working days of the log, each 8 hours long
+    app.run(until="160 hours")
     found = app.env.stats.readings()
     print(f"mean packing time: {found['Shop.stats.tasks.pack.service_mean']:.0f} s")
-    print(f"mean wait to sort: {found['Shop.stats.tasks.sort.wait_mean']:.0f} s")
+    print(f"mean wait to pack: {found['Shop.stats.tasks.pack.wait_mean']:.0f} s")

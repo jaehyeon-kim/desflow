@@ -21,6 +21,7 @@ from desflow.mining.workers import Workers
 if TYPE_CHECKING:
     from desflow.mining.discover import Discovery
     from desflow.mining.measure import Measured
+    from desflow.mining.step import FittedStep
     from desflow.mining.tune import Score, Tuned
 
 
@@ -71,6 +72,30 @@ def report(found: "Discovery") -> str:
             if known.shares or known.others or known.unreadable:
                 parts.append(f"## {title}\n\n" + _attributes_text(known))
     parts.append("## Values Copied From the Log\n\n" + _copied_text(found))
+    parts += _run_and_notes(found.comparison, found.notes)
+    return "\n\n".join(parts) + "\n"
+
+
+def step_report(found: "FittedStep") -> str:
+    """The report of a fitted step, as Markdown.
+
+    Args:
+        found: What was fitted.
+    """
+    service = found.service
+    kind = service.settings["dist"]
+    chosen = "a histogram of the times" if kind == "empirical" else _times_text(service)
+    chosen = f"The blueprint has {chosen}"
+    chosen += f": {service.note}." if service.note else "."
+    parts = [
+        f"# Fit Report: {found.activity}",
+        f"{service.count} times, with a mean of {service.mean:.4g} seconds."
+        + _left_out_text(found.left_out),
+        f"## Service Time\n\n```text\n{found.result.text()}\n```\n\n{chosen}",
+        "## Arrivals\n\n" + _arrivals_text(found.arrivals),
+    ]
+    if found.pools.pools:
+        parts.append("## Resource\n\n" + _pools_text(found.pools, named=False))
     parts += _run_and_notes(found.comparison, found.notes)
     return "\n\n".join(parts) + "\n"
 
@@ -442,8 +467,6 @@ def _arrivals_text(arrivals: Arrivals) -> str:
     if arrivals.rates is None:
         if arrivals.times is not None:
             return f"The gaps between cases: {_times_text(arrivals.times)}."
-        if arrivals.count == 1:
-            return "One case arrived."
         return f"All {arrivals.count} cases arrived at the same moment."
     hours: Dict[float, List[int]] = defaultdict(list)
     for hour, rate in enumerate(arrivals.rates):

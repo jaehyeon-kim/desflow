@@ -176,7 +176,7 @@ def _app_with_task(**task):
         ),
         (
             dict(on=[{"wehn": "False", "fire": {"signal": "bad"}}]),
-            "an on: action takes fire, spawn, interrupt, resume, activate, deactivate, path, value and when, not wehn",
+            "an on: action takes fire, spawn, interrupt, resume, activate, deactivate, path, key, value and when, not wehn",
         ),
         (
             dict(listen={"on": [{"fire": {"signal": "go"}}]}),

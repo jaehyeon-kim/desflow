@@ -53,6 +53,7 @@ OWN_GRADER_ONLY = (
     "f23-items",
     "f22-faults",
     "f23-agent",
+    "f24-split",
     "d1-orders",
     "d2-bench",
     "d3-dispatch",

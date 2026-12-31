@@ -155,6 +155,17 @@ def check_file(file: Path, variables: Optional[Mapping[str, str]] = None) -> Fil
         return FileCheck(None, error_place(file, exc))
     try:
         context._check_streams(ingress=True, steps=False)
+        defaults = parts_of(context).defaults
+        if run is None and defaults.split is not None and defaults.split.runs > 1:
+            # A Python file can still give its end to run()
+            context._check_split(
+                defaults.split,
+                defaults.until,
+                defaults.stop,
+                defaults.segments,
+                defaults.steps,
+                needs_until=False,
+            )
     except ValueError as exc:
         return FileCheck(None, f"{file}: {exc}")
     return FileCheck(context, None, run=run)

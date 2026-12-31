@@ -123,7 +123,7 @@ def cli_report() -> List[str]:
 
 
 def cli_fit() -> List[str]:
-    """Command Line: `desflow fit` on the 40 packing times of the fitting example."""
+    """Command Line: `desflow fit --column` on the 40 packing times of the fitting example."""
     return in_folder(
         _workflow(), "fit", "fitting/packing_times.csv", "--column", "packing_seconds",
         "--lower", "0",

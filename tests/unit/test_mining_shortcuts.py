@@ -24,7 +24,10 @@ def test_a_long_list_of_times_is_fitted_on_a_sample():
     values = [draw.expovariate(1 / 300) for _ in range(90_001)]
     sample = numbers._sample(values)
     assert len(sample) == 20_000 and set(sample) <= set(values)
-    assert (sample[0], sample[-1]) == (min(values), max(values))
+    assert (min(sample), max(sample)) == (min(values), max(values))
+    # In the order of the list, in which a fit looks for a trend
+    place = {value: number for number, value in enumerate(values)}
+    assert list(sample) == sorted(sample, key=place.__getitem__)
     shares = [0.1, 0.5, 0.9, 0.99]
     assert np.quantile(sample, shares) == pytest.approx(
         np.quantile(values, shares), rel=0.001

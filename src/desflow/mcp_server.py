@@ -312,21 +312,35 @@ def _add_test(server: MCPServer, allow_changes: bool) -> None:
 def _add_fit(server: MCPServer, allow_changes: bool) -> None:
     """Adds `fit`, with `out` and `plot` only when the server allows changes."""
     description = (
-        "Fit a column of a CSV file to the distribution families and rank them, as "
-        "`desflow fit` does. Needs the fit extra."
+        "Write a blueprint of one step of an event log, the activity, as `desflow fit` "
+        "does: the distribution of its times, how often a case reaches it, and who does "
+        "it. Returns the report and the blueprint. The deprecated column, in the place "
+        "of activity, fits a column of a CSV file to the distribution families and "
+        "ranks them. Needs the fit extra."
     )
 
-    async def fit_command(file: str, column: str, **options: Any) -> str:
-        """Runs `desflow fit` with these options and returns what it prints."""
-        arguments = ["fit", "--column", column, *_options(**options)]
-        return (await _run([*arguments, "--", file])).text()
+    async def fit_command(
+        file: str, activity: Optional[str], out: Optional[str] = None, **options: Any
+    ) -> str:
+        """Runs `desflow fit` with these options and returns what it prints, and the
+        blueprint of an activity when no file is named for it."""
+        arguments = ["fit", *_options(activity=activity, **options)]
+        if activity is None or out is not None:
+            arguments += _options(out=out, force=activity is not None)
+            return (await _run([*arguments, "--", file])).text()
+        with tempfile.TemporaryDirectory() as folder:
+            written = Path(folder) / "fitted.yaml"
+            printed = await _run([*arguments, "--out", str(written), "--", file])
+            report = printed.text().replace(f"Wrote {written}", "").rstrip()
+            return f"{report}\n\n{written.read_text(encoding='utf-8')}"
 
     if not allow_changes:
 
         @server.tool(name="fit", description=description, annotations=_READ_ONLY)
         async def read_fit(
             file: str,
-            column: str,
+            activity: Optional[str] = None,
+            column: Optional[str] = None,
             unit: str = "s",
             candidates: Optional[str] = None,
             lower: Optional[float] = None,
@@ -336,10 +350,11 @@ def _add_fit(server: MCPServer, allow_changes: bool) -> None:
             tolerance: float = 0.25,
             drop_invalid: bool = False,
         ) -> str:
-            """Returns what `desflow fit` prints."""
+            """Returns what `desflow fit` prints, and the blueprint."""
             return await fit_command(
                 file,
-                column,
+                activity,
+                column=column,
                 unit=unit,
                 candidates=candidates,
                 lower=lower,
@@ -354,13 +369,15 @@ def _add_fit(server: MCPServer, allow_changes: bool) -> None:
 
     @server.tool(
         name="fit",
-        description=description + " out writes the best fit as YAML, and plot "
+        description=description + " out writes the blueprint, or the best fit of a "
+        "column, as YAML, in the place of a file that is there, and plot "
         "draws the fits as an image, as --out and --plot do.",
         annotations=_WRITES,
     )
     async def writing_fit(
         file: str,
-        column: str,
+        activity: Optional[str] = None,
+        column: Optional[str] = None,
         unit: str = "s",
         candidates: Optional[str] = None,
         lower: Optional[float] = None,
@@ -375,7 +392,8 @@ def _add_fit(server: MCPServer, allow_changes: bool) -> None:
         """Returns what `desflow fit` prints, after writing `out` and `plot`."""
         return await fit_command(
             file,
-            column,
+            activity,
+            column=column,
             unit=unit,
             candidates=candidates,
             lower=lower,

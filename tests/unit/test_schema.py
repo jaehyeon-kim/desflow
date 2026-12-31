@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Iterator, Optional, get_args
 
+import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
@@ -49,8 +50,6 @@ NOT_BLUEPRINTS = {
     "docs/snippets/yaml/uncertain_inputs_experiment.yaml",
     "docs/snippets/yaml/monday_packers_experiment.yaml",
     "docs/snippets/yaml/packing_times_experiment.yaml",
-    "docs/snippets/yaml/fitted/orders.yaml",
-    "docs/snippets/yaml/fitted/pack.yaml",
     "docs/snippets/yaml/fitted/packing.yaml",
     "docs/snippets/yaml/fitted/packing_gamma.yaml",
     "docs/snippets/yaml/fitted/packing_times.yaml",
@@ -324,15 +323,20 @@ def _refusals(validator: Draft202012Validator, data: Any, where: tuple) -> list:
     ]
 
 
-def test_unknown_key_is_refused_at_every_level():
-    _sections_are_independent()
+def _blueprints() -> list:
+    """Every file of the folders that is a blueprint."""
+    return [path for path in _files() if _relative(path) not in NOT_BLUEPRINTS]
+
+
+# The files are divided into shares, which run at the same time: together they are the
+# longest test of the suite
+SHARES = 8
+
+
+@pytest.mark.parametrize("share", range(SHARES))
+def test_unknown_key_is_refused_at_every_level(share):
     validator = Draft202012Validator(SCHEMA)
-    defs = SCHEMA["$defs"]
-    modelled = {name for name, node in defs.items() if "properties" in node}
-    reached = set()
-    for path in _files():
-        if _relative(path) in NOT_BLUEPRINTS:
-            continue
+    for path in _blueprints()[share::SHARES]:
         data = _plain(_read(path))
         before = _model_errors(data)
         for where, node in list(_nodes(data)):
@@ -351,12 +355,6 @@ def test_unknown_key_is_refused_at_every_level():
                 )
             finally:
                 del node["not_a_key"]
-            for refusal in refusals:
-                for name, definition in defs.items():
-                    if refusal.schema == definition and "properties" in definition:
-                        reached.add(name)
-                if refusal.schema == SCHEMA:
-                    reached.add("<top>")
             # The models read the text as typed, so a `${VAR}` where they parse an
             # expression (a wait, a patience, an amount) is an error of its own;
             # that place is checked by the schema only
@@ -366,8 +364,33 @@ def test_unknown_key_is_refused_at_every_level():
                     f"{_relative(path)} at {where}: the schema refuses an unknown "
                     f"key but the model does not"
                 )
-    assert reached - {"<top>"} == modelled, sorted(modelled - reached)
-    assert "<top>" in reached
+
+
+def test_the_blueprints_reach_every_level_of_the_schema():
+    """The test above checks a level only where a blueprint has it, so each definition
+    of the schema with keys of its own is in one of them."""
+    _sections_are_independent()
+    validator = Draft202012Validator(SCHEMA)
+    levels = {n: d for n, d in SCHEMA["$defs"].items() if "properties" in d}
+    levels["<top>"] = SCHEMA
+    tried = set()
+    for path in _blueprints():
+        data = _plain(_read(path))
+        for where, node in list(_nodes(data)):
+            # One node of each form is enough: its place without the names, its keys
+            form = (where[:1], len(where), where[-1:], tuple(map(str, node)))
+            if not levels or "not_a_key" in node or form in tried:
+                continue
+            tried.add(form)
+            node["not_a_key"] = 1
+            try:
+                refusals = _refusals(validator, data, where)
+            finally:
+                del node["not_a_key"]
+            for refusal in refusals:
+                for name in [n for n, d in levels.items() if refusal.schema == d]:
+                    del levels[name]
+    assert sorted(levels) == []
 
 
 def _model_accepts(data: Dict[str, Any]) -> bool:
