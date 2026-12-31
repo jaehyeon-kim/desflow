@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import queue
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -215,7 +216,9 @@ def test_a_late_message(caplog, on_late, ids):
     ).run()
     assert shop.ids == ids
     if on_late == "drop":
-        assert "dropped a message that is 3600" in caplog.text
+        # The clock runs on until the message is read
+        found = re.search(r"dropped a message that is (\S+) s late", caplog.text)
+        assert found is not None and float(found[1]) >= 3600
     did = "kept" if on_late == "keep" else "dropped"
     assert f"{did} 1 messages that were more than 600 s late" in caplog.text
 
