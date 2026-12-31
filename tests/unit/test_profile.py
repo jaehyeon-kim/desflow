@@ -226,7 +226,8 @@ def _written(folder, name="out"):
 def test_the_option_sinks_writes_each_record_once(folder, file):
     found = json.loads(profile(file, "--until", "4000", "--sinks", "--json"))
     assert found["sinks"] == "written"
-    assert found["shares"]["sink jsonl"] > 0
+    # The sink takes some 4 ms here. Windows counts processor time in steps of 16 ms
+    assert found["shares"]["sink jsonl"] > 0 or sys.platform == "win32"
     assert sum(found["shares"].values()) == pytest.approx(1)
     # Only one of the three measured runs writes, also what it holds back for the sink
     written = _written(folder)
